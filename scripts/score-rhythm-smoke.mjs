@@ -89,12 +89,39 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert(await button('上一句').isHidden())
   assert(await button('下一句').isHidden())
   await resetEvents()
-  await click('继续慢练')
-  await button('再练一次').waitFor({ timeout: 30000 })
+  // Exercise the entire resumed schedule without depending on 22 seconds
+  // of uninterrupted hardware time on a headless runner. Advance less than
+  // the player's lookahead per frame. All other playback uses the real clock.
+  await page.evaluate(() => {
+    let ticks = 0
+    let frame
+    const advance = () => {
+      ticks++
+      frame = requestAnimationFrame(advance)
+    }
+    Object.defineProperty(AudioContext.prototype, 'currentTime', {
+      configurable: true,
+      get: () => ticks / 10,
+    })
+    frame = requestAnimationFrame(advance)
+    window.restorePracticeClock = () => {
+      cancelAnimationFrame(frame)
+      delete AudioContext.prototype.currentTime
+    }
+  })
+  try {
+    await click('继续慢练')
+    await button('暂停跟练').waitFor()
+    await button('再练一次').waitFor({ timeout: 30000 })
+  } finally {
+    await page.evaluate(() => window.restorePracticeClock())
+  }
   const practice = await events()
   // Four count-in clicks, then two eight-beat passes with no new count-in.
   assert.equal(practice.length, 4 + 2 * 8)
   assert(practice.every((event) => event.click))
+  for (const [i, event] of practice.entries())
+    assert(Math.abs(event.time - practice[0].time - (i * 60) / 54) < 0.01)
   assert(Math.abs(practice[12].time - practice[4].time - (8 * 60) / 54) < 0.01)
   await fit()
   await shot('starter-complete-compact')
