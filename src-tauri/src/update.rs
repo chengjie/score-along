@@ -178,8 +178,8 @@ fn prepare(dir: &Path, tmp: &Path, identifier: &str, v: &str) -> Result<PathBuf>
     let bin = app.join(BINARY);
     run(
         Command::new("/usr/bin/lipo")
-            .args(["-verify_arch", "arm64"])
-            .arg(&bin),
+            .arg(&bin)
+            .args(["-verify_arch", "arm64"]),
         "需要 Apple Silicon 版本",
     )?;
     for path in [zip, sig, key] {

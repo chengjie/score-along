@@ -13,7 +13,7 @@ origin="$base/macos/ScoreAlong.app"
 test "$(plutil -extract CFBundleShortVersionString raw "$origin/Contents/Info.plist")" = "$version"
 test "$(plutil -extract CFBundleIdentifier raw "$origin/Contents/Info.plist")" = "$identifier"
 codesign --verify --deep --strict "$origin"
-lipo -verify_arch arm64 "$origin/Contents/MacOS/score-along"
+lipo "$origin/Contents/MacOS/score-along" -verify_arch arm64
 cmp licenses/SOURCES.md "$origin/Contents/Resources/licenses/SOURCES.md"
 test -s "$origin/Contents/Resources/licenses/ThirdParty.txt"
 plutil -lint src-tauri/Entitlements.plist
