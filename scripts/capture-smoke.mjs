@@ -143,14 +143,29 @@ export async function captureSmoke(page, click, shot) {
   await panel.getByText(/已导入 1/).waitFor()
   assert.equal(await panel.locator('.toolbar select option:checked').count(), 1)
   assert.match(await panel.locator('.toolbar select option:checked').innerText(), /Test harp \(2\)/)
+  const selectedBank = await panel.locator('.toolbar select').first().inputValue()
   await click('用于练习')
+  await panel.getByRole('button', { name: '使用中 · 切回内置' }).waitFor()
   await page.reload()
+  assert.equal(await page.evaluate(() => localStorage.getItem('studio.harpBank.v1')), selectedBank)
   await click('虚拟乐器')
   await page.locator('.harp').waitFor()
-  await click('1 孔吹')
-  await page.getByText('自录口琴', { exact: true }).waitFor()
-  await click('1 孔吸')
-  await page.getByText('Super 64 实录', { exact: true }).waitFor()
+  // The origin label is only mounted during playback. Hold the note until
+  // the UI confirms its source, even when the runner is slow after reload.
+  const origin = page.locator('.readout .origin')
+  async function checkSource(button, expected) {
+    await page.getByRole('button', { name: button, exact: true }).hover()
+    await page.mouse.down()
+    try {
+      await origin.waitFor()
+      assert.equal(await origin.innerText(), expected)
+    } finally {
+      await page.mouse.up()
+    }
+    await origin.waitFor({ state: 'hidden' })
+  }
+  await checkSource('1 孔吹', '自录口琴')
+  await checkSource('1 孔吸', 'Super 64 实录')
   await click('偏好设置')
   await click(title)
   await click('移除单音')
