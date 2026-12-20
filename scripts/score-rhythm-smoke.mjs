@@ -357,14 +357,18 @@ export async function scoreRhythmSmoke(page, click, shot) {
       return start.apply(this, args)
     }
     window.inputHz = 440
+    // Count-in is off. Supply a full calibration frame from the first read
+    // instead of timing a new oscillator's startup across two audio contexts.
+    // Keep the real track lifecycle, pitch detector and grading path.
+    window.readFrame = AnalyserNode.prototype.getFloatTimeDomainData
+    AnalyserNode.prototype.getFloatTimeDomainData = function (data) {
+      const step = (2 * Math.PI * window.inputHz) / this.context.sampleRate
+      for (let i = 0; i < data.length; i++) data[i] = 0.25 * Math.sin(i * step)
+    }
     navigator.mediaDevices.getUserMedia = async () => {
       const ctx = new AudioContext()
       await ctx.resume()
-      const source = ctx.createOscillator(),
-        bus = ctx.createMediaStreamDestination()
-      source.frequency.value = window.inputHz
-      source.connect(bus)
-      source.start()
+      const bus = ctx.createMediaStreamDestination()
       window.line = bus.stream.getAudioTracks()[0]
       window.inputContext = ctx
       return bus.stream
@@ -380,6 +384,13 @@ export async function scoreRhythmSmoke(page, click, shot) {
     )
     assert.equal(await page.evaluate(() => window.line.readyState), 'ended')
     await page.evaluate(() => window.inputContext.close())
+    if ((await page.evaluate(() => window.inputHz)) === 440) {
+      assert.equal(
+        await page.locator('.judge .report').innerText(),
+        '本段 100 分',
+        await page.locator('.judge').innerText(),
+      )
+    }
   }
   await grade()
   assert.deepEqual(await events(), [])
@@ -405,11 +416,20 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await field('起始速度').press('Enter')
   await click('关闭提速设置')
   await field('耳机节拍').uncheck()
-  for (let i = 0; i < 3; i++) await grade()
+  for (let i = 1; i <= 3; i++) {
+    await grade()
+    if (i < 3) {
+      assert.equal(await speed(), 60)
+      await page.getByText('60 BPM · 连续达标 ' + i + '/3').waitFor()
+    }
+  }
   await page.getByText(/连续 3 次达标，下一轮 65 BPM/).waitFor()
   assert.equal(await speed(), 65)
   await grade()
   await page.getByText(/连续达标 1\/3/).waitFor()
+  await page.evaluate(() => {
+    AnalyserNode.prototype.getFloatTimeDomainData = window.readFrame
+  })
   await mode.selectOption('beat')
   await mode.selectOption('ramp')
   await page.getByText(/连续达标 0\/3/).waitFor()
