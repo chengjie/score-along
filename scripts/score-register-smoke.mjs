@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { installTestInput } from './score-test-input.mjs'
 
 export async function scoreRegisterSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -33,24 +34,10 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await register.inputValue(), 'original')
   await register.selectOption('lower')
   await line.getByText('A3', { exact: true }).waitFor()
-  await page.evaluate(() => {
-    window.testPitch = 220
-    navigator.mediaDevices.getUserMedia = async () => {
-      const ctx = new AudioContext()
-      await ctx.resume()
-      const tone = ctx.createOscillator(),
-        bus = ctx.createMediaStreamDestination()
-      tone.frequency.value = window.testPitch
-      tone.connect(bus)
-      tone.start()
-      window.mic = bus.stream.getAudioTracks()[0]
-      window.sourceContext = ctx
-      return bus.stream
-    }
-  })
+  await page.evaluate(installTestInput, 220)
   const release = async () => {
-    assert.equal(await page.evaluate(() => window.mic.readyState), 'ended')
-    await page.evaluate(() => window.sourceContext.close())
+    assert.equal(await page.evaluate(() => window.line.readyState), 'ended')
+    await page.evaluate(() => window.inputContext.close())
   }
   async function testTake(wantLabel, pass) {
     await click('开始评分')
@@ -114,7 +101,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await transpose.selectOption('2')
   assert.equal(await recent.count(), 0)
   await line.getByText('B3', { exact: true }).waitFor()
-  await page.evaluate(() => (window.testPitch = 220 * Math.pow(2, 2 / 12)))
+  await page.evaluate(() => (window.inputHz = 220 * Math.pow(2, 2 / 12)))
   await page.setViewportSize({ width: 940, height: 660 })
   await testTake('B3', true)
   await shot('voice-lower-transposed')
@@ -130,7 +117,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await field('起始速度').fill('80')
   await field('起始速度').press('Enter')
   await click('关闭提速设置')
-  await page.evaluate(() => (window.testPitch = 440))
+  await page.evaluate(() => (window.inputHz = 440))
   await testTake('A4', false)
   assert(await grade.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.clientHeight <= 42))
   assert((await selectedError.boundingBox()).width > 90)

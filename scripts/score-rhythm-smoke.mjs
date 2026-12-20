@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { installTestInput } from './score-test-input.mjs'
 
 export async function scoreRhythmSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -383,24 +384,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
       window.onsets.push(this.buffer.duration)
       return start.apply(this, args)
     }
-    window.inputHz = 440
-    // Count-in is off. Supply a full calibration frame from the first read
-    // instead of timing a new oscillator's startup across two audio contexts.
-    // Keep the real track lifecycle, pitch detector and grading path.
-    window.readFrame = AnalyserNode.prototype.getFloatTimeDomainData
-    AnalyserNode.prototype.getFloatTimeDomainData = function (data) {
-      const step = (2 * Math.PI * window.inputHz) / this.context.sampleRate
-      for (let i = 0; i < data.length; i++) data[i] = 0.25 * Math.sin(i * step)
-    }
-    navigator.mediaDevices.getUserMedia = async () => {
-      const ctx = new AudioContext()
-      await ctx.resume()
-      const bus = ctx.createMediaStreamDestination()
-      window.line = bus.stream.getAudioTracks()[0]
-      window.inputContext = ctx
-      return bus.stream
-    }
   })
+  await page.evaluate(installTestInput, 440)
   async function grade() {
     await click('开始评分')
     await button('停止评分').waitFor()

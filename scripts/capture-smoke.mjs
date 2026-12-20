@@ -36,7 +36,14 @@ export async function captureSmoke(page, click, shot) {
       click.start(ctx.currentTime + 0.29)
       source.start(ctx.currentTime + 1.5)
       if (window.shortTake) source.stop(ctx.currentTime + 3.15)
-      bus.stream.getAudioTracks()[0].getSettings = () => ({ deviceId: window.route })
+      const [track] = bus.stream.getAudioTracks()
+      track.getSettings = () => ({ deviceId: window.route })
+      // Each mock microphone owns its generator. Stop it with the real track.
+      const stop = track.stop.bind(track)
+      track.stop = () => {
+        stop()
+        if (ctx.state !== 'closed') void ctx.close()
+      }
       window.inputStreams.push(bus.stream)
       return bus.stream
     }
@@ -56,7 +63,11 @@ export async function captureSmoke(page, click, shot) {
   await click('刷新')
   await page.getByLabel('采集麦克风').selectOption('mock')
   await click('校准输入')
-  await panel.getByText(/建议增益/).waitFor({ timeout: 5500 })
+  // The recorder itself has a 12-second deadline. Surface a calibration
+  // error immediately rather than waiting for success text that cannot appear.
+  const calibration = panel.locator('.input-hint').filter({ hasText: /校准 · 底噪/ })
+  await calibration.waitFor({ timeout: 14000 })
+  assert.match(await calibration.innerText(), /建议增益/)
   assert.equal(await page.evaluate(() => window.route), 'mock')
   assert(Number(await page.getByLabel('采集增益').inputValue()) > 0)
   assert.equal(await panel.locator('.filled').count(), 0)
