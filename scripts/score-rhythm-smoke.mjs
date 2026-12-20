@@ -1,0 +1,422 @@
+import assert from 'node:assert/strict'
+
+export async function scoreRhythmSmoke(page, click, shot) {
+  const field = (name) => page.getByLabel(name, { exact: true })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const mode = field('曲谱练习模式')
+  const instrument = field('跟谱对象')
+  const speed = async () =>
+    parseInt(await page.locator('.transport [aria-label=速度设置]').innerText(), 10)
+  async function setSpeed(value) {
+    await click('速度设置')
+    await field('跟谱速度').fill(String(value))
+    await page.keyboard.press('Escape')
+    assert.equal(await speed(), value)
+  }
+  const position = () => page.locator('button[data-note][aria-current=true]').getAttribute('data-note')
+  const resetEvents = () =>
+    page.evaluate(() => {
+      window.onsets = []
+    })
+  const events = () => page.evaluate(() => window.onsets)
+  const fit = async () => {
+    const over = await page
+      .locator('main,[aria-label="入门练习"],.transport,.beat-settings,.repeat-pop,.judge,.ramp')
+      .evaluateAll((nodes) =>
+        nodes.filter((el) => el.scrollWidth > el.clientWidth + 2).map((el) => el.className),
+      )
+    assert.deepEqual(over, [])
+  }
+  // Inspect Web Audio scheduling, never the system input or speaker.
+  function recordOnsets() {
+    window.onsets = []
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (at, ...args) {
+      window.onsets.push({
+        time: at,
+        seconds: this.buffer.duration,
+        click: this.buffer.duration < 0.08,
+      })
+      return start.call(this, at, ...args)
+    }
+  }
+  await page.evaluate(recordOnsets)
+  await page.evaluate(() => {
+    window.inputRequests = 0
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.inputRequests++
+      throw new DOMException('blocked', 'NotAllowedError')
+    }
+  })
+  await click('打开入门谱例')
+  const guide = page.getByRole('region', { name: '入门练习' })
+  await guide.getByRole('button', { name: '听第一句示范' }).waitFor()
+  assert.match(await guide.innerText(), /1–2 小节/)
+  assert.match(await guide.innerText(), /54\s*BPM/)
+  assert.match(await guide.innerText(), /第\s*1\s*\/\s*6\s*句/)
+  assert(await button('上一句').isDisabled())
+  await click('下一句')
+  await button('听本句示范').waitFor()
+  assert.match(await guide.innerText(), /第\s*2\s*\/\s*6\s*句/)
+  assert.equal(await position(), '7')
+  await click('上一句')
+  await button('听第一句示范').waitFor()
+  assert.equal(await position(), '0')
+  assert.deepEqual(await events(), [])
+  await fit()
+  await shot('starter-listen')
+  await click('选段与书签')
+  await click('返回跟谱控制')
+  await click('听第一句示范')
+  await click('停止示范')
+  await button('听第一句示范').waitFor()
+  await resetEvents()
+  await click('听第一句示范')
+  await button('开始慢练').waitFor({ timeout: 15000 })
+  await button('再听一遍').waitFor()
+  assert(await button('下一句').isEnabled())
+  const demo = await events()
+  assert.equal(demo.length, 7)
+  assert(demo.every((event) => !event.click))
+  await shot('starter-ready')
+  await click('再听一遍')
+  await click('停止示范')
+  await page.setViewportSize({ width: 940, height: 660 })
+  await click('开始慢练')
+  await page.locator('.beat-label[data-phase=lead]').waitFor()
+  await click('暂停跟练')
+  await button('继续慢练').waitFor()
+  assert(await button('上一句').isHidden())
+  assert(await button('下一句').isHidden())
+  await resetEvents()
+  await click('继续慢练')
+  await button('再练一次').waitFor({ timeout: 30000 })
+  const practice = await events()
+  // Four count-in clicks, then two eight-beat passes with no new count-in.
+  assert.equal(practice.length, 4 + 2 * 8)
+  assert(practice.every((event) => event.click))
+  assert(Math.abs(practice[12].time - practice[4].time - (8 * 60) / 54) < 0.01)
+  await fit()
+  await shot('starter-complete-compact')
+  await click('保存这段练习')
+  await guide.getByText('已保存', { exact: true }).waitFor()
+  await click('下一句')
+  assert.match(await guide.innerText(), /3–4 小节/)
+  await click('听本句示范')
+  await click('自由看谱')
+  await button('全曲').waitFor()
+  assert.equal(await speed(), 72)
+  assert(await button('开始练习').isVisible())
+  assert.equal(await page.evaluate(() => window.inputRequests), 0)
+
+  await page.setViewportSize({ width: 1220, height: 806 })
+  await page.reload()
+  await page.locator('.score-list').getByText('1 个书签').waitFor()
+  await click('打开全曲')
+  await button('全曲').waitFor()
+  assert(await guide.isHidden())
+  await click('选段与书签')
+  await page.getByRole('button', { name: / · 54$/ }).click()
+  await button('第 1–2 小节').waitFor()
+  assert.equal(await speed(), 54)
+  assert(await field('循环').isChecked())
+  await click('循环设置')
+  assert.equal(await field('循环遍数').inputValue(), '2')
+  await page.reload()
+  await click('打开全曲')
+  await button('全曲').waitFor()
+  await page.evaluate(recordOnsets)
+  assert.equal(await instrument.inputValue(), 'harmonica')
+  const guidance = page.locator('.cursor .finger-guide')
+  for (const [id, layer, pattern] of [
+    ['piano', '钢琴键位', /第 40 键/],
+    ['guitar', '六线谱', /弦/],
+    ['voice', '唱名', /实唱 C4/],
+  ]) {
+    await instrument.selectOption(id)
+    assert(await field(layer).isChecked())
+    assert.match(await guidance.innerText(), pattern)
+    assert.equal(await field('口琴孔谱').count(), 0)
+  }
+  await instrument.selectOption('harmonica')
+  assert.equal(await guidance.count(), 0)
+  assert(await field('简谱').isChecked())
+  assert.equal(await field('口琴孔谱').count(), 0)
+  const cursor = page.locator('.cursor')
+  assert.match(await cursor.innerText(), /C4.*下一音\s*C4/s)
+  assert.doesNotMatch(await cursor.innerText(), /孔|吹|吸|推键/)
+  assert.equal(await cursor.locator('[title*="孔"], [title*="推键"]').count(), 0)
+
+  await field('五线谱').check()
+  await page.locator('.paper .vf-clef').first().waitFor()
+  assert.deepEqual(await mode.locator('option').evaluateAll((opts) => opts.map((o) => o.value)), [
+    'free',
+    'demo',
+    'beat',
+    'wait',
+    'ramp',
+  ])
+  const baseTempo = await speed()
+  await click('开麦评分')
+  await button('开始评分').waitFor()
+  assert.equal(await speed(), baseTempo)
+  assert.equal(await field('循环').count(), 0)
+  await click('开麦评分')
+  await mode.selectOption('wait')
+  await button('开始等音').waitFor()
+  assert.equal(await button('节拍器').count(), 0)
+  assert.equal(await page.getByText(/考核/).count(), 0)
+  await mode.selectOption('beat')
+  await button('开始练习').waitFor()
+  assert.equal(await speed(), baseTempo)
+  assert.equal(await mode.inputValue(), 'beat')
+  // Check both sides of the breakpoints where text labels reappear.
+  for (const width of [940, 1051, 1151, 1201, 1728, 1220]) {
+    await page.setViewportSize({ width, height: 806 })
+    await fit()
+    const dock = await page.locator('.transport').boundingBox()
+    assert(dock && dock.height <= 60 && dock.y + dock.height <= 806, 'transport visible at ' + width)
+  }
+  await click('节拍器设置')
+  assert.equal(await field('预备拍').inputValue(), 'bar')
+  await shot('beat-settings')
+  await page.setViewportSize({ width: 940, height: 660 })
+  await fit()
+  await page.keyboard.press('Escape')
+  assert(!(await field('预备拍').count()))
+  await setSpeed(200)
+  await click('开始练习')
+  await page.locator('.beat-label[data-phase=lead]').waitFor()
+  await page.waitForFunction(() => window.onsets.length >= 5)
+  const lead = await events()
+  assert(lead.every((e) => e.click))
+  for (let i = 1; i < 5; i++) assert(Math.abs(lead[i].time - lead[0].time - i * 0.3) < 0.002)
+  await page.waitForFunction(() => document.querySelector('progress[aria-label=跟谱进度]').value > 0.15)
+  await click('暂停')
+  await click('开始练习')
+  await page.waitForFunction(() => document.querySelector('progress[aria-label=跟谱进度]').value > 0.45)
+  assert.equal(await page.locator('.beat-label[data-phase=lead]').count(), 0)
+  await click('暂停')
+  await click('回到起点')
+  await mode.selectOption('free')
+  await resetEvents()
+  await click('下一音')
+  await page.keyboard.press('Space')
+  assert.equal(await position(), '2')
+  assert.equal(await button('节拍器').count(), 0)
+  assert.deepEqual(await events(), [])
+  await mode.selectOption('demo')
+  await click('回到起点')
+  await click('节拍器设置')
+  await field('预备拍').selectOption('off')
+  await field('每拍细分').selectOption('3')
+  await field('节拍音色').selectOption('tick')
+  await field('示范音色').selectOption('piano')
+  await field('节拍音量').fill('42')
+  await field('示范音量').fill('73')
+  await click('关闭节拍设置')
+  await click('开始练习')
+  await page.waitForFunction(
+    () => window.onsets.filter((e) => e.click).length >= 4 && window.onsets.some((e) => !e.click),
+  )
+  const together = await events()
+  const grid = together.filter((e) => e.click)
+  assert(Math.abs(grid[0].time - together.find((e) => !e.click).time) < 0.002)
+  assert(Math.abs(grid[3].time - grid[0].time - 0.3) < 0.002)
+  await click('节拍器')
+  assert.equal(await button('节拍器').getAttribute('aria-pressed'), 'false')
+  await resetEvents()
+  await page.waitForFunction(() => window.onsets.some((e) => !e.click))
+  assert((await events()).every((e) => !e.click))
+  await click('暂停')
+  await click('节拍器')
+  await mode.selectOption('beat')
+  await click('节拍器设置')
+  await field('静默挑战').check()
+  await field('每拍细分').selectOption('1')
+  await click('关闭节拍设置')
+  await click('回到起点')
+  await click('选段与书签')
+  await click('只练本小节')
+  await click('专注看谱')
+  await fit()
+  await resetEvents()
+  await click('开始练习')
+  await page.locator('.beat-label[data-phase=quiet]').waitFor()
+  await shot('beat-challenge')
+  await page.waitForFunction(() => window.onsets.length >= 9)
+  const challenge = await events()
+  // 8 clicks, then skip 8 quarter notes, even across one-bar loop boundaries.
+  assert(Math.abs(challenge[8].time - challenge[0].time - 4.8) < 0.002)
+  await page.keyboard.press('Escape')
+  await button('开始练习').waitFor()
+  // Count exactly two passes with a silent break. The click grid is still
+  // phase-locked to the score, including the first downbeat after the break.
+  await click('回到起点')
+  await click('循环设置')
+  assert.equal(await field('循环遍数').inputValue(), '0')
+  assert.equal(await field('每遍间隔').inputValue(), '0')
+  await field('循环遍数').selectOption('2')
+  await field('每遍间隔').selectOption('2')
+  await fit()
+  await page.keyboard.press('Escape')
+  await resetEvents()
+  await click('开始练习')
+  await page.getByText(/休息 .* 秒 · 第 2 遍/).waitFor()
+  await shot('beat-loop-rest')
+  await button('开始练习').waitFor({ timeout: 6500 })
+  const limited = await events()
+  assert.equal(limited.length, 8)
+  assert(Math.abs(limited[4].time - limited[0].time - 3.2) < 0.002)
+  await page.keyboard.press('Escape')
+  await button('专注看谱').waitFor()
+  await click('虚拟乐器')
+  await click('演奏练习')
+  assert.equal(await mode.inputValue(), 'beat')
+  await click('循环设置')
+  assert.equal(await field('循环遍数').inputValue(), '2')
+  assert.equal(await field('每遍间隔').inputValue(), '2')
+  await page.keyboard.press('Escape')
+  await click('节拍器设置')
+  assert(await field('静默挑战').isChecked())
+  await field('静默挑战').uncheck()
+  assert.equal(await field('示范音色').inputValue(), 'piano')
+  assert.equal(await field('节拍音量').inputValue(), '42')
+  assert.equal(await field('示范音量').inputValue(), '73')
+  await click('关闭节拍设置')
+  await click('专注看谱')
+  const priorTempo = await speed()
+  await click('开麦评分')
+  assert.equal(await speed(), priorTempo)
+  await button('开始评分').waitFor()
+  await click('开麦评分')
+  await mode.selectOption('ramp')
+  await button('提速设置').waitFor()
+  await button('退出看谱').waitFor()
+  await fit()
+  await shot('beat-coach-focus')
+  await click('提速设置')
+  await field('起始速度').waitFor()
+  await click('关闭提速设置')
+  await mode.selectOption('beat')
+  await click('退出看谱')
+  // Validate a meter change using only rests. Each click still follows
+  // the denominator even though the BPM control counts quarter notes.
+  await click('切换浅色')
+  await click('练习工具')
+  await field('选择 MusicXML').setInputFiles({
+    name: '节拍切换.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(
+      '<score-partwise><part><measure><attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes><note><rest/><duration>4</duration></note></measure><measure><attributes><time><beats>6</beats><beat-type>8</beat-type></time></attributes><note><rest/><duration>6</duration></note></measure></part></score-partwise>',
+    ),
+  })
+  await button('节拍器').getByText('2/4').waitFor()
+  await setSpeed(180)
+  await click('开始练习')
+  await button('节拍器').getByText('6/8').waitFor()
+  assert.equal(await page.locator('.pulses i').count(), 6)
+  await shot('beat-meter-light')
+  await fit()
+  await click('暂停')
+  await click('选段与书签')
+  assert.match(await page.locator('.inspected').innerText(), /6\/8.*整小节休止.*6 拍/)
+  assert.equal(await button('试听此音').count(), 0)
+  assert.equal(await button('查这个音').count(), 0)
+  await click('返回跟谱控制')
+  await click('切换深色')
+  // A single sustained calibration note gives a deterministic score.
+  await click('练习工具')
+  await field('选择 MusicXML').setInputFiles({
+    name: '起速校验.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(
+      '<score-partwise><part><measure><attributes><divisions>1</divisions></attributes><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration></note></measure></part></score-partwise>',
+    ),
+  })
+  await page.getByText('起速校验.musicxml', { exact: true }).waitFor()
+  await mode.selectOption('ramp')
+  await click('提速设置')
+  await field('起始速度').waitFor()
+  assert.equal(await field('起始速度').inputValue(), '48')
+  await field('目标速度').fill('100')
+  await field('目标速度').press('Enter')
+  assert.equal(await speed(), 60)
+  await field('起始速度').fill('98')
+  await field('起始速度').press('Enter')
+  assert.equal(await speed(), 98)
+  await click('关闭提速设置')
+  assert(!(await field('耳机节拍').isChecked()))
+  await fit()
+  await page.setViewportSize({ width: 1220, height: 806 })
+  await page.evaluate(() => {
+    window.onsets = []
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.onsets.push(this.buffer.duration)
+      return start.apply(this, args)
+    }
+    window.inputHz = 440
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext()
+      await ctx.resume()
+      const source = ctx.createOscillator(),
+        bus = ctx.createMediaStreamDestination()
+      source.frequency.value = window.inputHz
+      source.connect(bus)
+      source.start()
+      window.line = bus.stream.getAudioTracks()[0]
+      window.inputContext = ctx
+      return bus.stream
+    }
+  })
+  async function grade() {
+    await click('开始评分')
+    await button('停止评分').waitFor()
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.judge .report') &&
+        !document.querySelector('.transport .start').disabled,
+    )
+    assert.equal(await page.evaluate(() => window.line.readyState), 'ended')
+    await page.evaluate(() => window.inputContext.close())
+  }
+  await grade()
+  assert.deepEqual(await events(), [])
+  await page.getByText(/连续达标 1\/3/).waitFor()
+  await page.evaluate(() => (window.inputHz = 330))
+  await grade()
+  await page.getByText(/连续达标 0\/3/).waitFor()
+  await field('耳机节拍').check()
+  await page.evaluate(() => (window.inputHz = 440))
+  for (let i = 1; i <= 3; i++) {
+    await grade()
+    if (i < 3) {
+      assert.equal(await speed(), 98)
+      await page.getByText('98 BPM · 连续达标 ' + i + '/3').waitFor()
+    }
+  }
+  assert.equal(await speed(), 100)
+  assert((await events()).some((seconds) => seconds < 0.08))
+  await page.getByText(/连续 3 次达标，下一轮 100 BPM/).waitFor()
+  await shot('beat-ramp')
+  await click('提速设置')
+  await field('起始速度').fill('60')
+  await field('起始速度').press('Enter')
+  await click('关闭提速设置')
+  await field('耳机节拍').uncheck()
+  for (let i = 0; i < 3; i++) await grade()
+  await page.getByText(/连续 3 次达标，下一轮 65 BPM/).waitFor()
+  assert.equal(await speed(), 65)
+  await grade()
+  await page.getByText(/连续达标 1\/3/).waitFor()
+  await mode.selectOption('beat')
+  await mode.selectOption('ramp')
+  await page.getByText(/连续达标 0\/3/).waitFor()
+  await mode.selectOption('beat')
+  await click('开始练习')
+  await click('虚拟乐器')
+  await resetEvents()
+  await page.waitForTimeout(750)
+  assert.deepEqual(await events(), [])
+}

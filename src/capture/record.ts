@@ -1,0 +1,229 @@
+import { maxLength, type Monitor } from './monitor'
+import { length, minimumFrames } from './process'
+export type Progress = (seconds: number, peak: number, device: string) => void
+type Processor = AudioWorkletNode | ScriptProcessorNode
+
+function microphone(deviceId: string) {
+  if (!navigator.mediaDevices?.getUserMedia) throw Error('当前环境无法使用麦克风。')
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: 1,
+      autoGainControl: false,
+      noiseSuppression: false,
+      echoCancellation: false,
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+    },
+  })
+}
+
+async function processor(ctx: AudioContext, signal: AbortSignal): Promise<Processor> {
+  let timer = 0
+  try {
+    // A custom app scheme may neither load the module nor reject addModule.
+    await Promise.race([
+      ctx.audioWorklet.addModule('/reed-input.js'),
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(Error()), 500)
+      }),
+    ])
+    return new AudioWorkletNode(ctx, 'reed-input', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    })
+  } catch (error) {
+    if (signal.aborted) throw error
+    return ctx.createScriptProcessor(2048, 1, 1)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function disconnect(node: Processor) {
+  if ('port' in node) {
+    node.onprocessorerror = null
+    node.port.onmessage = null
+    node.port.close()
+  } else node.onaudioprocess = null
+  node.disconnect()
+}
+
+async function collect(
+  ctx: AudioContext,
+  stream: MediaStream,
+  track: MediaStreamTrack,
+  signal: AbortSignal,
+  progress: Progress,
+  monitor?: Monitor,
+) {
+  const source = ctx.createMediaStreamSource(stream)
+  const rate = ctx.sampleRate
+  const data = new Float32Array(rate * (monitor ? maxLength : length))
+  let node = await processor(ctx, signal)
+  let offset = 0,
+    idle = 0,
+    limit = 0
+  let nextFrame: number | undefined
+  let abort = () => {}
+  try {
+    signal.throwIfAborted()
+    const endReason = await new Promise<string>((resolve, reject) => {
+      let finished = false
+      abort = () => {
+        finished = true
+        reject(new DOMException('取消录制', 'AbortError'))
+      }
+      signal.addEventListener('abort', abort, { once: true })
+      function finish(reason = '') {
+        if (finished) return
+        finished = true
+        if (reason && offset < minimumFrames(rate)) reject(Error(reason + '，有效录音不足，请重录。'))
+        else resolve(reason)
+      }
+      function waiting() {
+        if (track.muted) return '麦克风暂时静音'
+        if (ctx.state !== 'running') return '系统暂停了音频输入'
+        return ''
+      }
+      // Never combine samples on opposite sides of a real interruption. Keep a
+      // long enough prefix for analysis, otherwise restart the quiet lead-in.
+      function interrupted(reason: string) {
+        if (finished) return
+        if (offset >= minimumFrames(rate)) return finish(reason)
+        if (offset > 0) {
+          monitor?.reset()
+          offset = 0
+          nextFrame = undefined
+          progress(0, 0, reason + '，请保持安静，等待重新开始。')
+          arm()
+        }
+      }
+      function fallback() {
+        if (finished || !('port' in node)) return
+        interrupted('录音组件已切换')
+        if (finished) return
+        try {
+          source.disconnect()
+          disconnect(node)
+          node = ctx.createScriptProcessor(2048, 1, 1)
+          connect()
+        } catch {
+          finish('录音组件启动失败')
+        }
+      }
+      function arm() {
+        clearTimeout(idle)
+        const switching = 'port' in node && offset === 0
+        idle = window.setTimeout(
+          () => {
+            if (track.readyState === 'ended') finish('输入设备已断开')
+            else if (switching) fallback()
+            else finish(waiting() || (offset ? '麦克风停止传送音频' : '未收到麦克风数据'))
+          },
+          switching ? 1200 : offset ? 2200 : 4500,
+        )
+      }
+      function receive(block: Float32Array, frame?: number) {
+        if (finished || signal.aborted) return
+        if (track.readyState === 'ended') return finish('输入设备已断开')
+        const reason = waiting()
+        if (reason) return interrupted(reason)
+        // Compare audio frame positions. WebView message delivery may be batched
+        // or delayed without any loss on the audio thread.
+        if (frame !== undefined && nextFrame !== undefined && Math.abs(frame - nextFrame) > 1) {
+          interrupted('音频帧不连续')
+          if (finished) return
+        }
+        nextFrame = frame === undefined ? undefined : frame + block.length
+        const part = block.subarray(0, data.length - offset)
+        data.set(part, offset)
+        monitor?.condition(data.subarray(offset, offset + part.length), rate)
+        offset += part.length
+        let peak = 0
+        for (const x of part) peak = Math.max(peak, Math.abs(x))
+        const complete = monitor?.inspect(data.subarray(0, offset), rate)
+        progress(offset / rate, peak, track.label || '系统默认')
+        if (complete || offset === data.length) finish()
+        else arm()
+      }
+      function connect() {
+        if ('port' in node) {
+          node.onprocessorerror = fallback
+          node.port.onmessage = ({ data }) => receive(data.block, data.frame)
+        } else {
+          node.onaudioprocess = (e) =>
+            receive(
+              e.inputBuffer.getChannelData(0),
+              e.playbackTime > 0 ? Math.round(e.playbackTime * rate) : undefined,
+            )
+        }
+        source.connect(node).connect(ctx.destination)
+        arm()
+      }
+      track.onended = () => finish('输入设备已断开')
+      track.onmute = () => interrupted('麦克风暂时静音')
+      ctx.onstatechange = () => {
+        if (finished || signal.aborted || ctx.state === 'running') return
+        interrupted('系统暂停了音频输入')
+        if (!finished && ctx.state !== 'closed') void ctx.resume().catch(() => {})
+      }
+      limit = window.setTimeout(() => finish('录制时间过长'), 12000)
+      connect()
+      if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+    })
+    return { data: data.subarray(0, offset), rate, endReason }
+  } finally {
+    clearTimeout(idle)
+    clearTimeout(limit)
+    signal.removeEventListener('abort', abort)
+    ctx.onstatechange = null
+    track.onended = track.onmute = null
+    disconnect(node)
+  }
+}
+
+export async function capture(
+  signal: AbortSignal,
+  progress: Progress,
+  deviceId: string,
+  input: (deviceId: string) => Promise<MediaStream> = microphone,
+  monitor?: Monitor,
+) {
+  signal.throwIfAborted()
+  const ctx = new AudioContext()
+  let stream: MediaStream | undefined
+  let raw: Awaited<ReturnType<typeof collect>>
+  function close() {
+    stream?.getTracks().forEach((t) => t.stop())
+    stream = undefined
+    if (ctx.state !== 'closed') void ctx.close().catch(() => {})
+  }
+  signal.addEventListener('abort', close, { once: true })
+  try {
+    // Request activation in the click handler. A pending resume must not
+    // prevent the microphone permission prompt.
+    void ctx.resume().catch(() => {})
+    stream = await input(deviceId)
+    signal.throwIfAborted()
+    const track = stream.getAudioTracks()[0]
+    if (!track || track.readyState === 'ended') throw Error('输入设备已断开。')
+    if (deviceId && track.getSettings?.().deviceId && track.getSettings().deviceId !== deviceId)
+      throw Error('所选设备不可用，请在采集页重新选择麦克风。')
+    raw = await collect(ctx, stream, track, signal, progress, monitor)
+  } finally {
+    signal.removeEventListener('abort', close)
+    close()
+  }
+  signal.throwIfAborted()
+  const { rate, data, endReason } = raw
+  if (rate <= 48000 && rate >= 22050) return raw
+  const target = new OfflineAudioContext(1, Math.round((data.length * 48000) / rate), 48000)
+  const source = target.createBufferSource()
+  source.buffer = target.createBuffer(1, data.length, rate)
+  source.buffer.copyToChannel(data, 0)
+  source.connect(target.destination)
+  source.start()
+  const rendered = await target.startRendering()
+  signal.throwIfAborted()
+  return { data: rendered.getChannelData(0), rate: 48000, endReason }
+}

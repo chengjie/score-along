@@ -1,0 +1,158 @@
+import { PitchDetector } from 'pitchy'
+import { compare, Follower, targets } from './follow'
+import { critique } from './critique'
+import { rate, samples, type Tape } from './tape'
+import type { Sheet } from './scoreFiles'
+import type { Step } from './score'
+import { db, rms } from '../capture/process'
+
+// Use positions rather than printed numbers. Pickups can be numbered zero, and
+// the same printed number can occur several times after a repeat.
+export function recordingMeasures(steps: Step[]) {
+  const counts = new Map<string, number>()
+  return steps.flatMap((step, index) => {
+    if (index && step.offset > 0 && step.bar === steps[index - 1].bar) return []
+    const ordinal = (counts.get(step.bar) ?? 0) + 1
+    counts.set(step.bar, ordinal)
+    return [
+      { index, name: '第 ' + step.bar + ' 小节' + (ordinal > 1 ? ' · 第 ' + ordinal + ' 次' : '') },
+    ]
+  })
+}
+
+export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 0) {
+  const pcm = samples(t.audio)
+  const seconds = pcm.length / rate
+  const duration = seconds - t.start
+  const start = recordingMeasures(s.steps).find((m) => m.index === left)
+  if (!start || !(t.bpm >= 30 && t.bpm <= 200 && t.start >= 0 && duration > 0))
+    throw Error('请检查同步位置和速度。')
+  const beat = 60 / t.bpm
+  const origin = s.steps[left].start
+  const position = (i: number) => (s.steps[i].start - origin) * beat
+  const until = (i: number) => position(i) + s.steps[i].length * beat
+  let end = left - 1
+  while (end + 1 < s.steps.length && until(end + 1) <= duration + 1 / rate) end++
+  // A recording ending in the middle of a tie contains no evidence of its release.
+  while (end >= left && s.steps[end].tieOut) end--
+  if (end < left) throw Error('首拍后没有完整音符。请检查起始小节和录音长度。')
+  const goals = targets(s.steps, left, end, t.bpm)
+  if (!goals.length) throw Error('录音覆盖的部分只有休止，请重新选择起始小节或调整首拍。')
+  const follow = new Follower(s.steps, left, end, t.bpm, a4)
+  const frame = new Float32Array(1024),
+    detector = PitchDetector.forFloat32Array(1024)
+  const last = until(end),
+    levels: number[] = []
+  // Keep a brief lead-in so a genuinely early first attack is not clipped to zero.
+  const lead = Math.min(0.28, beat * 0.48)
+  for (
+    let i = Math.max(0, Math.floor((t.start - lead) * rate) - 512);
+    i + frame.length <= pcm.length;
+    i += 512
+  ) {
+    const sec = (i + 512) / rate - t.start
+    // At the end of a score, keep following the existing sound until its
+    // release. Never admit a fresh attack or part of the next written note.
+    if (sec > last) {
+      const tail = follow.sounds.at(-1)
+      if (end + 1 < s.steps.length || !tail || tail.begin >= last * 1000 || sec * 1000 - tail.end > 100)
+        break
+    }
+    for (let j = 0; j < frame.length; j++) frame[j] = pcm[i + j] / 32768
+    const level = db(rms(frame))
+    const [hz, clarity] = level > -55 ? detector.findPitch(frame, rate) : [0, 0]
+    const f = hz >= 70 && hz < 4000 && clarity >= 0.88 ? hz : null
+    if (f && sec >= 0 && sec <= last) levels.push(level)
+    follow.push(sec * 1000, f, level)
+  }
+  const sounds = follow.sounds.filter((a) => a.end > 0 && a.begin < last * 1000)
+  if (!sounds.length) throw Error('未检测到可评估的单音。请检查录音音量和首拍位置。')
+  const r = compare(s.steps, left, end, t.bpm, tolerance, sounds)
+  const commentary = critique(s.steps, r.notes, { bpm: t.bpm, tolerance, source: 'recording' })
+  const onset = r.notes[goals[0].index - left].delay
+  const final = goals.at(-1)!
+  const delay = r.notes[final.index - left].delay
+  const finalSound = sounds.find((a) => Math.round(a.begin - final.begin) === delay)
+  const release = finalSound ? Math.round(finalSound.end - final.end) : null
+  // Count gaps inside a single written sustain only. Breaths, rests and normal
+  // rearticulation between adjacent notes must not be called interruptions.
+  const gaps: number[] = []
+  let goal = 0
+  for (let i = 1; i < sounds.length; i++) {
+    const before = sounds[i - 1].end,
+      after = sounds[i].begin
+    while (goal < goals.length && goals[goal].end <= before) goal++
+    if (goal === goals.length) break
+    if (after - before > 100 && before > goals[goal].begin && after < goals[goal].end)
+      gaps.push(after - before)
+  }
+  levels.sort((a, b) => a - b)
+  const span = levels[Math.floor(0.9 * levels.length)] - levels[Math.floor(0.1 * levels.length)]
+  const signed = (v: number | null) => (v === null ? '未匹配' : (v > 0 ? '+' : '') + v + ' ms')
+  const summary = [
+    t.title + ' · ' + new Date(t.time).toLocaleString(),
+    s.name + ' · ' + t.bpm + ' BPM · 从' + start.name + '开始 · 首拍 ' + t.start.toFixed(2) + ' 秒',
+    '目标音 ' + goals.length + ' 个 · 首音起音 ' + signed(onset) + ' · 末音收音 ' + signed(release),
+    '相对电平跨度 ' + span + ' dB · 同一音内超过 100 ms 的检测间隔 ' + gaps.length + ' 处',
+  ]
+  const segment = (a: number, b: number) => ({
+    from: Math.max(0, t.start + position(a) - 0.25),
+    to: Math.min(
+      seconds,
+      t.start + until(b) + (b === final.last ? Math.max(0, release ?? 0) / 1000 : 0) + 0.25,
+    ),
+  })
+  const focus = commentary.focus
+  const excerpt = focus ? segment(focus.left, focus.right) : segment(left, end)
+  const byStart = new Map(goals.map((g) => [g.index, g]))
+  const errors = r.notes.flatMap((n) => {
+    const step = s.steps[n.index]
+    // Tied continuations repeat their attack's timing and pitch flags. A new
+    // onset midway through the tie, however, has its own location.
+    const issues = step.tieIn && n.index > left ? n.issues.filter((v) => v === '多奏') : n.issues
+    if (!issues.length) return []
+    const location = t.start + position(n.index)
+    return [
+      {
+        ...segment(n.index, byStart.get(n.index)?.last ?? n.index),
+        detail:
+          '第 ' +
+          step.bar +
+          ' 小节 · ' +
+          location.toFixed(2) +
+          ' 秒 · ' +
+          step.name +
+          ' · ' +
+          [...new Set(issues)].join('、'),
+      },
+    ]
+  })
+  const text = [
+    ...summary,
+    '演奏点评 · ' + commentary.title,
+    commentary.strength,
+    commentary.observation,
+    commentary.suggestion,
+    focus ? '回听片段 · 录音 ' + excerpt.from.toFixed(2) + ' – ' + excerpt.to.toFixed(2) + ' 秒' : '',
+    ...(commentary.check ? [] : ['本段 ' + r.score + ' 分', ...errors.map((e) => e.detail)]),
+    t.note,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return { ...r, commentary, excerpt, errors, text, summary, span, release, onset, gaps }
+}
+export function splice(pcm: Int16Array, a: number, b: number, cut: boolean) {
+  const l = Math.max(0, Math.round(a * rate)),
+    r = Math.min(pcm.length, Math.round(b * rate))
+  if (r <= l) throw Error('选段无效')
+  if (!cut) return pcm.slice(l, r)
+  const p = new Int16Array(pcm.length - (r - l))
+  p.set(pcm.subarray(0, l))
+  p.set(pcm.subarray(r), l)
+  const fade = Math.min(80, l, p.length - l)
+  for (let i = 0; i < fade; i++) {
+    p[l + i] *= i / fade
+    p[l - i - 1] *= i / fade
+  }
+  return p
+}

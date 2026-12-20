@@ -1,0 +1,187 @@
+import { expect, test } from 'vitest'
+import { catalog, edition } from '../src/learning/repertoire'
+import { suggested } from '../src/learning/scoreFiles'
+import { harp } from '../src/music'
+import { fullRest, writtenLength } from '../src/learning/notation'
+import { pitch, writtenPitch, type Step } from '../src/learning/score'
+import { layout, readNumbers, flatten } from '../src/learning/editor'
+import { midiParts } from '../src/learning/scoreFiles'
+import {
+  duration,
+  figuresFor,
+  figureRhythm,
+  keyFor,
+  numbered,
+  pitchName,
+} from '../src/learning/notation'
+
+const keys = [
+  'C♭4',
+  'G♭4',
+  'D♭4',
+  'A♭4',
+  'E♭4',
+  'B♭4',
+  'F4',
+  'C4',
+  'G4',
+  'D4',
+  'A4',
+  'E4',
+  'B4',
+  'F♯4',
+  'C♯4',
+]
+const roots = [59, 66, 61, 68, 63, 70, 65, 60, 67, 62, 69, 64, 71, 66, 61]
+const steps = [0, 2, 4, 5, 7, 9, 11]
+const event = (midi: number | null, name?: string, fifths = 0, length = 1, offset = 0) =>
+  ({
+    midi,
+    name: name ?? (midi === null ? '休止' : pitchName(midi, fifths)),
+    fifths,
+    bar: '1',
+    start: offset,
+    length,
+    offset,
+    unit: 1,
+    slur: '',
+    tieIn: false,
+    tieOut: false,
+  }) satisfies Step
+
+test('all 15 signatures spell the seven unaltered degrees and reconstruct every MIDI pitch', () => {
+  for (const [ix, root] of roots.entries()) {
+    const f = ix - 7
+    expect(pitchName(root, f)).toBe(keys[ix])
+    for (const [i, delta] of steps.entries()) {
+      for (const oct of [-2, -1, 0, 1, 2]) {
+        const n = event(root + delta + oct * 12, undefined, f)
+        expect(numbered(n)).toEqual({ text: String(i + 1), oct })
+      }
+    }
+    for (let midi = 0; midi <= 127; midi++) {
+      const n = event(midi, undefined, f)
+      const p = writtenPitch(midi, n.name)
+      expect(pitch(p.step, p.alter, p.octave)).toEqual({ midi, name: n.name })
+      const { text, oct } = numbered(n)
+      const diff = [...text].reduce((s, c) => s + (c === '♯' ? 1 : c === '♭' ? -1 : 0), 0)
+      expect(root + steps[Number(text.at(-1)) - 1] + oct * 12 + diff).toBe(midi)
+    }
+  }
+})
+test('key-relative alterations respect the letter and cross the B/C boundary as written', () => {
+  for (const [midi, name, key, text, oct] of [
+    [61, 'D♭4', 0, '♭2', 0],
+    [61, 'C♯4', 0, '♯1', 0],
+    [60, 'B♯3', 0, '♯7', -1],
+    [59, 'C♭4', 0, '♭1', 0],
+    [65, 'F♮4', 1, '♭7', -1],
+    [70, 'B♭4', -1, '4', 0],
+    [71, 'B♮4', -1, '♯4', 0],
+    [65, 'E♯4', 6, '7', -1],
+    [60, 'D𝄫4', 0, '♭♭2', 0],
+  ] as const)
+    expect(numbered(event(midi, name, key))).toEqual({ text, oct })
+  expect(numbered(event(null))).toEqual({ text: '0', oct: 0 })
+})
+test('natural after an altered degree is carried across a line only within its bar and octave', () => {
+  const seq = [
+    event(61, 'D♭4'),
+    event(74, undefined, 0, 1, 1),
+    event(62, undefined, 0, 1, 2),
+    event(62, undefined, 0, 1, 3),
+  ]
+  expect(figuresFor(seq, 1).map((x) => x.tones[0].accidental)).toEqual(['', '♮', ''])
+  expect(figuresFor([seq[0], event(62)], 1)[0].tones[0].accidental).toBe('')
+})
+test('notes of a chord are stacked high to low regardless of import order', () => {
+  const [chord] = figuresFor([{ ...event(67), chord: [48, 73], chordNames: ['C3', 'D♭5'] }])
+  expect(chord.tones.map((t) => t.accidental + t.digit + '@' + t.oct)).toEqual(['♭2@1', '5@0', '1@-1'])
+})
+test('duration notation is independent of beat denominator, tuplet ratio is applied only once', () => {
+  for (const length of [2, 3, 4, 6, 7]) {
+    for (const midi of [60, null])
+      expect(figureRhythm({ ...event(midi), unit: 0.5, length })).toEqual({
+        extra: length - 1,
+        dots: 0,
+        bars: 0,
+        override: '',
+      })
+  }
+  for (const [length, base, dots, bars] of [
+    [1.5, 4, 1, 0],
+    [0.875, 8, 2, 1],
+    [0.375, 16, 1, 2],
+    [0.03125, 128, 0, 5],
+  ]) {
+    const n = { ...event(60), length }
+    expect(duration(n)).toEqual({ base, dots, quantized: false })
+    expect(figureRhythm(n)).toMatchObject({ dots, bars, extra: 0 })
+  }
+  expect(figureRhythm({ ...event(60), length: 1 / 3, tuplet: 3 })).toMatchObject({ bars: 1, dots: 0 })
+  expect(figureRhythm({ ...event(60), length: 2.5 }).override).toBe('2.5♩')
+})
+test('numeric editor preserves flat, sharp, degree octave, and copied triplet', () => {
+  for (const root of [60, 61, 65, 66, 67, 70]) {
+    for (const entry of ['b2', '#1', '7,', "1'"]) {
+      const [n] = layout(readNumbers(entry, root), 4, 0, keyFor(root))
+      expect(numbered(n)).toEqual({
+        text: entry.replace('b', '♭').replace('#', '♯').replace(/['',]/g, ''),
+        oct: entry.endsWith(',') ? -1 : entry.endsWith("'") ? 1 : 0,
+      })
+    }
+  }
+  const triplet = Array.from({ length: 3 }, (_, i) => ({
+    ...event(60, undefined, 0, 1 / 3, i / 3),
+    tuplet: 3,
+  }))
+  expect(layout(flatten(triplet), 4, 0).every((n) => n.tuplet === 3)).toBe(true)
+  const tied = triplet.map((n, i) => ({ ...n, tieIn: i === 1, tieOut: i === 0 }))
+  expect(layout(flatten(tied), 4, 0).map((n) => [n.tuplet, n.tieIn, n.tieOut])).toEqual([
+    [3, false, true],
+    [3, true, false],
+    [3, false, false],
+  ])
+  expect(() => layout(flatten(tied.slice(0, 2)), 4, 0)).toThrow(/三连音/)
+  expect(() => readNumbers('b0', 60)).toThrow()
+})
+test('MIDI conductor key signature and mid-note changes retain sounding pitch, time and ties', () => {
+  const track = (data: number[]) => [77, 84, 114, 107, 0, 0, 0, data.length, ...data]
+  const header = [77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96]
+  const meta = track([0, 255, 89, 2, 255, 0, 96, 255, 89, 2, 1, 0, 0, 255, 47, 0])
+  const note = track([0, 144, 70, 90, 129, 64, 128, 70, 0, 0, 255, 47, 0])
+  const [part] = midiParts(new Uint8Array([...header, ...meta, ...note]))
+  expect(part.steps[0]).toMatchObject({ midi: 70, name: 'B♭4', length: 1, fifths: -1, tieOut: true })
+  expect(part.steps[1]).toMatchObject({ midi: 70, length: 1, fifths: 1, tieIn: true })
+})
+
+test('a whole-measure rest follows the written meter and irregular lengths retain their labels', () => {
+  const rest = { ...event(null), length: 3, beats: 6, unit: 0.5 }
+  expect(fullRest(rest)).toBe(true)
+  expect(fullRest({ ...rest, offset: 0.5 })).toBe(false)
+  expect(fullRest({ ...rest, beats: 8 })).toBe(false)
+  expect(writtenLength(2.5)).toBe('2.5')
+  expect(writtenLength(1 / 3)).toBe('1/3')
+})
+
+test.each(catalog)(
+  'all layers agree with sounding MIDI throughout the supplied public-domain edition $id',
+  (item) => {
+    const notes = edition(item).steps
+    const labels = figuresFor(notes)
+    const positions = [suggested(notes, false), suggested(notes, true)]
+    for (const [i, n] of notes.entries()) {
+      if (n.midi === null) continue
+      const p = writtenPitch(n.midi, n.name)
+      expect(pitch(p.step, p.alter, p.octave).midi).toBe(n.midi)
+      const t = labels[i].tones[0]
+      const delta = [...t.accidental].reduce((v, c) => v + (c === '♯' ? 1 : c === '♭' ? -1 : 0), 0)
+      expect(roots[7 + item.f] + t.oct * 12 + steps[+t.digit - 1] + delta).toBe(n.midi)
+      positions.forEach((routes, index) => {
+        const reed = routes[i]
+        if (reed) expect(harp(reed, !!index)).toBe(n.midi)
+        else expect(n.midi! < 60 || n.midi! > (index ? 98 : 97)).toBe(true)
+      })
+    }
+  },
+)

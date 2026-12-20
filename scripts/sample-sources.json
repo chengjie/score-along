@@ -1,0 +1,2216 @@
+[
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_C2.wav",
+    "sha": "a41aa61c483bb75f8179e213bcda63ad7fe3bca2",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 48
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_C3.wav",
+    "sha": "9da6f8bcdb96e10495715ac7e1608fc6ef12bb1d",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 60
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_C4.wav",
+    "sha": "a44f65f95e892bb335c45b1a828d31a9437781b4",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 72
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_C5.wav",
+    "sha": "6290c13b6ace27c70332a1a6928f682fc91a7a0e",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 84
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_C6.wav",
+    "sha": "ab4f0ca54ef13d51b40c8bdb75c1558b01e975e7",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 96
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_E2.wav",
+    "sha": "4ea80cfb5883083157cdc46701ab0c99c59a71cc",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 52
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_E3.wav",
+    "sha": "9cc8246159180c296031e9bed2a5d796f873d0d4",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 64
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_E4.wav",
+    "sha": "30b50632db1c4ec71c0b91d1a281cc5257450b79",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 76
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_E5.wav",
+    "sha": "324b5ad3c05dfe6bf2e64d238b2dd45dbf082563",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 88
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_G2.wav",
+    "sha": "f692edbd4e85c0ed20e16b32671e9d28c3508931",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 55
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_G3.wav",
+    "sha": "402ec6dac53c9ee0f75dd3c477bcfbf9fc03aecf",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 67
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_G4.wav",
+    "sha": "7ad9d4ed1f65bdfa41f4d7c7235cdaa27bb92495",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 79
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Accented/Hohner-Super64_Accented_G5.wav",
+    "sha": "1a7c70de086bb9b3aa49416221290d7a8091e6de",
+    "instrument": "harmonica",
+    "layer": "accent",
+    "midi": 91
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _C2.wav",
+    "sha": "88e5ad51cf6c93e75d72f8dfda0266d9231e8048",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 48
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _C3.wav",
+    "sha": "17fe28eea9b037acda4624cc30266540a8a69987",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 60
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _C4.wav",
+    "sha": "9f9e4ad6a8c10dca4c5307e530e731518c081be0",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 72
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _C5.wav",
+    "sha": "50b9130f12cc5050d1f9a1714ee4126ca0a94d0e",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 84
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _C6.wav",
+    "sha": "8888985b98db7cc35f72bfc76588396f3d6a1d1c",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 96
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _E2.wav",
+    "sha": "8a13f09e71c0afe21d6d564440675fd8c51dccf7",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 52
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _E3.wav",
+    "sha": "d7709a2bde1e0b9446e058d9d35c5634c4709d96",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 64
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _E4.wav",
+    "sha": "deda7152123b4d54c5e692836a7e72ea1b65ef4b",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 76
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _E5.wav",
+    "sha": "7ca9cc5f624ceb144c3010e20b143021b5df0a4e",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 88
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _G2.wav",
+    "sha": "52210c73969398554301aa1ec957affc18784cb3",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 55
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _G3.wav",
+    "sha": "03fa185d9c1db75f3b193e4d55af01105a8c388f",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 67
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _G4.wav",
+    "sha": "c781887ecd5a3c3ce17bfe0989aff52d4381144d",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 79
+  },
+  {
+    "repo": "sgossner/VCSL",
+    "ref": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+    "path": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal/Hohner-Super64_Normal _G5.wav",
+    "sha": "e5985aa4f74ca3fca546b22d3d3603efdedc6c55",
+    "instrument": "harmonica",
+    "layer": "normal",
+    "midi": 91
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A3_f.wav",
+    "sha": "82964f15bb0ca3d34dbdfdd43ad0148f9d8767af",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 57
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A3_p.wav",
+    "sha": "7122b440f4dbd148a81319fca1d04a550710cef3",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 57
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A4_f.wav",
+    "sha": "3155c72c1f9ea1518ddb6c1a20eb5c0a094bd537",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 69
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A4_p.wav",
+    "sha": "e8667671328e1cfcd769a7624c26fac133ad7b0f",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 69
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A5_f.wav",
+    "sha": "eebb9f220dc2a93557acc849d5dd3273b8f0ff8f",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 81
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A5_p.wav",
+    "sha": "5eb8185d8ca9b3f34110654c2779e587de513921",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 81
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A6_f.wav",
+    "sha": "c296065592b8adf9e12f51af9d003b7259ecc6e2",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 93
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A6_p.wav",
+    "sha": "32e4646793f68c897271fb7f97887c95dbaf59fc",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 93
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C4_f.wav",
+    "sha": "8a700075b7ae2f19c1c56108738324dfba6959e8",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 60
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C4_p.wav",
+    "sha": "9f876cafa572a8719e2e93fc994c5303992b8e62",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 60
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_f.wav",
+    "sha": "93e9a2cf8106acc5e49ba18dab112c947473917f",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 72
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_p.wav",
+    "sha": "71f0671d77cf8b79ce1a18ba20d9661e24f086fc",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 72
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C6_f.wav",
+    "sha": "89f48f37313800df4c5901dc76b49b1c5c69e396",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 84
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C6_p.wav",
+    "sha": "33bc7e87816637462d6e174da9949eb9b5e45ef4",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 84
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C7_f.wav",
+    "sha": "2348056e211ef9b6d309f3718d8e4e49471f65ce",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 96
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C7_p.wav",
+    "sha": "bc1f4c13bb7c9693f7c5ef5a44bfe27463aa8cda",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 96
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_f.wav",
+    "sha": "6b1bcdf57513dd089a2172adc0ddbac4a335b3a0",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 64
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_p.wav",
+    "sha": "99279ebc21258ab48aae6eb63d1eb7538f28d306",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 64
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E5_f.wav",
+    "sha": "269658d510e82345227ac10d22f928cfae428c99",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 76
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E5_p.wav",
+    "sha": "670865e19772aceab538850ea7a0d1a86024d955",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 76
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E6_f.wav",
+    "sha": "26855bca28a7be29386cbd6db56d2ae6f7c3b66c",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 88
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E6_p.wav",
+    "sha": "52407eb061956458643424aa623998ee43ce5136",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 88
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_f.wav",
+    "sha": "a09b038528097878ad6b12d30da4ac1a227d5a98",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 55
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_p.wav",
+    "sha": "bc5f7d33610abbc3000f432562f36063f1d3d725",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 55
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_f.wav",
+    "sha": "f9c1a5547a7e062eb34ee6bef09e559d3839f46e",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 67
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_p.wav",
+    "sha": "7324564c663bf239802020287c217b27c76b8142",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 67
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_f.wav",
+    "sha": "f8745db337ebf8e82d59f90cea7c0f060a3615ce",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 79
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_p.wav",
+    "sha": "a0ac97ce56dcbfb7b622abd2aa3c61678053f791",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 79
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G6_f.wav",
+    "sha": "9bd2b0d9d6e5505a0c0ce0722bd10db7913ee97d",
+    "instrument": "violin",
+    "layer": "accent",
+    "midi": 91
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G6_p.wav",
+    "sha": "eca2508aa84cef89ee2002953d3b5f9867d53802",
+    "instrument": "violin",
+    "layer": "normal",
+    "midi": 91
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_A3_v1_1.wav",
+    "sha": "b690a4d0006b73699176dd2fab82a9249966e33b",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 69
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_A3_v3_1.wav",
+    "sha": "75a6dbb605779e3eaef2a265b6857142211a5837",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 69
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_A4_v1_1.wav",
+    "sha": "3007213aa6264efe0619c7321bf2e8df7966b0a2",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 81
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_A4_v3_1.wav",
+    "sha": "fa6e9dc8429dc62ae37eb6e61cf63aed8ca38529",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 81
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_A5_v1_1.wav",
+    "sha": "3f6ea8e543310a6e97ed97ac5b74c9e53ee3b05e",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 93
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_A5_v3_1.wav",
+    "sha": "cbcfcd8aef190cf811e141bf9c602953a4c2d935",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 93
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_C3_v1_1.wav",
+    "sha": "ac3b6e4b90480a5a64798c2c399f16ea95754015",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 60
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_C3_v3_1.wav",
+    "sha": "18b1fa490327f38057a2edbaca4f000cffbf633d",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 60
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_C4_v1_1.wav",
+    "sha": "ea9cc7ff40975e8d3917c6e8fa13f67167e142f2",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 72
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_C4_v3_1.wav",
+    "sha": "850db1f598b5ba7a88ec2f929f8b832fb83cdd66",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 72
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_C5_v1_1.wav",
+    "sha": "093129d6a876ce5f004279b2979894d0ed637a8d",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 84
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_C5_v2_1.wav",
+    "sha": "c781084689262db0267e3b888ac9a9244f32dbd7",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 84
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_C6_v1_1.wav",
+    "sha": "8b69c3cd65834619ad9c1389b3c9f8d50fab15f5",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 96
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_E3_v1_1.wav",
+    "sha": "7a921854e39f8addf99a4dc8e4b3f27e187142c2",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 64
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_E3_v3_1.wav",
+    "sha": "66390898fca3d96f65bbc2bffd26c55af56db11e",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 64
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_E4_v1_1.wav",
+    "sha": "3f351c4623be881464381ac8de2c3cfef99ac646",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 76
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_E4_v3_1.wav",
+    "sha": "67357c844a8c88034431d83438bd8ddea729e805",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 76
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_E5_v1_1.wav",
+    "sha": "4017163d62316f9eb0a4a5d375de9f7d110dda64",
+    "instrument": "flute",
+    "layer": "normal",
+    "midi": 88
+  },
+  {
+    "repo": "sgossner/VSCO-2-CE",
+    "ref": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "path": "Woodwinds/Flute/susNV/LDFlute_susNV_E5_v2_1.wav",
+    "sha": "cc70b43ccea6a87ac5677483c206b7905d510874",
+    "instrument": "flute",
+    "layer": "accent",
+    "midi": 88
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel01Finger_A2_01.ogg",
+    "sha": "827accd2919f1fcbf6fc34326e93d7426387298b",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel01Finger_C3_01.ogg",
+    "sha": "5f5697179fbc6fc505182c7cfe5da38a099fcd90",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel02Pick_A2_01.ogg",
+    "sha": "0c283e505cc2ba5e5473d4a75123dae45fe04c82",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel02Pick_C3_01.ogg",
+    "sha": "c58b980718bba616b4db65e8f53d30cdafa5279d",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel03Pick_A2_01.ogg",
+    "sha": "ddca71d2090d1e08decbe0b57cabd05e5e035d56",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel03Pick_C3_01.ogg",
+    "sha": "191eceb018fe7debe97e7617a932ab8ad0452299",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_B3_01.ogg",
+    "sha": "754737d07c5e3f3f43af0a3c9832f01965b71697",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 59
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_D4_01.ogg",
+    "sha": "9bfb67aa2532005237b68ceb25d21f7dbf83e9f1",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 62
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel02Pick_B3_01.ogg",
+    "sha": "6c4b546e396d4b2ead968e3dfd7b2cc64af012e9",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 59
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel02Pick_D4_01.ogg",
+    "sha": "548e6de17cebf55014b553e3c87087b0c04018ca",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 62
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel03Pick_B3_01.ogg",
+    "sha": "872e293877d225993b99d23fef2e3b32787a3dcb",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 59
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel03Pick_D4_01.ogg",
+    "sha": "65017bd26d010ad7354d0d82744a8a3a2d209d76",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 62
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel01Finger_D3_01.ogg",
+    "sha": "886ecff426a331f2781b535623efb69c2d473d08",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 50
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel01Finger_F3_01.ogg",
+    "sha": "94353baf62d3a7c132df88bb80709037b7197638",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 53
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel02Pick_D3_01.ogg",
+    "sha": "1bf619ae09a03269842c9d4a56621291f0bad49d",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 50
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel02Pick_F3_01.ogg",
+    "sha": "3685d6224740304252c00b383585a98d92fbea6d",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 53
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel03Pick_D3_01.ogg",
+    "sha": "eff5470a0fdc64c8effcde0dd3919dff916a8096",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 50
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel03Pick_F3_01.ogg",
+    "sha": "bcd50113be7ce1c50e0643e0820faa37301c4735",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 53
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_G3_01.ogg",
+    "sha": "1b51583ef2571199f1a9c9f6656cb26db53f6fc8",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 55
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel02Pick_G3_01.ogg",
+    "sha": "44cc6747f6b3315fa7916990bf2466515bd49432",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 55
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel03Pick_G3_01.ogg",
+    "sha": "a85f70e2598643bc07892f0fcec8101ba6d08631",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 55
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_A4_01.ogg",
+    "sha": "421f5525477f48358b6930a730ccb7d3878acdcc",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_B5_01.ogg",
+    "sha": "9e2b6d2e6c3a487dea5793117b9b4cffb89ed224",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 83
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_C5_01.ogg",
+    "sha": "0149fed21a50b9774b911d38b5db72b9dd3dcaad",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_E4_01.ogg",
+    "sha": "01603e3280332642701c201ba462b82fdb9f9033",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 64
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_E5_01.ogg",
+    "sha": "d1916bac7eb9e402d50821630c351e6eb24e586a",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 76
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_G4_01.ogg",
+    "sha": "3936885c7f6e4934367b9399ca613b24eaa246f2",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 67
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_G5_01.ogg",
+    "sha": "0fb5c4f9f3fe8fbb61eb238e34fd636f5299e5f8",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 79
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_A4_01.ogg",
+    "sha": "0eea4ad6261373e37b985537f3d5fde358e9ea48",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_B5_01.ogg",
+    "sha": "f333177c81d57150641410425bd6560475a8b155",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 83
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_C5_01.ogg",
+    "sha": "6b16fc7fc77cc704b4bb4882e3b860dd3e231e62",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_E4_01.ogg",
+    "sha": "137ba90bee0c32385ad7cdec727fa6c6306dc8e8",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 64
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_E5_01.ogg",
+    "sha": "485291b8ed8aed991d63f6453948ada9a57c22ca",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 76
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_G4_01.ogg",
+    "sha": "695881625fa45f1b0f15bb7d5ccc76079ae28924",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 67
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_G5_01.ogg",
+    "sha": "cfbbaf8c3b44b499940480bb910d11366a92ae2d",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 79
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel03Pick_A4_01.ogg",
+    "sha": "de42e9424abdb14ddab9400e11593a0ed0a0ccbb",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel03Pick_B5_01.ogg",
+    "sha": "24a6e1283df06fb2bb53ae3fe25812995b7a57d9",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 83
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel03Pick_C5_01.ogg",
+    "sha": "99539d4c404e6528508690a87ed506798c89d25d",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel03Pick_E4_01.ogg",
+    "sha": "d34397dbc5b673e0ad4ae10eebd6a879c7f50424",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 64
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel03Pick_E5_01.ogg",
+    "sha": "353006652fa1367dfd7a7779b01ddf0123a1b493",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 76
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel03Pick_G4_01.ogg",
+    "sha": "55c2e12e05b0eb180d9c18ad0f102f083164dda4",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 67
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel03Pick_G5_01.ogg",
+    "sha": "b8bdd3afa3801aee41c2e7e75f877567258ba159",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 79
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel01Finger_E2_01.ogg",
+    "sha": "2597910937ccbb9c0e04b94bf258069d02190ba4",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 40
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel01Finger_G2_01.ogg",
+    "sha": "71adb7f73afcd9a44053b7dd99fde44b2f60f3a3",
+    "instrument": "nylon",
+    "layer": "soft",
+    "midi": 43
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel02Pick_E2_01.ogg",
+    "sha": "ab3801bc8ec0ca8f7f293843b3817e2e170e0e08",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 40
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel02Pick_G2_01.ogg",
+    "sha": "7770aaf4b314303a77099ce0aaf1501afb5ee9b1",
+    "instrument": "nylon",
+    "layer": "normal",
+    "midi": 43
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel03Pick_E2_01.ogg",
+    "sha": "bad46ada0afb049b3499e5a4c95e814a75135d4c",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 40
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel03Pick_G2_01.ogg",
+    "sha": "fe6c78e54736da8dab5ebd9ad1954e7e6f6441a3",
+    "instrument": "nylon",
+    "layer": "accent",
+    "midi": 43
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A2_01.ogg",
+    "sha": "def0546c89aaf239cb28faa8d37d55dad94801df",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A3_01.ogg",
+    "sha": "9bc32abcf713dedc1caa8f954645f4c7f55de3d6",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 57
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A4_01.ogg",
+    "sha": "992ca856168570b9c6c714373d7bd520c68d84ce",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A5_01.ogg",
+    "sha": "d7735a4fbbc121388c1ee83affeb1bd3c04e7d75",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 81
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A6_01.ogg",
+    "sha": "754340905cb33d70a1e0d87e867efc6469a1474f",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 93
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_A7_01.ogg",
+    "sha": "53dcebd0841b6ee25ca569999693909a64247bb4",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 105
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C2_01.ogg",
+    "sha": "5893a12fbd2a2504d5667ff72641370de435879d",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 36
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C3_01.ogg",
+    "sha": "d2a176656f06c5a16a29f0b0c14fd99d8143e095",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C4_01.ogg",
+    "sha": "c2fa9485671980ff892b11e2d82264f53adfeae5",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 60
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C5_01.ogg",
+    "sha": "a9937f183826e7efb95c622ae036dafba94f32fa",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C6_01.ogg",
+    "sha": "fa4c031528e99accb225d6f559b16e6eb397bac0",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 84
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C7_01.ogg",
+    "sha": "0f132d63e435fb3ecb1f7681dd5f21da8091c9db",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 96
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_C8_01.ogg",
+    "sha": "3890dffff56aceb4b8246cb5b81732db21c1ed61",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 108
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Ds2_01.ogg",
+    "sha": "6a1baf33ae80211d6a7b13dad7a121d7a6e51e64",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 39
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Ds3_01.ogg",
+    "sha": "5ac14ec371373f66e50f4c605b5b28a9de0e5995",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 51
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Ds4_01.ogg",
+    "sha": "59ea2a463768a998e40420d5f78211eab4c14b8e",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 63
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Ds5_01.ogg",
+    "sha": "82009bb7389b43e2ae217632062c87d41941deed",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 75
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Ds6_01.ogg",
+    "sha": "ea1ec5ae571a99f7883d2cb578429b35b9a24a43",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 87
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Ds7_01.ogg",
+    "sha": "b4e0a5b31c993ed15c414a7319ad92e6338aced9",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 99
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Fs2_01.ogg",
+    "sha": "845b628e57d79d41e497c354be088469854ba586",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 42
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Fs3_01.ogg",
+    "sha": "d2e0afbdb29c134b63ce0e1fbbd61622dd10140d",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 54
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Fs4_01.ogg",
+    "sha": "d6a26e7a8029cb3d066c47f26280388d14e4f507",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 66
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Fs5_01.ogg",
+    "sha": "430e17e14bd963e13dccb6dcb348e3379064a1af",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 78
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Fs6_01.ogg",
+    "sha": "bad0ef12f55cd2af0fe41e240f548bec8dc14240",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 90
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel01_Fs7_01.ogg",
+    "sha": "e00b1cac3758593743cd921679178c5e9aa67d35",
+    "instrument": "piano",
+    "layer": "soft",
+    "midi": 102
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_A2_01.ogg",
+    "sha": "5ab2a170a3df4421fe0cb7b327cf96731ec3f0b6",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_A3_01.ogg",
+    "sha": "8f4a2ae14877624e26e0e2d3a6553a2106f03d92",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 57
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_A4_01.ogg",
+    "sha": "bbebff4c36690433ce80911b3d63a513f809fed3",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_A5_01.ogg",
+    "sha": "88c8d117976684b84fdce1e435e66840cfb35c3c",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 81
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_A6_01.ogg",
+    "sha": "fe88f97c0f67981eeb9fbfb08da4bc9301b59977",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 93
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_A7_01.ogg",
+    "sha": "7c7534b36c2b392c7a243e1a9c62e9ce2c64713e",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 105
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C2_01.ogg",
+    "sha": "46c7e5e969dcda787a6ca4bb0662ccefaca869f1",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 36
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C3_01.ogg",
+    "sha": "aa515b6935f32d3526a02acd27f9e53052f8f207",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C4_01.ogg",
+    "sha": "bbb0e05eae2d987bcff9c9b0c576325d635b9960",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 60
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C5_01.ogg",
+    "sha": "3e02bf34cdcb8c40981455c4aa199f9fc4fc2f43",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C6_01.ogg",
+    "sha": "ad3e96faba76d5e7eb2a5bd3497ecad47fb260fc",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 84
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C7_01.ogg",
+    "sha": "e67eaa75afc1853f8855ed554ff193c9cfd7dc43",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 96
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_C8_01.ogg",
+    "sha": "cf40204b0dd63fcb0fc3241853fa777a684304ee",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 108
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Ds2_01.ogg",
+    "sha": "d09fa7e7a5498ee8424b108f40c631272806504b",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 39
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Ds3_01.ogg",
+    "sha": "dd62e21e0b5bad19e64b5d5fe0789a084e6f6df0",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 51
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Ds4_01.ogg",
+    "sha": "69b9313b801701036fd2059996e41e26accc38e6",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 63
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Ds5_01.ogg",
+    "sha": "7771f3acffc70c138c97502dac2f39da565d57bb",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 75
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Ds6_01.ogg",
+    "sha": "162d4895466d2eac01f400e2172c949ac24833ab",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 87
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Ds7_01.ogg",
+    "sha": "45e661917acdbeefdfcf19df0bda078cd1612b45",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 99
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Fs2_01.ogg",
+    "sha": "f209acb34bd6bb8c12aa84ca5460ec532b46650a",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 42
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Fs3_01.ogg",
+    "sha": "f510917bb465cc30abad49708057f2eaf69cbe76",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 54
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Fs4_01.ogg",
+    "sha": "a6da976d0d21424c52c1ba5eb095a23e0171b43e",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 66
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Fs5_01.ogg",
+    "sha": "6c368789c552159a1ef7f198963853c009c12400",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 78
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Fs6_01.ogg",
+    "sha": "d1f356650fc4561e021cb6813e7b396f11d1cfd5",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 90
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel02_Fs7_01.ogg",
+    "sha": "cf3b833fc22935634c10c3ceced06e1fd9f4bbca",
+    "instrument": "piano",
+    "layer": "normal",
+    "midi": 102
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_A2_01.ogg",
+    "sha": "8ba41f73943bb07b55d48864933a8e23f198a623",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_A3_01.ogg",
+    "sha": "756cc7dd1aba6358624434b55b7b057319f6508c",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 57
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_A4_01.ogg",
+    "sha": "11cba3f24eb14941f41f3027fcded4e5d6a42d2f",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_A5_01.ogg",
+    "sha": "d888d1e37f960a01f74c74012575952675bb72ce",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 81
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_A6_01.ogg",
+    "sha": "c926565df7ca370dd2aeeadcc2c3d8a8d6dbfa53",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 93
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_A7_01.ogg",
+    "sha": "8ce8a3f5ec961381f974d46729e39367fdbba914",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 105
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C2_01.ogg",
+    "sha": "5ad8968ab7ce83c7dd3ff84eeb7ccf765e9be46c",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 36
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C3_01.ogg",
+    "sha": "15bc4c166de0dfeba3dd1bdd00359e7dac90c140",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C4_01.ogg",
+    "sha": "fde6e757715f25139fde62e16189aba9b859a13d",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 60
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C5_01.ogg",
+    "sha": "6241962c648d1ae82f9d66db2df829b8288a12a0",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C6_01.ogg",
+    "sha": "9481584780242bcdc17d433e58b393fddd473cbe",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 84
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C7_01.ogg",
+    "sha": "f36c23ddf5a14eda6135e02242a6037e1361a9e5",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 96
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_C8_01.ogg",
+    "sha": "befb0827ee13b671120fec9041509e4c28768ad2",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 108
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Ds2_01.ogg",
+    "sha": "c760b013c0414191d677e0ac04b720f3dbc38ca1",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 39
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Ds3_01.ogg",
+    "sha": "70685bcd2c3432cc3c7b311242ee69ad2e8e8819",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 51
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Ds4_01.ogg",
+    "sha": "11d95b5e8beb4cd8f05d30b1cff4258e1f21de21",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 63
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Ds5_01.ogg",
+    "sha": "00d71ade64a491bac155c5deaa270166dc8b0998",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 75
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Ds6_01.ogg",
+    "sha": "895e9ec9e26c9fb28dbd5f89a5ce6f3f10b1e47d",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 87
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Ds7_01.ogg",
+    "sha": "940cd28beabd0ec8132896c8eabce97a356753fe",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 99
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Fs2_01.ogg",
+    "sha": "5ddfea0809bed2c527d9072980e6017907c74c63",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 42
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Fs3_01.ogg",
+    "sha": "ccd4ed34c035418b2be32976664fc5402c1d9857",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 54
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Fs4_01.ogg",
+    "sha": "da09c287d7fc579e2391c00797d71d7b3cf79d9d",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 66
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Fs5_01.ogg",
+    "sha": "18a0817e2aa016ece3ff55429c73b93ebc4f1975",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 78
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Fs6_01.ogg",
+    "sha": "a6252a540eacd9da270677bddf69db94be5d5cff",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 90
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-piano/ogg/INSPiano_Vel04_Fs7_01.ogg",
+    "sha": "c1e9aea3ee2bb55259e9a72ff36a8101f7d88740",
+    "instrument": "piano",
+    "layer": "accent",
+    "midi": 102
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel01_A2_01.ogg",
+    "sha": "30794abd3ec7c85c4834df956c9cf710f6b30853",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel01_C3_01.ogg",
+    "sha": "4a5ea03d3414499faf8fa13e8c69dac6743b7239",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel02_A2_01.ogg",
+    "sha": "3d9be7702d3ca8fa719da16dcd4a82880ba0365e",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel02_C3_01.ogg",
+    "sha": "0cc86d5d3f7e10993ef18d8bacdaf4aeda5c81e1",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel03_A2_01.ogg",
+    "sha": "c2e3672d3bb956607921cd1bb8f4cc7ee0a2ea7e",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 45
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringA_Vel03_C3_01.ogg",
+    "sha": "83f6f7bccc965e963d5ba28b89564d3fc0754e7e",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 48
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel01_B3_01.ogg",
+    "sha": "25ca913209407f86c204410ea2e842b197822927",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 59
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel01_D4_01.ogg",
+    "sha": "d2d1dff4c5d556989aeb79531e25d3cc7982898f",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 62
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel02_B3_01.ogg",
+    "sha": "ff62e2e46d6a78aaee9014f3a8bac02f87c73814",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 59
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel02_D4_01.ogg",
+    "sha": "9d857c5eb705bda1d26b518f4a39b7f0846b995c",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 62
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel03_B3_01.ogg",
+    "sha": "fe142a156da4ccb9799a4771c0a899d095ce8288",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 59
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringB_Vel03_D4_01.ogg",
+    "sha": "8220c981ea827a9c8701bb37254259ae9ebc8baa",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 62
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel01_D3_01.ogg",
+    "sha": "49ede72e6ec9b63ce0d8712ab1a0d24c63d9b168",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 50
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel01_F3_01.ogg",
+    "sha": "6495b9239b5eb9ecb64793a5d4e031e48d9a77bb",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 53
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel02_D3_01.ogg",
+    "sha": "041a7a4c3194f8064d10ee08fe9d9b360f2c8580",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 50
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel02_F3_01.ogg",
+    "sha": "f8d0a9097295de2bb957ee9aef11170d26cd396e",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 53
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel03_D3_01.ogg",
+    "sha": "4954daa696ec08442a30bf110fa999967e59e222",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 50
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringD_Vel03_F3_01.ogg",
+    "sha": "f9452a0bf79b613ac50d7f75edb406d44b1ac40b",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 53
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringG_Vel01_G3_01.ogg",
+    "sha": "5130e7a69beaee5f1c22418bcb0c1cf867b9aac1",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 55
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringG_Vel02_G3_01.ogg",
+    "sha": "3c1843002051325594d3f3de344df6cb5b7fa89a",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 55
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringG_Vel03_G3_01.ogg",
+    "sha": "3a29206b554409b96da1b670121702d4f7ccb34e",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 55
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_A4_01.ogg",
+    "sha": "ec390ca9661f22757967d923dba4b6ae2344cf9c",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_B5_01.ogg",
+    "sha": "963b3b56588dc68bb1be7eb8ff641186187de7e1",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 83
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_C5_01.ogg",
+    "sha": "3c04678a407f3089755582697dd0a65429a28fe6",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_E4_01.ogg",
+    "sha": "b32ad1c4250277e06d8a6b15ae1b1da55bb0a0fd",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 64
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_E5_01.ogg",
+    "sha": "e3aa0a68fcca0b92888fb7d006a1e1565b2391a2",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 76
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_G4_01.ogg",
+    "sha": "3d04ab039b7281f3e5c5791bcedef26084843dd5",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 67
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_G5_01.ogg",
+    "sha": "1ab9ed2a56d0a5ad53e7f300df6ef14290c7be9c",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 79
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_A4_01.ogg",
+    "sha": "fcb064c8d4449a84e26844e3e1358b7a13b70e5f",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_B5_01.ogg",
+    "sha": "d5df15c22aacdab8175ff52805ab255c5ba76d34",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 83
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_C5_01.ogg",
+    "sha": "e025ed0e1e19eed224f9ba3820dbc2d84304fe50",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_E4_01.ogg",
+    "sha": "c7e6cc936c1187823bec15c02c7b020178edd9c6",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 64
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_E5_01.ogg",
+    "sha": "0650dbb893d43e7ec9eaddf4a220c187f23c1ec1",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 76
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_G4_01.ogg",
+    "sha": "c9a17607a6380bb64207d691a01e0efd55de74ed",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 67
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel02_G5_01.ogg",
+    "sha": "8c9057be0aec3306e030d29368fbc600d28950b6",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 79
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_A4_01.ogg",
+    "sha": "917ba248f3cd7ee0a54799001e255abcf5b2f6c3",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 69
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_B5_01.ogg",
+    "sha": "864bbd31f054ffe0d92136ea537a40af44bf1c29",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 83
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_C5_01.ogg",
+    "sha": "bc633c9e5bc8f7148184991eec2f7e6cf0526292",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 72
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_E4_01.ogg",
+    "sha": "96b0b64a6a3d175eebe692236f1cae04c7800d29",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 64
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_E5_01.ogg",
+    "sha": "cdcbcbb6bbac72ed6ec6fead2e57011adc8c634e",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 76
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_G4_01.ogg",
+    "sha": "f83e05f90d162712f526cf445adeebfbde4d5d06",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 67
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel03_G5_01.ogg",
+    "sha": "be8efa75a3e9b3e5be26c1aea650ca94ca2eafd3",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 79
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringLowE_Vel01_E2_01.ogg",
+    "sha": "d3562ed650d92d6fe48c83cd77fc0ee4d6ad8a06",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 40
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringLowE_Vel01_G2_01.ogg",
+    "sha": "3e39c4d947e27f9a1f7f17c90bb8f226a58508fb",
+    "instrument": "guitar",
+    "layer": "soft",
+    "midi": 43
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringLowE_Vel02_E2_01.ogg",
+    "sha": "017a4a61e9b0cdd29fc7c35493594f09b7b43265",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 40
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringLowE_Vel02_G2_01.ogg",
+    "sha": "1b91473ed3a7d3e2646216cd5a5faba94331b51f",
+    "instrument": "guitar",
+    "layer": "normal",
+    "midi": 43
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringLowE_Vel03_E2_01.ogg",
+    "sha": "c8f39ebe7963c6ef5d63e25f11552471cea94cc0",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 40
+  },
+  {
+    "repo": "facebookincubator/Meta-open-sound",
+    "ref": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+    "path": "systems/instruments/meta-steel-guitar/ogg/INSGuitarSteel_StringLowE_Vel03_G2_01.ogg",
+    "sha": "2ca6fafda9ef5df6e684c6b8ef94c738bd7ff6e9",
+    "instrument": "guitar",
+    "layer": "accent",
+    "midi": 43
+  }
+]

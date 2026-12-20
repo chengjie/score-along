@@ -1,0 +1,46 @@
+{
+  "name": "score-along",
+  "version": "1.0.0",
+  "description": "ScoreAlong · 循谱 — Offline sheet music practice and performance feedback for macOS",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "mac:dev": "./scripts/mac.sh dev",
+    "mac:build": "./scripts/mac.sh build --bundles app",
+    "icons": "bash scripts/icons.sh",
+    "mac:run": "open 'src-tauri/target/release/bundle/macos/ScoreAlong.app'",
+    "check:public": "node scripts/version.mjs --check && node scripts/check-public.mjs",
+    "check": "npm test && node --test scripts/*.test.mjs && npm run build && ./scripts/mac.sh test",
+    "format": "oxfmt --write src tests scripts vite.config.ts",
+    "test:ui": "npm run build && node scripts/smoke.mjs",
+    "test:features": "for s in flow platform library import scoreSession revision staff notationImport notationDisplay reading rhythm phrase phraseRecording register encyclopedia keys colors tools input sample tone capture vocalImport vocal; do SCOREALONG_SLICE=$s node scripts/smoke.mjs || exit 1; done"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.0.0",
+    "@tauri-apps/api": "^2.9.0",
+    "fflate": "0.8.2",
+    "fft.js": "4.0.4",
+    "pitchy": "4.1.0",
+    "vexflow": "4.2.5",
+    "vue": "3.5.47"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.10.0",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "6.1.1",
+    "oxfmt": "0.82.0",
+    "playwright": "1.61.1",
+    "typescript": "~5.9.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "vue-tsc": "^3.2.0"
+  }
+}

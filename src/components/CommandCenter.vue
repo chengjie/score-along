@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, shallowRef } from 'vue'
+import { Search, X, ArrowUpRight, BookOpen } from '@lucide/vue'
+import { catalog, edition } from '../learning/repertoire'
+import type { Sheet } from '../learning/scoreFiles'
+import { list } from '../learning/shelf'
+const props = defineProps<{
+  mode: 'help' | 'search'
+  entries: readonly { id: string; name: string }[]
+}>()
+const emit = defineEmits<{
+  close: []
+  go: [id: string]
+  sheet: [s: Sheet]
+}>()
+const help = [
+  [
+    'library',
+    '我的曲谱',
+    '导入和保存的曲谱与内置谱例都在「分级曲库」。点星标加入「我的收藏」，可切换紧凑列表和网格。按方向键选曲，空格预览开头，再按空格或 Esc 关闭，回车打开。批量管理时空格用于勾选。',
+  ],
+  [
+    'score',
+    '演奏练习',
+    '点音符定位，双击练一小节，拖动选段。点「分句慢练」按原速的 75% 练当前乐句或选段两遍，从书签恢复时沿用原设置。用 F 专注看谱，空格控制跟奏。「保存曲谱」只将曲谱入库。「保存这段练习」将选段、速度和循环设置存为书签，下次点曲名旁的书签恢复。',
+  ],
+  [
+    'vocal',
+    '歌唱练习',
+    '听示范后逐句跟唱，按舒适音区选择低八度或移调。可导入歌词、分析自己的本地音频。',
+  ],
+  [
+    'play',
+    '虚拟乐器',
+    '选择口琴、钢琴或吉他，点按试听，按住延音。开启电脑键盘后，按键位标记演奏。打开麦克风后可对照目标音查看音准。',
+  ],
+  ['learn', '乐理百科', '查看音名、唱名、五线谱和乐器位置，搜索节奏、调式、和弦与演奏技巧。'],
+  [
+    'record',
+    '录音回放',
+    '在演奏练习的工具中打开。可以录制、回听、剪辑、比较不同演奏。只有主动保存的录音才会保留。',
+  ],
+  ['settings', '偏好设置', '调整标准音 A4、音准容差和口琴末孔，选择音色或备份本机数据。'],
+  [
+    'capture',
+    '音色采集',
+    '在偏好设置中打开。先安静校准，再按提示吹奏。可按孔位、力度录制，也能批量导入。',
+  ],
+]
+const sub = [
+  ['catalog', '分级曲库', '经典 内置谱例 曲谱库'],
+  ['editor', '简谱与五线谱编辑', '编辑器 制谱 扫描 乐谱'],
+  ['record', '录音回放', '录音库 录音复盘 回听 校准 延迟'],
+  ['harmonica', '半音阶口琴', '12孔 吹吸 推键'],
+  ['piano', '钢琴与 MIDI', '键盘 视奏'],
+  ['guitar', '吉他与六线谱', '指板 和弦 调弦'],
+  ['capture', '音色采集', '采样 自录口琴'],
+]
+const normalize = (s: string) => s.toLowerCase().replaceAll('♯', '#').replaceAll('♭', 'b')
+const dialog = ref<HTMLDialogElement>(),
+  input = ref<HTMLInputElement>(),
+  q = ref(''),
+  idx = ref(0)
+const sheets = shallowRef(catalog.map(edition))
+const result = computed(() => {
+  const s = normalize(q.value.trim())
+  const words = s.split(/\s+/)
+  const items = [
+    ...sheets.value.map((b) => ({
+      group: '曲谱',
+      title: b.name,
+      extra: b.category + ' ' + (b.tags ?? []).join(' '),
+      run: () => emit('sheet', b),
+    })),
+    ...props.entries.map((m) => ({
+      group: '工作区',
+      title: m.name,
+      extra: help.find((r) => r[0] === m.id)?.[2] ?? '',
+      run: () => emit('go', m.id),
+    })),
+    ...sub.map(([id, title, extra]) => ({ group: '工具', title, extra, run: () => emit('go', id) })),
+  ]
+  if (!s) return items.slice(0, 80)
+  const rank = (v: (typeof items)[number]) => {
+    const title = normalize(v.title)
+    if (title === s) return 4
+    if (title.startsWith(s)) return 3
+    if (title.includes(s)) return 2
+    return v.group === '工具' ? 1 : 0
+  }
+  return items
+    .filter((v) => words.every((w) => normalize(v.title + ' ' + v.extra).includes(w)))
+    .sort((a, b) => rank(b) - rank(a))
+    .slice(0, 80)
+})
+function select(i: number) {
+  const hit = result.value[i]
+  if (!hit) return
+  emit('close')
+  hit.run()
+}
+function key(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || !['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) return
+  e.preventDefault()
+  if (e.key === 'Enter') return select(idx.value)
+  idx.value = Math.max(0, Math.min(result.value.length - 1, idx.value + (e.key === 'ArrowUp' ? -1 : 1)))
+  dialog.value?.querySelectorAll('.hit')[idx.value]?.scrollIntoView({ block: 'nearest' })
+}
+onMounted(async () => {
+  dialog.value?.showModal()
+  await nextTick()
+  input.value?.focus()
+  try {
+    const all = await list<Sheet>('sheet')
+    sheets.value = [...all, ...sheets.value.filter((s) => !all.some((a) => a.id === s.id))]
+  } catch {
+    /* built-in catalog remains available */
+  }
+})
+onBeforeUnmount(() => dialog.value?.close())
+</script>
+<template>
+  <dialog ref="dialog" class="command" @cancel.prevent="emit('close')" @click.self="emit('close')">
+    <section>
+      <div class="commandBar">
+        <Search v-if="mode === 'search'" /><BookOpen v-else />
+        <input
+          v-if="mode === 'search'"
+          ref="input"
+          aria-label="全局搜索"
+          placeholder="搜索曲名、标签、乐器或工具"
+          v-model="q"
+          @input="
+            idx = 0;
+            dialog?.scrollTo(0, 0)
+          "
+          @keydown="key"
+        />
+        <h2 v-else>使用指南</h2>
+        <button aria-label="关闭面板" @click="emit('close')"><X :size="19" /></button>
+      </div>
+      <template v-if="mode === 'search'">
+        <button
+          v-for="(r, i) in result"
+          class="hit"
+          :class="{ chosen: i === idx }"
+          :key="i"
+          @click="select(i)"
+          @pointermove="idx = i"
+        >
+          <small>{{ r.group }}</small>{{ r.title }}<ArrowUpRight :size="16" />
+        </button>
+        <p v-if="!result.length">没有匹配项，试试乐器名称或技巧。</p></template
+      >
+      <template v-else>
+        <p>从「我的曲谱」选一首曲子。先听一遍，选中想练的乐句，然后调慢速度或打开循环。</p>
+        <div class="tools">
+          <button class="primary" @click="emit('go', 'library')">打开我的曲谱</button>
+          <button class="link" @click="emit('go', 'catalog')">浏览分级曲库</button>
+        </div>
+        <p>⌘K 搜索　⌘1–5 切换页面　⌘6 偏好设置　⌘⇧F 沉浸练习　Esc 停止或退出　? 帮助</p>
+        <details v-for="h in help" :key="h[0]">
+          <summary>{{ h[1] }}</summary>
+          <p>{{ h[2] }}</p>
+          <button class="link" @click="emit('go', h[0])">前往{{ h[1] }} →</button>
+        </details>
+      </template>
+    </section>
+  </dialog>
+</template>

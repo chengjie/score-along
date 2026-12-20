@@ -1,0 +1,458 @@
+import type { DemoVoice } from './demo'
+import type { PhraseRecorder } from './phraseRecorder'
+import { prepareInput } from './tape'
+import type { Division, MeterBeat, MeterTick, ScoreMeter } from './scoreMeter'
+
+type Meter = ScoreMeter
+export const modes = { free: '自由读谱', demo: '示范跟奏', beat: '节拍跟奏', challenge: '静默挑战' }
+export type PracticeMode = keyof typeof modes
+export const clicks = { wood: '木鱼', tap: '轻敲', tick: '短响' }
+export const divisions = ['每拍', '二等分', '三连音', '四等分']
+export const rhythmKey = 'studio.score.rhythm.v1'
+export type Rhythm = {
+  mode: PracticeMode
+  audible: boolean
+  division: Division
+  lead: 'bar' | 'two' | 'off'
+  click: keyof typeof clicks
+  volume: number
+  demoVolume: number
+  voice: 'auto' | 'harmonica' | 'piano' | 'guitar' | 'violin' | 'flute'
+}
+const volume = (v: unknown, otherwise: number) =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100 ? v : otherwise
+export function readRhythm(raw: string | null): Rhythm {
+  let data
+  try {
+    data = JSON.parse(raw ?? 'null')
+  } catch {
+    /* Ignore damaged preferences. */
+  }
+  return {
+    mode: typeof data?.mode === 'string' && Object.hasOwn(modes, data.mode) ? data.mode : 'beat',
+    audible: typeof data?.audible === 'boolean' ? data.audible : true,
+    division: [1, 2, 3, 4].includes(data?.division) ? data.division : 1,
+    lead: ['bar', 'two', 'off'].includes(data?.lead) ? data.lead : 'bar',
+    click: typeof data?.click === 'string' && Object.hasOwn(clicks, data.click) ? data.click : 'wood',
+    volume: volume(data?.volume, 65),
+    demoVolume: volume(data?.demoVolume, 85),
+    voice: ['harmonica', 'piano', 'guitar', 'violin', 'flute'].includes(data?.voice)
+      ? data.voice
+      : 'auto',
+  }
+}
+export function leadLength(meter: Meter, position: number, lead: Rhythm['lead']) {
+  const bar = meter.countLength(position)
+  return lead === 'off' ? 0 : lead === 'two' ? Math.min(2 * meter.at(position, 0).unit, bar) : bar
+}
+export function silentBar(bar: number) {
+  return bar % 4 >= 2
+}
+export type PlayerFrame = {
+  position: number
+  lap: number
+  lead: number
+  meter: MeterBeat
+  silent: boolean
+  // During the gap the cursor is already at the start of the next pass.
+  restRemaining?: number
+}
+type ClockOptions = {
+  meter: Meter
+  rhythm: Rhythm
+  bpm: number
+  loop: boolean
+  repeatCount?: number // Includes the first pass. Zero means unlimited.
+  restSeconds?: number
+  restRemaining?: number // Resume a paused inter-pass break.
+  lap: number
+  position: number
+  lead: number
+  firstBar?: number
+  originMs?: number
+  recorder?: PhraseRecorder
+  load?: (context: AudioContext, alive: () => boolean) => Promise<DemoVoice>
+}
+type Callbacks = {
+  move: (frame: PlayerFrame) => void
+  finish: () => void
+  error: (message?: string) => void
+}
+
+// The clock includes any silent break after each pass. Only time inside a
+// pass advances the score or the two-on/two-off exercise.
+export function locate(
+  meter: Meter,
+  start: number,
+  lead: number,
+  elapsed: number,
+  challenge: boolean,
+  firstBar = 0,
+  cycle = meter.length,
+  period = 1,
+): PlayerFrame {
+  const q = start + Math.max(0, elapsed)
+  const lap = Math.floor(q / cycle)
+  const position = q - lap * cycle
+  if (cycle > meter.length && position >= meter.length) {
+    return {
+      lap: lap + 1,
+      position: 0,
+      meter: meter.at(0, lap + 1),
+      lead: 0,
+      silent: false,
+      restRemaining: (cycle - position) * period,
+    }
+  }
+  const counting = elapsed < 0 && lead > 0
+  const current = counting
+    ? meter.countAt(position, Math.max(0, lead + elapsed))
+    : meter.at(position, lap)
+  return {
+    position,
+    lap,
+    lead: counting ? Math.ceil(Math.min(-elapsed, lead) / current.unit) : 0,
+    meter: current,
+    silent: !counting && challenge && silentBar(current.bar - firstBar),
+  }
+}
+
+// Scheduling windows are half open. Split even sub-beat loops at the exact
+// boundary, so a click or attack at the join belongs to the new pass only.
+export function scheduleRange(
+  length: number,
+  begin: number,
+  end: number,
+  visit: (lap: number, a: number, b: number) => void,
+) {
+  if (length <= 0 || end <= begin) return
+  for (let lap = Math.floor(begin / length); lap * length < end; lap++) {
+    const start = lap * length
+    const a = Math.max(0, begin - start),
+      b = Math.min(length, end - start)
+    if (b > a) visit(lap, a, b)
+  }
+}
+
+// Short unpitched transients. The three sounds differ in noise filtering
+// and decay. A separate bus controls the volume of the score demonstration.
+export function clickBuffer(context: BaseAudioContext, kind: Rhythm['click']) {
+  const duration = kind === 'wood' ? 0.046 : kind === 'tick' ? 0.022 : 0.06
+  const buffer = context.createBuffer(1, Math.round(context.sampleRate * duration), context.sampleRate)
+  const samples = buffer.getChannelData(0)
+  let smooth = 0,
+    prior = 0
+  for (let i = 0; i < samples.length; i++) {
+    const noise = 2 * Math.random() - 1
+    smooth += 0.17 * (noise - smooth)
+    const sample =
+      kind === 'wood' ? smooth * 2.5 : kind === 'tick' ? (noise - prior) * 0.48 : noise * 0.52
+    samples[i] = sample * Math.exp((-6 * i) / samples.length)
+    prior = noise
+  }
+  return buffer
+}
+export function strength(tick: MeterTick) {
+  return tick.sub ? 0.22 : tick.accent === 'strong' ? 1 : tick.accent === 'medium' ? 0.72 : 0.48
+}
+
+export class ScorePlayer {
+  private context?: AudioContext
+  private voice?: DemoVoice
+  private clicks?: GainNode
+  private notes?: GainNode
+  private buffers = new Map<Rhythm['click'], AudioBuffer>()
+  private frame = 0
+  private stopped = false
+  private ready = false
+  private origin = 0
+  private anchor = 0
+  private queued = 0
+  private finish = 0
+  private recordingEnd = Infinity
+  private connecting?: PhraseRecorder
+  private last = 0
+  private leadTicks: MeterTick[] = []
+  private resume = true
+  constructor(
+    private options: ClockOptions,
+    private callbacks: Callbacks,
+  ) {}
+
+  private now() {
+    return this.context?.currentTime ?? performance.now() / 1000
+  }
+  private get period() {
+    return 60 / this.options.bpm
+  }
+  private get rest() {
+    const { loop, restSeconds = 0 } = this.options
+    return loop && Number.isFinite(restSeconds) ? Math.max(0, Math.min(60, restSeconds)) : 0
+  }
+  private get repeats() {
+    const { repeatCount = 0 } = this.options
+    return Number.isSafeInteger(repeatCount) && repeatCount > 0 ? repeatCount : Infinity
+  }
+  private get cycle() {
+    return this.options.meter.length + this.rest / this.period
+  }
+  private cursor(elapsed: number) {
+    const { meter, lead, rhythm, firstBar } = this.options
+    return locate(
+      meter,
+      this.anchor,
+      lead,
+      elapsed,
+      rhythm.mode === 'challenge',
+      firstBar,
+      this.cycle,
+      this.period,
+    )
+  }
+  async start() {
+    try {
+      const o = this.options
+      if (
+        !(o.meter.length > 0) ||
+        !Number.isFinite(o.meter.length) ||
+        (o.loop && o.meter.length * this.period < 0.01)
+      )
+        throw Error('Invalid playback length')
+      // Silent grading needs no output device. For normal practice keep the
+      // clock ready for live mute/unmute without changing the playhead.
+      if (o.originMs === undefined || o.rhythm.audible) {
+        const c = (this.context = new AudioContext())
+        await c.resume()
+        if (this.stopped) return
+        if (o.originMs === undefined && !o.recorder) void prepareInput(c)
+        if (o.recorder) {
+          await o.recorder.connect(c, (reason) => this.fail(reason))
+          if (this.stopped) return
+        }
+        this.voice = await o.load?.(c, () => !this.stopped)
+        if (this.stopped) return
+      }
+      const rest = o.lap > 0 ? Math.min(this.rest, Math.max(0, o.restRemaining || 0)) : 0
+      const delay =
+        o.originMs === undefined
+          ? rest
+            ? 0
+            : 0.055 + o.lead * this.period
+          : (o.originMs - performance.now()) / 1000
+      this.ready = true
+      this.align(o.position, o.lap, delay, rest)
+      this.tick()
+    } catch {
+      this.fail()
+    }
+  }
+  private align(position: number, lap: number, delay: number, remaining = 0) {
+    const { meter, lead, rhythm, loop } = this.options
+    this.anchor = lap * this.cycle + position - remaining / this.period
+    this.last = this.now()
+    this.origin = this.last + delay
+    this.queued = this.anchor - Math.min(lead, Math.max(0, delay / this.period))
+    // Never schedule an extra rest or a downbeat after the final pass.
+    // Use the same multiplication as scheduleRange so a rounding tail of a
+    // triplet-length selection cannot schedule the first tick of an extra pass.
+    const count = loop ? this.repeats : lap + 1
+    this.finish = count * this.cycle - this.rest / this.period
+    const recorder = this.options.recorder
+    if (recorder) this.alignRecording(recorder, this.origin)
+    this.leadTicks = lead > 0 && delay > 0 ? meter.countTicks(position, rhythm.division) : []
+    this.resume = true
+    this.disconnect()
+    const ctx = this.context
+    if (ctx) {
+      this.clicks = ctx.createGain()
+      this.clicks.connect(ctx.destination)
+      if (this.voice) {
+        this.notes = ctx.createGain()
+        this.notes.connect(ctx.destination)
+      }
+      this.levels()
+    }
+  }
+  private alignRecording(recorder: PhraseRecorder, start: number, join = false) {
+    const offset = this.anchor * this.period + (start - this.origin)
+    const end = recorder.align(start, offset, this.finish * this.period, join)
+    this.recordingEnd = recorder.limited ? end / this.period : Infinity
+  }
+  // Plug into the running clock without restarting the beat, even while the
+  // permission dialog is open. Only the input belongs to this operation.
+  async startRecording(recorder: PhraseRecorder, onError: (message: string) => void) {
+    const ctx = this.context
+    if (!this.ready || this.stopped || !ctx || this.options.recorder || this.connecting) return false
+    this.connecting = recorder
+    const failed = (message: string) => {
+      if (this.stopped || (this.connecting !== recorder && this.options.recorder !== recorder)) return
+      this.pauseRecording()
+      onError(message)
+    }
+    const connected = await recorder.connect(ctx, failed)
+    if (!connected || this.stopped || this.connecting !== recorder) return false
+    const start = Math.max(this.now(), this.origin)
+    if (start >= this.origin + (this.finish - this.anchor) * this.period) {
+      this.pauseRecording()
+      return false
+    }
+    this.connecting = undefined
+    this.options.recorder = recorder
+    this.alignRecording(recorder, start, true)
+    return true
+  }
+  pauseRecording() {
+    this.connecting?.pause()
+    this.connecting = undefined
+    this.options.recorder?.pause()
+    this.options.recorder = undefined
+    this.recordingEnd = Infinity
+  }
+  private levels() {
+    const r = this.options.rhythm
+    if (this.clicks) this.clicks.gain.value = r.audible ? r.volume / 100 : 0
+    if (this.notes) this.notes.gain.value = r.demoVolume / 100
+  }
+  update(
+    bpm: number,
+    loop: boolean,
+    rhythm: Rhythm,
+    repeatCount = this.options.repeatCount,
+    restSeconds = this.options.restSeconds,
+  ) {
+    const o = this.options
+    if (this.stopped || o.originMs !== undefined) return
+    const rebase =
+      bpm !== o.bpm ||
+      loop !== o.loop ||
+      (loop && (repeatCount !== o.repeatCount || restSeconds !== o.restSeconds))
+    const offset = (this.now() - this.origin) / this.period
+    const prior = this.ready && rebase ? this.cursor(offset) : undefined
+    const oldRest = this.rest
+    Object.assign(o, { bpm, loop, rhythm, repeatCount, restSeconds })
+    if (!this.ready) return
+    if (prior) {
+      if (
+        this.anchor + offset >= this.finish ||
+        (prior.restRemaining && !loop) ||
+        (loop && prior.lap >= this.repeats)
+      ) {
+        this.stop()
+        this.callbacks.finish()
+        return
+      }
+      // Retiming invalidates every attack already queued on the old buses.
+      if (loop && o.meter.length * this.period < 0.01) {
+        this.fail()
+        return
+      }
+      // Gaps have a fixed duration in seconds, even if the tempo changes.
+      const remaining = prior.restRemaining ? Math.max(0, prior.restRemaining + this.rest - oldRest) : 0
+      this.align(prior.position, prior.lap, Math.max(0, -offset) * this.period, remaining)
+    } else {
+      this.levels()
+      if (offset < 0 && o.lead > 0)
+        this.leadTicks = o.meter.countTicks(this.anchor % this.cycle, rhythm.division)
+    }
+  }
+  private click(tick: MeterTick, absolute: number) {
+    const ctx = this.context
+    if (!ctx || !this.clicks || !this.options.rhythm.audible) return
+    const at = this.origin + (absolute - this.anchor) * this.period
+    if (at < ctx.currentTime - 0.025) return
+    const kind = this.options.rhythm.click
+    if (!this.buffers.has(kind)) this.buffers.set(kind, clickBuffer(ctx, kind))
+    const source = ctx.createBufferSource()
+    source.buffer = this.buffers.get(kind)!
+    const gain = ctx.createGain()
+    gain.gain.value = strength(tick)
+    source.connect(gain).connect(this.clicks)
+    source.start(Math.max(ctx.currentTime, at))
+  }
+  private schedule(end: number) {
+    const { meter, lead, rhythm } = this.options
+    if (end <= this.queued) return
+    if (this.queued < this.anchor) {
+      for (const tick of this.leadTicks) {
+        const q = this.anchor - lead + tick.time
+        if (tick.time < lead && q >= this.queued - 1e-9 && q < end - 1e-9) this.click(tick, q)
+      }
+    }
+    const cycle = this.cycle
+    scheduleRange(cycle, Math.max(this.anchor, this.queued), end, (lap, a, b) => {
+      b = Math.min(meter.length, b)
+      if (a >= b) return
+      const start = lap * cycle
+      if (rhythm.audible) {
+        for (const tick of meter.ticks(a, b, rhythm.division)) {
+          if (
+            rhythm.mode === 'challenge' &&
+            silentBar(tick.bar + lap * meter.bars - (this.options.firstBar ?? 0))
+          )
+            continue
+          this.click(tick, start + tick.time)
+        }
+      }
+      if (this.notes && this.voice) {
+        this.voice.schedule(
+          a,
+          b,
+          this.origin + (start - this.anchor) * this.period,
+          this.period,
+          this.notes,
+          this.resume,
+        )
+        this.resume = false
+      }
+    })
+    this.queued = end
+  }
+  private tick = () => {
+    if (this.stopped) return
+    try {
+      const t = this.now()
+      if (t - this.last > 1 || (this.context && this.context.state !== 'running')) {
+        this.fail()
+        return
+      }
+      this.last = t
+      const elapsed = (t - this.origin) / this.period
+      const current = this.anchor + elapsed
+      const end = Math.min(this.finish, this.recordingEnd)
+      if (current >= end) {
+        if ((current - end) * this.period < (this.options.recorder?.tail ?? 0)) {
+          this.frame = requestAnimationFrame(this.tick)
+          return
+        }
+        this.stop()
+        this.callbacks.finish()
+        return
+      }
+      this.schedule(Math.min(end, current + 0.18 / this.period))
+      this.callbacks.move(this.cursor(elapsed))
+      if (!this.stopped) this.frame = requestAnimationFrame(this.tick)
+    } catch {
+      this.fail()
+    }
+  }
+  private fail(message?: string) {
+    if (this.stopped) return
+    this.stop()
+    this.callbacks.error(message)
+  }
+  private disconnect() {
+    this.notes?.disconnect()
+    this.clicks?.disconnect()
+  }
+  stop() {
+    if (this.stopped) return
+    this.stopped = true
+    cancelAnimationFrame(this.frame)
+    this.connecting?.stop()
+    this.connecting = undefined
+    this.options.recorder?.stop()
+    this.disconnect()
+    if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {})
+    this.buffers.clear()
+  }
+}

@@ -1,0 +1,37 @@
+ScoreAlong · Optional local model notices
+
+Vocal separation by the UVR-MDX-NET Karaoke 2 model from Ultimate Vocal
+Remover (Anjok07, aufr33). MDX-Net architecture by KUIELab and Woosung Choi.
+https://github.com/Anjok07/ultimatevocalremovergui
+https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models
+The UVR code license does not establish a separate distribution license
+for this model. This repository does not include the model weights. Review the terms for
+the weights separately before any distribution.
+
+The following components are credited in OnKey 0.3.6 under the MIT license.
+https://github.com/dsmurrell/onkey/blob/d5d90f61a3083001e71daa08bfb84bf949714bf1/THIRD_PARTY_NOTICES.md
+CREPE, Copyright (c) 2018 Jong Wook Kim. https://github.com/marl/crepe
+torchcrepe, Copyright (c) 2020 Max Morrison. https://github.com/maxrmorrison/torchcrepe
+CREPE Tiny and Full exported to ONNX by OnKey.
+GAME Small 1.0.3, Copyright (c) 2026 Team OpenVPI.
+https://github.com/openvpi/GAME/releases/tag/v1.0.3
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

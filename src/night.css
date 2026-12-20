@@ -1,0 +1,628 @@
+/* Shared navigation and command palette */
+.pageName,
+.dock,
+.commandBar,
+.coachTip,
+.shell .searchLaunch {
+  display: flex;
+  align-items: center;
+}
+.pageName,
+.commandBar,
+.coachTip {
+  gap: 12px;
+}
+.pageName {
+  white-space: nowrap;
+}
+.shell .searchLaunch {
+  margin: 21px 2px 0;
+  padding: 0 12px;
+  min-height: 35px;
+  background: #869eb512;
+  color: var(--muted);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.searchLaunch kbd {
+  margin-left: auto;
+  letter-spacing: -0.4px;
+  font-size: 11px;
+}
+.shell .levelSwitch {
+  margin: 17px 12px 10px;
+  justify-content: flex-start;
+  align-self: start;
+  min-height: 19px;
+  color: var(--muted);
+}
+.shell nav {
+  gap: clamp(2px, 0.52vh, 6px);
+}
+.shell nav button,
+.shell .settings {
+  height: clamp(33px, 4.75vh, 44px);
+  flex-shrink: 0;
+  font-size: 14px;
+}
+.shell .week {
+  margin-top: 10px;
+  margin-bottom: 6px;
+  padding-bottom: 12px;
+}
+.dock {
+  justify-content: space-around;
+  gap: 6px;
+  margin: 8px 0;
+}
+.dock button {
+  border-radius: 9px;
+  height: 32px;
+  flex: 1;
+  color: var(--muted);
+}
+.dock svg {
+  width: 17px;
+}
+.dock button:hover,
+.shell .searchLaunch:hover,
+.command .chosen,
+.coachTip {
+  background: var(--sea);
+  color: var(--green);
+}
+.coachTip {
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+.shell.immersive {
+  grid-template-columns: 1fr;
+}
+.immersive aside,
+.immersive .hints,
+.immersive .drill-link {
+  display: none;
+}
+.immersive main {
+  padding-top: 20px;
+}
+.immersive .inspector section {
+  min-height: 205px;
+}
+.command {
+  background: #fff;
+  color: var(--ink);
+  width: min(570px, 80vw);
+  max-height: 75vh;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 0;
+  box-shadow: 0 25px 90px #05091b4d;
+}
+.command::backdrop {
+  background: #06091aa8;
+  backdrop-filter: blur(7px);
+}
+.command section {
+  padding: 0 16px 17px;
+}
+.command .commandBar {
+  position: sticky;
+  top: 0;
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  background: white;
+  z-index: 1;
+}
+.commandBar button,
+.hit svg {
+  margin-left: auto;
+}
+.commandBar input {
+  width: 84%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 17px;
+  outline: none;
+  color: inherit;
+}
+.command .hit {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 12px;
+  border-radius: 11px;
+  gap: 20px;
+}
+.command .hit small {
+  width: 65px;
+  flex-shrink: 0;
+}
+.command summary {
+  padding: 12px 0;
+  cursor: pointer;
+  border-top: 1px solid var(--line);
+}
+.command p {
+  margin: 16px 0;
+  line-height: 1.75;
+}
+.command .tools {
+  display: flex;
+  gap: 15px;
+}
+@media (max-height: 760px) {
+  .shell .week {
+    display: none;
+  }
+  .shell .searchLaunch {
+    margin-top: 14px;
+  }
+  .shell .levelSwitch {
+    margin: 11px;
+  }
+  .dock {
+    margin-block: 4px;
+  }
+}
+@media screen {
+  :root[data-theme='night'] {
+    color-scheme: dark;
+    --ink: #f4f3f9;
+    --muted: #adaabf;
+    --green: #bdaaff;
+    --lime: #d8f995;
+    --line: #30303d;
+    --sea: #312a4a;
+    --panel: #1c1c26;
+    --surface: #272733;
+    --hover: #383549;
+    --peach: #ffbe9e;
+    --scene: #101016;
+    color: var(--ink);
+    background: var(--scene);
+  }
+  [data-theme='night'] .brand {
+    color: #fff;
+    font-weight: 720;
+  }
+  [data-theme='night']
+    :is(
+      nav button,
+      .settings,
+      .tabs button,
+      .standard,
+      .muted,
+      .hints,
+      .lesson p,
+      .lab p,
+      .lab label,
+      .week,
+      .days span,
+      .readout p,
+      .meter .row:last-child
+    ) {
+    color: var(--muted);
+  }
+  [data-theme='night']
+    :is(
+      .tabs button.on,
+      .tabs button:hover,
+      .link,
+      .drill-link,
+      .week strong,
+      .preview,
+      .lab summary,
+      .lab [role='status'],
+      .origin,
+      .good,
+      .levelSwitch:hover
+    ) {
+    color: var(--green);
+  }
+  [data-theme='night'] .tabs button.on:after {
+    background: var(--green);
+    box-shadow: 0 -2px 12px #a586ff80;
+  }
+  [data-theme='night'] :is(nav button:hover, .settings:hover, .preview, .searchLaunch:hover) {
+    background: #302c42;
+  }
+  [data-theme='night'] .panel,
+  [data-theme='night'] .command,
+  [data-theme='night'] .commandBar {
+    background: var(--panel);
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  [data-theme='night'] .panel {
+    box-shadow:
+      0 10px 25px #0207102b,
+      inset 0 1px #ffffff04;
+  }
+  [data-theme='night'] :is(.lab .stage, .cursor, .question-card, .stage) {
+    background:
+      radial-gradient(ellipse at 8% -30%, #4638799c, transparent 67%),
+      radial-gradient(ellipse at 92% -10%, #512b6e88, transparent 70%), #211f32;
+    color: #fbffff;
+  }
+  [data-theme='night'] .stage:before {
+    opacity: 0.63;
+  }
+  [data-theme='night'] .stage-id b {
+    color: #86f5e8;
+    background: #174252;
+    border-color: #266777;
+  }
+  [data-theme='night'] .harp {
+    filter: drop-shadow(0 12px 16px #0208167a);
+  }
+  [data-theme='night'] .harp #light stop {
+    stop-color: #5af6d9;
+  }
+  [data-theme='night'] .harp #light stop:first-child {
+    stop-color: #ebffff;
+  }
+  [data-theme='night'] .hole[aria-pressed='true'] .rim {
+    fill: #7ffff4;
+    filter: drop-shadow(0 0 7px #52ffdb);
+  }
+  [data-theme='night'] .stage :is(p, small, label) {
+    color: #cbdeed;
+  }
+  [data-theme='night'] .stage .switch {
+    background: #101727b8;
+    border-color: #435473;
+  }
+  [data-theme='night'] .stage .switch button.on {
+    background: #cdf9f0;
+    color: #123533;
+  }
+  [data-theme='night']
+    :is(
+      .lab button:not(.paper button, .keys button),
+      .tools button,
+      .sources button,
+      .answers button,
+      .gallery button,
+      .strip button,
+      .tone-picker,
+      .hints kbd,
+      .routes button,
+      .lab .strip3 span,
+      .dynamics,
+      .mode-grid button,
+      .hole-range button,
+      .tone-picker select,
+      .lessonlist button,
+      .lesson code,
+      .metric,
+      .card,
+      .mark,
+      textarea,
+      select,
+      input:not([type='range'], [type='checkbox'], [type='radio'])
+    ) {
+    background: var(--surface);
+    color: var(--ink);
+    border-color: #3b3b4d;
+  }
+  [data-theme='night'] .commandBar input {
+    background: transparent;
+  }
+  [data-theme='night'] .tone-picker select {
+    color: #ded7fc;
+  }
+  [data-theme='night'] .tone-picker {
+    color: #adaabf;
+  }
+  [data-theme='night']
+    :is(
+      .lab button:not(.paper button, .keys button),
+      .tools button,
+      .sources button,
+      .gallery button,
+      .strip button
+    ):enabled:where(:hover) {
+    background: var(--hover);
+    border-color: #698ca4;
+  }
+  [data-theme='night']
+    .shell
+    :is(
+      .lab button[aria-pressed='true'],
+      .studio-tabs button[aria-pressed='true'],
+      .gallery button[aria-pressed='true'],
+      .sources button[aria-pressed='true'],
+      .tools button[aria-pressed='true'],
+      .lessonlist button.active,
+      .mode-grid .selected,
+      .days .done i
+    ) {
+    background: #453871;
+    color: #f1edff;
+    border-color: #a58bf0;
+  }
+  [data-theme='night']
+    .shell
+    :is(button.primary, .mic, .import, .lab .strip3 span.now, .strip button[aria-current='true']) {
+    color: #1c1534;
+    background: linear-gradient(105deg, #d1bcff, #ab99ff);
+    border-color: transparent;
+    box-shadow: 0 3px 18px #a993ff20;
+  }
+  [data-theme='night'] .shell .mic.live {
+    background: #ff879e;
+    color: #40152b;
+  }
+  [data-theme='night'] .lab .strip3 span.bad,
+  [data-theme='night'] .warning {
+    background: #472f34;
+    color: #ffc499;
+  }
+  [data-theme='night'] .shell .paper {
+    background: #f4f6fc;
+    color: #102337;
+    --ink: #102337;
+    --muted: #566076;
+    --green: #126354;
+    --line: #d9e3e2;
+    color-scheme: light;
+    border-radius: 13px;
+  }
+  [data-theme='night'] .shell .paper button {
+    color: #173d36;
+  }
+  [data-theme='night'] :is(.days i, .track) {
+    background: #38364d;
+  }
+  [data-theme='night'] .days .today i {
+    border-color: var(--green);
+  }
+  [data-theme='night'] .lab .task {
+    background: none;
+  }
+  [data-theme='night'] .lab .task strong {
+    color: #092737;
+    background: #c4b4ff;
+  }
+  [data-theme='night'] .lab .tile small {
+    color: #b9c7db;
+  }
+  [data-theme='night'] .lab .tile {
+    border-color: var(--line);
+  }
+  [data-theme='night'] .mentor .weeks i {
+    background: linear-gradient(#afa4ff, #6161be);
+  }
+  [data-theme='night'] :focus-visible {
+    outline-color: #78dfff;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field:after,
+  .notes button {
+    transition: none !important;
+  }
+}
+@media screen {
+  [data-theme='night'] .shell .tabs button.on,
+  [data-theme='night'] .shell .tabs button:hover,
+  [data-theme='night'] .shell nav button.active,
+  [data-theme='night'] .shell .tabs .drill-link {
+    color: var(--green);
+  }
+  [data-theme='night'] .shell .week {
+    color: var(--muted);
+    border-color: var(--line);
+  }
+  [data-theme='night'] .searchLaunch kbd {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  [data-theme='night'] .harp-lab {
+    --forest: #393152;
+    --mint: #352b4d;
+    --brown: #ffb77d;
+    --apricot: #422f2e;
+  }
+  [data-theme='night']
+    .shell
+    :is(
+      .trainer .courses button,
+      .trainer .options button,
+      .trainer .strip button,
+      .admin input,
+      .routing button,
+      .quiz,
+      .study .diagram,
+      .levels,
+      .levels button,
+      .chapters button,
+      .mode-tabs,
+      .note-options button,
+      .matrix button,
+      .mode-tabs button,
+      .study .answer,
+      .training button,
+      .route-line button,
+      .review .detail,
+      .report,
+      .durations button,
+      .course .unit,
+      .boxes span,
+      .tuning,
+      .review button:not(.link, .primary)
+    ) {
+    background: var(--surface);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  [data-theme='night']
+    .shell
+    :is(
+      .durations button[aria-pressed='true'],
+      .courses button[aria-pressed='true'],
+      .trainer .options button[aria-pressed='true'],
+      .trainer .strip button[aria-current],
+      .mode-tabs button[aria-pressed='true'],
+      .levels button[aria-pressed='true'],
+      .matrix button[aria-pressed='true'],
+      .mode-grid button[aria-pressed='true'],
+      .hole-range button[aria-pressed='true'],
+      .route-line button[aria-pressed='true'],
+      .answers button.correct,
+      .chapters button[aria-pressed='true'],
+      .review .options button[aria-pressed='true']
+    ) {
+    color: #f1ebff;
+    background: #48396d;
+    border-color: #977bd6;
+  }
+  [data-theme='night']
+    .shell
+    :is(.matrix button.filled:not([aria-pressed='true']), .answers button:enabled:hover) {
+    background: #265051;
+    color: #b4fbda;
+  }
+  [data-theme='night']
+    .shell
+    :is(
+      .setup p,
+      .trainer .foot,
+      .trainer .hint,
+      .controls,
+      .capture .routing label,
+      .capture .routing b,
+      .capture .foot,
+      .matrix span,
+      .heat-detail,
+      .heat-grid > span,
+      .capture .legend,
+      .capture .notice,
+      .capture .notice span,
+      .study p,
+      .device-row,
+      .input-hint,
+      .lesson small,
+      .device-row label,
+      .legend span
+    ) {
+    color: var(--muted);
+  }
+  [data-theme='night'] .shell :is(.trainer .cue, .capture .console, .summary) {
+    background: linear-gradient(117deg, #342b59, #292343);
+  }
+  [data-theme='night']
+    .shell
+    :is(
+      .summary button,
+      .guide.ready,
+      .rec.save,
+      .capture button.rec:not(.stop),
+      .keys-demo button[aria-pressed='true']
+    ) {
+    background: var(--lime);
+    color: #0c282e;
+  }
+  [data-theme='night']
+    .shell
+    :is(.answers button.wrong, .mistakes button, .notice .danger, .rec.stop, .error) {
+    color: #ffb393;
+    background: #482f36;
+  }
+  [data-theme='night'] .shell .trainer .strip button.draw:not([aria-current]) {
+    color: #ffbf8d;
+    background: #3a2a2b;
+  }
+  [data-theme='night'] .radar text {
+    fill: #bad0e5;
+  }
+  [data-theme='night'] .radar polygon {
+    stroke: #68618d;
+    fill: #2d2744;
+  }
+  [data-theme='night'] .radar polygon[fill='#96daa180'] {
+    fill: #875bdf74;
+    stroke: #b596ff;
+  }
+  [data-theme='night'] .radar line {
+    stroke: #726498;
+  }
+  [data-theme='night'] .radar circle {
+    fill: #ccabff;
+  }
+  [data-theme='night'] .shell .wheel {
+    background: radial-gradient(
+      circle,
+      #111a29 24%,
+      #203552 25%,
+      #203552 51%,
+      #243e43 52%,
+      #243e43 70%,
+      transparent 71%
+    );
+  }
+  [data-theme='night'] .shell .wheel button {
+    color: #f3f7ff;
+  }
+  [data-theme='night'] .shell .wheel button[aria-pressed='true'] {
+    background: #126558;
+  }
+  [data-theme='night'] .shell .heat-grid button.shade-0 {
+    background: #202a41;
+    color: var(--muted);
+  }
+  [data-theme='night'] .shell .keys-demo button:not(.black) {
+    color: #142234;
+  }
+  [data-theme='night'] .shell .guide:not(.ready) {
+    background: #48332c;
+    color: #ffd9c2;
+  }
+  [data-theme='night'] .shell .capture .guide p {
+    color: inherit;
+  }
+}
+@media screen {
+  [data-theme='night'] .shell :is(.studio-tabs button, .modes button, .month button, .mentor .weeks) {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  [data-theme='night'] .shell :is(.studio-tabs, .modes, .month) button[aria-pressed='true'] {
+    background: #383054;
+    color: var(--green);
+  }
+  [data-theme='night'] .shell :is(.hero button, .hero .primary) {
+    background: var(--lime);
+    color: #122837;
+  }
+  [data-theme='night'] .shell :is(.matrix b, .mentor .task span, .trace, .lab .task span) {
+    color: var(--muted);
+  }
+  [data-theme='night'] .shell .trace svg {
+    background: #0d1524;
+  }
+  [data-theme='night'] .trace rect {
+    fill: #403656;
+  }
+  [data-theme='night'] .trace path:last-child {
+    stroke: #ccbcff;
+    filter: drop-shadow(0 0 3px #ad93ff70);
+  }
+  [data-theme='night'] .trace path:first-of-type {
+    stroke: #7395a4;
+  }
+  [data-theme='night'] .capture .matrix button[aria-pressed='true'] {
+    box-shadow: 0 0 0 2px var(--green);
+  }
+  [data-theme='night'] .shell .trainer .strip button[aria-current='true'] {
+    box-shadow: 0 0 0 2px var(--green);
+  }
+}

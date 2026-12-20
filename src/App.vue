@@ -1,0 +1,710 @@
+<script setup lang="ts">
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import {
+  defineAsyncComponent,
+  nextTick,
+  computed,
+  onMounted,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
+import {
+  PanelLeft,
+  Sun,
+  Moon,
+  Search,
+  Maximize2,
+  Minimize2,
+  CircleHelp,
+  Music,
+  Library,
+  Piano,
+  SlidersHorizontal,
+  BookOpen,
+  MicVocal,
+  Mic,
+  MicOff,
+  X,
+  ArrowLeft,
+  AudioWaveform,
+} from '@lucide/vue'
+import './studio.css'
+import { useAudio } from './audio'
+import { useInstrumentKeys } from './useInstrumentKeys'
+import { restoreDesk, restoreAtlas, deskKey, atlasKey } from './learning/continuity'
+import { positions, type Tuning, type KeyLights } from './learning/instruments'
+import type { Sheet } from './learning/scoreFiles'
+import type { Step } from './learning/score'
+import { reference, harp, reedText, fingerings, type Reed } from './music'
+import { practiceSounds } from './tones'
+import { level, toneChoice } from './tonePreference'
+import { autoBackup } from './learning/vault'
+import { feed, checking, installing, autoInstall, checkUpdates } from './updates'
+import LeaveDialog from './components/LeaveDialog.vue'
+import CommandCenter from './components/CommandCenter.vue'
+import TonePicker from './components/TonePicker.vue'
+import InstrumentView from './components/InstrumentView.vue'
+import InputDevice from './components/InputDevice.vue'
+import PitchMeter from './components/PitchMeter.vue'
+import PreferencesView from './components/PreferencesView.vue'
+const MidiLab = defineAsyncComponent(() => import('./components/MidiLab.vue'))
+const GuitarLab = defineAsyncComponent(() => import('./components/GuitarLab.vue'))
+const ScorePractice = defineAsyncComponent(() => import('./components/ScorePractice.vue'))
+const VocalStudio = defineAsyncComponent(() => import('./components/VocalStudio.vue'))
+const Encyclopedia = defineAsyncComponent(() => import('./components/Encyclopedia.vue'))
+const Recorder = defineAsyncComponent(() => import('./components/Recorder.vue'))
+const CaptureStudio = defineAsyncComponent(() => import('./components/CaptureStudio.vue'))
+
+const menus = [
+  { id: 'library', name: '我的曲谱', icon: Library },
+  { id: 'score', name: '演奏练习', icon: Music },
+  { id: 'vocal', name: '歌唱练习', icon: MicVocal },
+  { id: 'play', name: '虚拟乐器', icon: Piano },
+  { id: 'learn', name: '乐理百科', icon: BookOpen },
+  { id: 'settings', name: '偏好设置', icon: SlidersHorizontal },
+] as const
+type Page = (typeof menus)[number]['id'] | 'record' | 'capture'
+const page = ref<Page>('library')
+const current = computed(() =>
+  page.value === 'record'
+    ? '录音回放'
+    : page.value === 'capture'
+      ? '音色采集'
+      : menus.find((m) => m.id === page.value)!.name,
+)
+const active = computed(() =>
+  page.value === 'record' ? 'score' : page.value === 'capture' ? 'settings' : page.value,
+)
+const atDesk = computed(() => page.value === 'score' || page.value === 'library')
+const requested = shallowRef<Sheet>()
+const scoreInstrument = ref<'voice'>()
+const vocalSheet = shallowRef<Sheet>()
+const recordContext = shallowRef<{ sheet: Sheet; bpm: number }>()
+const atlas = ref(60)
+const atlasStep = shallowRef<Step>()
+const entry = ref(0)
+const lights = ref<KeyLights | null>(null)
+const desk = restoreDesk(localStorage.getItem(deskKey))
+const tuning = ref<Tuning>(desk.tuning)
+const instrument = ref(desk.instrument)
+const a4 = ref(Number(localStorage.getItem('a4')) || 440)
+const topD = ref(localStorage.getItem('top') === 'D7')
+const tolerance = ref(Number(localStorage.getItem('tolerance')) || 25)
+watch([a4, topD, tolerance], () => {
+  localStorage.setItem('a4', String(a4.value))
+  localStorage.setItem('top', topD.value ? 'D7' : 'C7')
+  localStorage.setItem('tolerance', String(tolerance.value))
+})
+const reed = ref<Reed>(desk.reed)
+
+const other = ref(desk.other)
+const settings = computed(() => ({ a4: a4.value, topD: topD.value, tolerance: tolerance.value }))
+
+const audio = useAudio()
+const {
+  devices,
+  device,
+  activeDevice,
+  switchInput,
+  start,
+  stop,
+  listen,
+  silence,
+  reading,
+  mic,
+  pending,
+  playing,
+  problem,
+} = audio
+const instrumentView = ref<InstanceType<typeof InstrumentView>>()
+const keys = useInstrumentKeys({
+  audio,
+  instrument,
+  reed,
+  other,
+  a4,
+  topD,
+  tuning,
+  piano: () => instrumentView.value?.piano,
+})
+const { enabled: keyboardEnabled, notes: heldKeys, stringNo, activeReed } = keys
+
+const selectedReed = computed(() => (instrument.value === 0 ? activeReed.value : null))
+const target = computed(() => (selectedReed.value ? harp(selectedReed.value, topD.value) : other.value))
+const lastAtlas = restoreAtlas(localStorage.getItem(atlasKey))
+const atlasInstrument = ref(lastAtlas.instrument)
+const atlasTonic = ref(lastAtlas.tonic)
+const atlasTuning = ref(lastAtlas.tuning)
+watch([atlasInstrument, atlasTonic, atlasTuning], ([instrument, tonic, tuning]) => {
+  localStorage.setItem(atlasKey, JSON.stringify({ instrument, tonic, tuning }))
+})
+watch(
+  [instrument, tuning, reed, other],
+  () => {
+    if (page.value === 'play')
+      localStorage.setItem(
+        deskKey,
+        JSON.stringify({
+          instrument: instrument.value,
+          tuning: tuning.value,
+          reed: reed.value,
+          other: other.value,
+        }),
+      )
+  },
+  { deep: true },
+)
+
+const toneSource = computed(() =>
+  page.value === 'play'
+    ? practiceSounds[instrument.value]
+    : page.value === 'learn'
+      ? practiceSounds[atlasInstrument.value]
+      : 'piano',
+)
+function audition(hz: number, fingering?: Reed) {
+  void listen(hz, toneSource.value, fingering)
+}
+const goal = computed(() => reference(target.value, a4.value))
+const routes = computed(() => fingerings(target.value, topD.value))
+function choose(r: Reed) {
+  keys.stopNotes()
+  reed.value = r
+  preview()
+}
+function preview() {
+  audition(goal.value, selectedReed.value ?? undefined)
+}
+function chooseMidi(m: number) {
+  keys.stopNotes()
+  other.value = m
+  preview()
+}
+function setSlide(slide: boolean) {
+  if (slide === reed.value.slide) return
+  silence()
+  reed.value.slide = slide
+}
+function swap(i: number) {
+  if (i === instrument.value) return
+  silence()
+  const m = target.value
+  if (i === 0 && harp(reed.value, topD.value) !== m) reed.value = routes.value[0] ?? reed.value
+  instrument.value = i
+  other.value =
+    i === 2 && !positions(tuning.value).some((p) => p.midi === m) ? positions(tuning.value)[0].midi : m
+}
+
+const desktop = isTauri()
+const folded = ref(false)
+const night = ref(localStorage.getItem('studio.theme') !== 'light')
+const immersive = ref(false)
+const overlay = ref<'search' | 'help'>()
+watch(
+  night,
+  (v) => {
+    document.documentElement.dataset.theme = v ? 'night' : 'light'
+    localStorage.setItem('studio.theme', v ? 'night' : 'light')
+  },
+  { immediate: true },
+)
+const vocals = ref<InstanceType<typeof VocalStudio>>()
+const recorder = ref<InstanceType<typeof Recorder>>()
+const capture = ref<InstanceType<typeof CaptureStudio>>()
+const scoreFocus = ref(false)
+const scoreView = ref<InstanceType<typeof ScorePractice>>()
+
+const pendingLeave = ref<{ warning: string; run: () => void }>()
+watch([page, overlay, pendingLeave, installing], keys.reset, { flush: 'sync' })
+function guarded(run: () => void) {
+  overlay.value = undefined
+  if (pendingLeave.value) return
+  recorder.value?.prepareLeave()
+  vocals.value?.prepareLeave()
+  scoreView.value?.prepareLeave()
+  const warning =
+    vocals.value?.leaveWarning ||
+    recorder.value?.leaveWarning ||
+    capture.value?.leaveWarning ||
+    scoreView.value?.leaveWarning
+  if (warning) pendingLeave.value = { warning, run }
+  else run()
+}
+function discard() {
+  const action = pendingLeave.value
+  pendingLeave.value = undefined
+  if (action) scoreView.value?.discardEdits()
+  action?.run()
+}
+
+function go(id: Page) {
+  if (mic.value || pending.value) stop()
+  silence()
+  problem.value = ''
+  if (id !== 'vocal') vocalSheet.value = undefined
+  if (id !== 'record') recordContext.value = undefined
+  if (id !== 'learn') atlasStep.value = undefined
+  if (id !== 'score') {
+    scoreFocus.value = false
+    requested.value = undefined
+    scoreInstrument.value = undefined
+  }
+  scoreTool.value = undefined
+  page.value = id
+  document.querySelector('main')?.scrollTo(0, 0)
+}
+function visit(id: Page) {
+  if (id === 'library' && page.value === 'library' && scoreView.value?.editing)
+    return guarded(() => void scoreView.value?.browseLibrary())
+  if (id !== page.value) guarded(() => go(id))
+}
+function openSheet(sheet: Sheet, voice = false) {
+  guarded(() => {
+    go('score')
+    scoreInstrument.value = voice ? 'voice' : undefined
+    requested.value = sheet
+    entry.value++
+  })
+}
+function sing(sheet: Sheet) {
+  guarded(() => {
+    go('vocal')
+    vocalSheet.value = sheet
+  })
+}
+function openRecorder(sheet: Sheet | undefined, bpm: number) {
+  guarded(() => {
+    go('record')
+    recordContext.value = sheet ? { sheet, bpm } : undefined
+  })
+}
+function showAtlas(midi: number, view: number, tonic?: number, step?: Step) {
+  guarded(() => {
+    const fromDesk = page.value === 'play'
+    go('learn')
+    atlasInstrument.value = view
+    if (fromDesk) atlasTuning.value = tuning.value
+    if (tonic !== undefined) atlasTonic.value = tonic
+    atlasStep.value = step
+    atlas.value = midi
+  })
+}
+function playNote(midi: number) {
+  const i = atlasInstrument.value
+  const position = fingerings(midi, topD.value)[0]
+  if ((i === 0 && !position) || (i === 2 && !positions(atlasTuning.value).some((p) => p.midi === midi)))
+    return
+  go('play')
+  instrument.value = i
+  if (i === 0) reed.value = position
+  if (i === 2) tuning.value = atlasTuning.value
+  other.value = midi
+}
+const scoreTool = ref<'editor' | 'catalog'>()
+watch(
+  [scoreView, scoreTool],
+  ([view, tool]) => {
+    if (!view || !tool || !atDesk.value) return
+    scoreTool.value = undefined
+    if (tool === 'editor') void view.openEditor()
+    else void view.openLibrary()
+  },
+  { flush: 'post' },
+)
+function navigate(id: string) {
+  overlay.value = undefined
+  if (id === 'editor' || id === 'catalog') {
+    guarded(() => {
+      go('library')
+      scoreTool.value = id
+    })
+  } else if (id === 'piano' || id === 'guitar' || id === 'harmonica') {
+    guarded(() => {
+      go('play')
+      swap(id === 'piano' ? 1 : id === 'guitar' ? 2 : 0)
+    })
+  } else if (menus.some((m) => m.id === id) || id === 'capture' || id === 'record') visit(id as Page)
+}
+function keyboard(e: KeyboardEvent) {
+  if (installing.value || (checking.value && autoInstall.value)) return
+  if (e.defaultPrevented || e.isComposing || overlay.value || document.querySelector('dialog[open]'))
+    return
+  // macOS may omit keyup for other keys while Command is held.
+  if (e.key === 'Meta') keys.reset()
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    overlay.value = 'search'
+    return
+  }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+    e.preventDefault()
+    immersive.value = !immersive.value
+    return
+  }
+  if (e.key === 'Escape' && !scoreFocus.value && immersive.value) immersive.value = false
+  const el = e.target as HTMLElement
+  if (
+    (el.isContentEditable ||
+      el.closest?.('input,select,textarea,[role=textbox],[role=combobox],[role=slider]')) &&
+    e.key !== 'Escape'
+  )
+    return
+  if (e.key === '?') {
+    e.preventDefault()
+    overlay.value = 'help'
+    return
+  }
+  if (e.key === 'Escape') {
+    keys.reset()
+    stop()
+    silence()
+    return
+  }
+  if (e.metaKey && !e.altKey && !e.shiftKey && /^[1-6]$/.test(e.key)) {
+    e.preventDefault()
+    visit(menus[Number(e.key) - 1].id)
+    void nextTick(() => document.querySelector<HTMLElement>('main h1')?.focus())
+    return
+  }
+  if (page.value === 'play') keys.down(e)
+}
+let copyTimer = 0
+function scheduledCopy() {
+  if (document.hidden || installing.value) return
+  void autoBackup({
+    ...settings.value,
+    tone: toneChoice.value,
+    dynamics: level.value,
+    low: Number(localStorage.getItem('voice.low')) || 48,
+    high: Number(localStorage.getItem('voice.high')) || 72,
+    minutes: Number(localStorage.getItem('studio.minutes')) || 5,
+  })
+}
+onMounted(async () => {
+  window.addEventListener('keydown', keyboard)
+  let checkingLaunch = false
+  let phase = 'score library'
+  let deadline = 0
+  try {
+    checkingLaunch = isTauri() && (await invoke<boolean>('verifying'))
+    if (checkingLaunch) {
+      deadline = window.setTimeout(
+        () => void invoke('mounted', { failure: 'Timeout during ' + phase }),
+        '__studioVoiceCheck' in window ? 180000 : 16500,
+      )
+    }
+    await nextTick()
+    if (checkingLaunch) {
+      if (!document.querySelector('main h1') || !document.querySelector('nav button.active'))
+        throw Error('Missing workspace navigation')
+      phase = 'loading diagnostics'
+      const { verifyDesktop } = await import('./learning/verify')
+      await verifyDesktop((name) => {
+        phase = name
+        void invoke('mounted', { stage: name })
+      })
+    } else if (isTauri()) {
+      void checkUpdates(true)
+      scheduledCopy()
+      copyTimer = window.setInterval(scheduledCopy, 900000)
+      document.addEventListener('visibilitychange', scheduledCopy)
+    }
+  } catch (e) {
+    if (checkingLaunch) await invoke('mounted', { failure: phase + ' ' + String(e) })
+    else problem.value = '无法完成启动检查，请重新打开应用。'
+  } finally {
+    clearTimeout(deadline)
+  }
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', keyboard)
+  clearInterval(copyTimer)
+  document.removeEventListener('visibilitychange', scheduledCopy)
+})
+</script>
+
+<template>
+  <div v-if="installing" role="status" class="updating">正在验证并安装本地更新，请稍候…</div>
+  <LeaveDialog
+    v-if="pendingLeave"
+    :warning="pendingLeave.warning"
+    @stay="pendingLeave = undefined"
+    @discard="discard"
+  />
+  <CommandCenter
+    v-if="overlay"
+    :mode="overlay"
+    :entries="menus"
+    @close="overlay = undefined"
+    @go="navigate"
+    @sheet="openSheet"
+  />
+  <div
+    class="shell"
+    :class="{ immersive, folded, desktop, 'score-focus': scoreFocus && page === 'score' }"
+    :inert="installing || (checking && autoInstall)"
+  >
+    <aside>
+      <div class="mast" data-tauri-drag-region="deep">
+        <button class="fold" @click="folded = true" title="收起侧栏" aria-label="收起侧栏">
+          <PanelLeft :size="17" />
+        </button>
+        <div class="brand" title="ScoreAlong · 循谱">
+          <img class="brand-icon" src="/mark.svg" alt="" draggable="false" />
+          <span class="brand-name">ScoreAlong<small>循谱</small></span>
+        </div>
+      </div>
+      <button class="searchLaunch" @click="overlay = 'search'" title="全局搜索">
+        <Search :size="15" />搜索曲谱<kbd>⌘ K</kbd>
+      </button>
+
+      <nav aria-label="工作区">
+        <button
+          v-for="m in menus.slice(0, 5)"
+          :key="m.id"
+          :aria-current="m.id === active ? 'page' : undefined"
+          :class="{ active: m.id === active }"
+          @click="visit(m.id)"
+        >
+          <component :is="m.icon" />{{ m.name }}
+        </button>
+      </nav>
+      <div class="spacer"></div>
+      <div class="dock">
+        <button
+          :title="night ? '切换浅色' : '切换深色'"
+          :aria-label="night ? '切换浅色' : '切换深色'"
+          @click="night = !night"
+        >
+          <Sun v-if="night" /><Moon v-else />
+        </button>
+        <button title="沉浸练习 ⌘⇧F" aria-label="沉浸练习" @click="immersive = true">
+          <Maximize2 />
+        </button>
+        <button title="使用指南 ?" aria-label="使用指南" @click="overlay = 'help'">
+          <CircleHelp />
+        </button>
+      </div>
+      <button class="settings" :class="{ active: active === 'settings' }" @click="visit('settings')">
+        <SlidersHorizontal />偏好设置<small v-if="feed?.version">有更新</small>
+      </button>
+    </aside>
+    <main>
+      <header data-tauri-drag-region="deep">
+        <div class="pageName">
+          <button
+            v-if="folded && !immersive"
+            class="fold"
+            @click="folded = false"
+            title="展开侧栏"
+            aria-label="展开侧栏"
+          >
+            <PanelLeft :size="18" />
+          </button>
+
+          <button
+            v-if="page === 'record' || page === 'capture' || (page === 'learn' && atlasStep)"
+            class="link"
+            @click="visit(page === 'capture' ? 'settings' : 'score')"
+          >
+            <ArrowLeft :size="16" />{{ page === 'capture' ? '返回设置' : '返回演奏' }}
+          </button>
+          <h1 tabindex="-1">{{ current }}</h1>
+          <button class="link" v-if="immersive" @click="immersive = false">
+            <Minimize2 :size="17" />退出沉浸
+          </button>
+        </div>
+
+        <div class="input-tools" v-if="page === 'play' || page === 'learn'">
+          <TonePicker
+            :instrument="toneSource"
+            :disabled="pending"
+            @pick="page === 'play' && preview()"
+          />
+          <template v-if="page === 'play'">
+            <button class="standard" @click="visit('settings')">A4 = {{ a4 }} Hz</button>
+            <button class="mic" :class="{ live: mic }" @click="mic || pending ? stop() : start()">
+              <component :is="mic ? Mic : MicOff" :size="17" />{{
+                pending ? '取消连接' : mic ? '关闭麦克风' : '开启麦克风'
+              }}
+            </button>
+          </template>
+        </div>
+        <button v-if="page === 'settings'" class="link" @click="visit('capture')">
+          <AudioWaveform :size="16" />音色采集
+        </button>
+        <div v-if="atDesk" id="score-actions" />
+      </header>
+      <div v-if="problem" class="warning" role="alert">
+        {{ problem }}
+        <button v-if="!mic && !pending && page === 'play'" class="link" @click="start()">
+          重新连接输入
+        </button>
+        <button aria-label="关闭提示" @click="problem = ''"><X /></button>
+      </div>
+      <template v-if="page === 'play'">
+        <InstrumentView
+          ref="instrumentView"
+          v-model:enabled="keyboardEnabled"
+          v-model:string-no="stringNo"
+          :held="heldKeys"
+          :instrument="instrument"
+          v-model:tuning="tuning"
+          :lights="lights"
+          :reed="activeReed"
+          :top-d="topD"
+          :target="target"
+          @atlas="showAtlas(target, instrument)"
+          @swap="swap"
+          @pick="(r) => choose({ ...r, slide: reed.slide })"
+          @slide="setSlide"
+          @select="chooseMidi"
+        />
+        <InputDevice
+          :mic="mic"
+          :devices="devices"
+          :reading="reading"
+          :active-device="activeDevice"
+          :device="device"
+          @switch="switchInput"
+        />
+        <PitchMeter
+          :target="target"
+          :goal="goal"
+          :reed="selectedReed"
+          :playing="playing"
+          :mic="mic"
+          :reading="reading"
+          :a4="a4"
+          :tolerance="tolerance"
+          @preview="preview"
+          @atlas="showAtlas(target, instrument)"
+        />
+        <div v-if="!instrument && keyboardEnabled" class="hints">
+          <span><kbd>Shift</kbd> 按住推键</span>
+          <span><kbd>←</kbd><kbd>→</kbd> 换孔</span><span><kbd>↑</kbd><kbd>↓</kbd> 吹吸</span
+          ><span><kbd>S</kbd> 锁定推键</span><span><kbd>Space</kbd> 试听</span>
+        </div>
+        <div class="routes" v-if="!instrument && routes.length > 1">
+          <span>同音指法</span
+          ><button
+            v-for="r in routes"
+            :key="reedText(r)"
+            @click="
+              instrument = 0;
+              choose(r)
+            "
+          >
+            {{ reedText(r) }}
+          </button>
+        </div>
+
+        <MidiLab v-if="instrument === 1" @lights="lights = $event" />
+        <GuitarLab
+          v-if="instrument === 2"
+          v-model:tuning="tuning"
+          :target="target"
+          @tune="chooseMidi"
+        />
+      </template>
+      <ScorePractice
+        v-else-if="atDesk"
+        ref="scoreView"
+        :key="entry"
+        v-model:focused="scoreFocus"
+        :reader="page === 'score'"
+        :requested="requested"
+        :for-instrument="scoreInstrument"
+        :top-d="topD"
+        :a4="a4"
+        :tolerance="tolerance"
+        @reader="page = $event ? 'score' : 'library'"
+        @sing="sing"
+        @record="openRecorder"
+        @atlas="showAtlas"
+      >
+        <template #navigation>
+          <button
+            v-if="folded && !immersive"
+            class="fold"
+            @click="folded = false"
+            aria-label="展开侧栏"
+            title="展开侧栏"
+          >
+            <PanelLeft :size="17" />
+          </button>
+          <button
+            v-if="immersive"
+            class="link"
+            @click="immersive = false"
+            aria-label="退出沉浸"
+            title="退出沉浸"
+          >
+            <Minimize2 :size="17" />
+          </button>
+        </template>
+      </ScorePractice>
+      <Encyclopedia
+        v-else-if="page === 'learn'"
+        :step="atlasStep"
+        :target="atlas"
+        :a4="a4"
+        :top-d="topD"
+        v-model:instrument="atlasInstrument"
+        v-model:tuning="atlasTuning"
+        v-model:tonic="atlasTonic"
+        @listen="audition"
+        @change="atlas = $event"
+        @play="playNote"
+      />
+      <VocalStudio
+        v-else-if="page === 'vocal'"
+        ref="vocals"
+        :requested="vocalSheet"
+        :a4="a4"
+        :tolerance="tolerance"
+        @score="openSheet($event, true)"
+      />
+      <Recorder
+        ref="recorder"
+        :context="recordContext"
+        :tolerance="tolerance"
+        v-else-if="page === 'record'"
+        :a4="a4"
+      />
+      <CaptureStudio ref="capture" v-else-if="page === 'capture'" :a4="a4" :top-d="topD" />
+      <PreferencesView
+        v-else-if="page === 'settings'"
+        :playing="playing"
+        @audition="audition(a4)"
+        v-model:a4="a4"
+        v-model:top-d="topD"
+        v-model:tolerance="tolerance"
+      />
+    </main>
+  </div>
+</template>
+<style scoped>
+.shell nav {
+  margin-top: 24px;
+  gap: 6px;
+}
+.shell nav button {
+  min-height: 40px;
+}
+.shell nav button:nth-child(4) {
+  margin-top: 16px;
+}
+.updating {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: grid;
+  place-items: center;
+  background: #174c41ed;
+  color: white;
+  font-size: 18px;
+}
+</style>

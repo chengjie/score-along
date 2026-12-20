@@ -1,0 +1,32 @@
+export const lessons = [
+  {
+    id: 'holes',
+    reed: { hole: 1, draw: true, slide: false },
+    title: '认识吹吸',
+    prereqs: [],
+    intro: '每四个孔构成一组。第 1 孔松开推键，吹气是 C4，吸气是 D4。',
+    question: '第 1 孔松开推键，吸气是什么音？',
+    choices: ['C4', 'D4', 'E4'],
+    correct: 1,
+  },
+  {
+    id: 'slide',
+    reed: { hole: 2, draw: false, slide: true },
+    title: '推键与半音',
+    prereqs: ['holes'],
+    intro: '推键将气流导向另一组簧片。第 2 孔吹气是 E4，按下推键后升高半音，成为 F4。',
+    question: '第 2 孔按下推键，吹气是什么音？',
+    choices: ['F4', 'E4', 'F♯4'],
+    correct: 0,
+  },
+  {
+    id: 'octave',
+    reed: { hole: 4, draw: false, slide: false },
+    title: '重复音与八度',
+    prereqs: ['slide'],
+    intro: '松开推键时，第 4 孔和第 5 孔吹气都是 C5。它们比第 1 孔吹气高一个八度。',
+    question: '松开推键，哪两个孔吹气同音？',
+    choices: ['1 和 4', '3 和 4', '4 和 5'],
+    correct: 2,
+  },
+]

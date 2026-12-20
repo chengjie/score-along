@@ -1,0 +1,1970 @@
+[
+  {
+    "instrument": "harmonica",
+    "midi": 48,
+    "layer": "accent",
+    "hz": 130.5411,
+    "loop": 26494,
+    "file": "harmonica-48-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 60,
+    "layer": "accent",
+    "hz": 261.6786,
+    "loop": 26689,
+    "file": "harmonica-60-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 72,
+    "layer": "accent",
+    "hz": 523.3271,
+    "loop": 26601,
+    "file": "harmonica-72-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 84,
+    "layer": "accent",
+    "hz": 1046.8154,
+    "loop": 26463,
+    "file": "harmonica-84-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 96,
+    "layer": "accent",
+    "hz": 2097.9314,
+    "loop": 26463,
+    "file": "harmonica-96-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 52,
+    "layer": "accent",
+    "hz": 164.1179,
+    "loop": 26530,
+    "file": "harmonica-52-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 64,
+    "layer": "accent",
+    "hz": 329.4902,
+    "loop": 26587,
+    "file": "harmonica-64-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 76,
+    "layer": "accent",
+    "hz": 659.2271,
+    "loop": 26586,
+    "file": "harmonica-76-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 88,
+    "layer": "accent",
+    "hz": 1320.6836,
+    "loop": 26495,
+    "file": "harmonica-88-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 55,
+    "layer": "accent",
+    "hz": 195.983,
+    "loop": 26842,
+    "file": "harmonica-55-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 67,
+    "layer": "accent",
+    "hz": 392.1692,
+    "loop": 26532,
+    "file": "harmonica-67-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 79,
+    "layer": "accent",
+    "hz": 784.5642,
+    "loop": 26527,
+    "file": "harmonica-79-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 91,
+    "layer": "accent",
+    "hz": 1569.5097,
+    "loop": 26512,
+    "file": "harmonica-91-accent.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 48,
+    "layer": "normal",
+    "hz": 130.6996,
+    "loop": 26515,
+    "file": "harmonica-48-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 60,
+    "layer": "normal",
+    "hz": 261.8832,
+    "loop": 26777,
+    "file": "harmonica-60-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 72,
+    "layer": "normal",
+    "hz": 523.2831,
+    "loop": 26574,
+    "file": "harmonica-72-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 84,
+    "layer": "normal",
+    "hz": 1046.9498,
+    "loop": 26544,
+    "file": "harmonica-84-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 96,
+    "layer": "normal",
+    "hz": 2094.4577,
+    "loop": 26494,
+    "file": "harmonica-96-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 52,
+    "layer": "normal",
+    "hz": 164.3267,
+    "loop": 26519,
+    "file": "harmonica-52-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 64,
+    "layer": "normal",
+    "hz": 329.1391,
+    "loop": 26487,
+    "file": "harmonica-64-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 76,
+    "layer": "normal",
+    "hz": 659.2537,
+    "loop": 26528,
+    "file": "harmonica-76-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 88,
+    "layer": "normal",
+    "hz": 1320.1457,
+    "loop": 26503,
+    "file": "harmonica-88-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 55,
+    "layer": "normal",
+    "hz": 196.2995,
+    "loop": 26684,
+    "file": "harmonica-55-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 67,
+    "layer": "normal",
+    "hz": 392.2778,
+    "loop": 26514,
+    "file": "harmonica-67-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 79,
+    "layer": "normal",
+    "hz": 784.553,
+    "loop": 26545,
+    "file": "harmonica-79-normal.wav"
+  },
+  {
+    "instrument": "harmonica",
+    "midi": 91,
+    "layer": "normal",
+    "hz": 1570.2646,
+    "loop": 26478,
+    "file": "harmonica-91-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 57,
+    "layer": "accent",
+    "hz": 220.3351,
+    "loop": 26852,
+    "file": "violin-57-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 57,
+    "layer": "normal",
+    "hz": 220.4789,
+    "loop": 26786,
+    "file": "violin-57-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 69,
+    "layer": "accent",
+    "hz": 444.2509,
+    "loop": 26494,
+    "file": "violin-69-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 69,
+    "layer": "normal",
+    "hz": 440.7591,
+    "loop": 26499,
+    "file": "violin-69-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 81,
+    "layer": "accent",
+    "hz": 881.6428,
+    "loop": 26480,
+    "file": "violin-81-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 81,
+    "layer": "normal",
+    "hz": 878.8622,
+    "loop": 26550,
+    "file": "violin-81-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 93,
+    "layer": "accent",
+    "hz": 1767.7084,
+    "loop": 26477,
+    "file": "violin-93-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 93,
+    "layer": "normal",
+    "hz": 1755.0259,
+    "loop": 26486,
+    "file": "violin-93-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 60,
+    "layer": "accent",
+    "hz": 260.2409,
+    "loop": 26609,
+    "file": "violin-60-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 60,
+    "layer": "normal",
+    "hz": 265.0832,
+    "loop": 26781,
+    "file": "violin-60-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 72,
+    "layer": "accent",
+    "hz": 522.8066,
+    "loop": 26584,
+    "file": "violin-72-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 72,
+    "layer": "normal",
+    "hz": 523.1531,
+    "loop": 26612,
+    "file": "violin-72-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 84,
+    "layer": "accent",
+    "hz": 1045.8964,
+    "loop": 26501,
+    "file": "violin-84-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 84,
+    "layer": "normal",
+    "hz": 1046.7613,
+    "loop": 26514,
+    "file": "violin-84-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 96,
+    "layer": "accent",
+    "hz": 2082.017,
+    "loop": 26476,
+    "file": "violin-96-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 96,
+    "layer": "normal",
+    "hz": 2095.9382,
+    "loop": 26485,
+    "file": "violin-96-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 64,
+    "layer": "accent",
+    "hz": 330.0005,
+    "loop": 26543,
+    "file": "violin-64-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 64,
+    "layer": "normal",
+    "hz": 330.8777,
+    "loop": 26469,
+    "file": "violin-64-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 76,
+    "layer": "accent",
+    "hz": 666.224,
+    "loop": 26508,
+    "file": "violin-76-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 76,
+    "layer": "normal",
+    "hz": 662.0264,
+    "loop": 26531,
+    "file": "violin-76-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 88,
+    "layer": "accent",
+    "hz": 1328.0315,
+    "loop": 26497,
+    "file": "violin-88-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 88,
+    "layer": "normal",
+    "hz": 1323.8336,
+    "loop": 26473,
+    "file": "violin-88-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 55,
+    "layer": "accent",
+    "hz": 195.7414,
+    "loop": 26571,
+    "file": "violin-55-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 55,
+    "layer": "normal",
+    "hz": 195.6631,
+    "loop": 26720,
+    "file": "violin-55-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 67,
+    "layer": "accent",
+    "hz": 392.4708,
+    "loop": 26500,
+    "file": "violin-67-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 67,
+    "layer": "normal",
+    "hz": 391.5905,
+    "loop": 26502,
+    "file": "violin-67-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 79,
+    "layer": "accent",
+    "hz": 787.2439,
+    "loop": 26499,
+    "file": "violin-79-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 79,
+    "layer": "normal",
+    "hz": 785.5433,
+    "loop": 26558,
+    "file": "violin-79-normal.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 91,
+    "layer": "accent",
+    "hz": 1562.6352,
+    "loop": 26511,
+    "file": "violin-91-accent.wav"
+  },
+  {
+    "instrument": "violin",
+    "midi": 91,
+    "layer": "normal",
+    "hz": 1570.3035,
+    "loop": 26515,
+    "file": "violin-91-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 69,
+    "layer": "normal",
+    "hz": 439.9428,
+    "loop": 26648,
+    "file": "flute-69-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 69,
+    "layer": "accent",
+    "hz": 439.9991,
+    "loop": 26660,
+    "file": "flute-69-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 81,
+    "layer": "normal",
+    "hz": 879.9966,
+    "loop": 26461,
+    "file": "flute-81-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 81,
+    "layer": "accent",
+    "hz": 879.9783,
+    "loop": 26507,
+    "file": "flute-81-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 93,
+    "layer": "normal",
+    "hz": 1760.0193,
+    "loop": 26460,
+    "file": "flute-93-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 93,
+    "layer": "accent",
+    "hz": 1760.0232,
+    "loop": 26509,
+    "file": "flute-93-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 60,
+    "layer": "normal",
+    "hz": 261.8724,
+    "loop": 26620,
+    "file": "flute-60-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 60,
+    "layer": "accent",
+    "hz": 261.3197,
+    "loop": 26494,
+    "file": "flute-60-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 72,
+    "layer": "normal",
+    "hz": 523.252,
+    "loop": 26528,
+    "file": "flute-72-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 72,
+    "layer": "accent",
+    "hz": 523.245,
+    "loop": 26616,
+    "file": "flute-72-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 84,
+    "layer": "normal",
+    "hz": 1046.5139,
+    "loop": 26532,
+    "file": "flute-84-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 84,
+    "layer": "accent",
+    "hz": 1046.4954,
+    "loop": 26488,
+    "file": "flute-84-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 96,
+    "layer": "normal",
+    "hz": 2093.0963,
+    "loop": 26489,
+    "file": "flute-96-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 64,
+    "layer": "normal",
+    "hz": 329.4325,
+    "loop": 26675,
+    "file": "flute-64-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 64,
+    "layer": "accent",
+    "hz": 329.6843,
+    "loop": 26504,
+    "file": "flute-64-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 76,
+    "layer": "normal",
+    "hz": 659.2479,
+    "loop": 26568,
+    "file": "flute-76-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 76,
+    "layer": "accent",
+    "hz": 659.2495,
+    "loop": 26502,
+    "file": "flute-76-accent.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 88,
+    "layer": "normal",
+    "hz": 1318.6365,
+    "loop": 26469,
+    "file": "flute-88-normal.wav"
+  },
+  {
+    "instrument": "flute",
+    "midi": 88,
+    "layer": "accent",
+    "hz": 1318.5978,
+    "loop": 26469,
+    "file": "flute-88-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 45,
+    "layer": "soft",
+    "hz": 110.1172,
+    "loop": 0,
+    "file": "nylon-45-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 48,
+    "layer": "soft",
+    "hz": 130.6351,
+    "loop": 0,
+    "file": "nylon-48-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 45,
+    "layer": "normal",
+    "hz": 110.1161,
+    "loop": 0,
+    "file": "nylon-45-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 48,
+    "layer": "normal",
+    "hz": 130.7097,
+    "loop": 0,
+    "file": "nylon-48-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 45,
+    "layer": "accent",
+    "hz": 110.1681,
+    "loop": 0,
+    "file": "nylon-45-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 48,
+    "layer": "accent",
+    "hz": 130.9584,
+    "loop": 0,
+    "file": "nylon-48-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 59,
+    "layer": "soft",
+    "hz": 245.9268,
+    "loop": 0,
+    "file": "nylon-59-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 62,
+    "layer": "soft",
+    "hz": 291.1481,
+    "loop": 0,
+    "file": "nylon-62-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 59,
+    "layer": "normal",
+    "hz": 246.0094,
+    "loop": 0,
+    "file": "nylon-59-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 62,
+    "layer": "normal",
+    "hz": 291.5478,
+    "loop": 0,
+    "file": "nylon-62-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 59,
+    "layer": "accent",
+    "hz": 246.313,
+    "loop": 0,
+    "file": "nylon-59-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 62,
+    "layer": "accent",
+    "hz": 291.7175,
+    "loop": 0,
+    "file": "nylon-62-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 50,
+    "layer": "soft",
+    "hz": 146.7648,
+    "loop": 0,
+    "file": "nylon-50-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 53,
+    "layer": "soft",
+    "hz": 174.0674,
+    "loop": 0,
+    "file": "nylon-53-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 50,
+    "layer": "normal",
+    "hz": 146.8696,
+    "loop": 0,
+    "file": "nylon-50-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 53,
+    "layer": "normal",
+    "hz": 174.3124,
+    "loop": 0,
+    "file": "nylon-53-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 50,
+    "layer": "accent",
+    "hz": 146.9898,
+    "loop": 0,
+    "file": "nylon-50-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 53,
+    "layer": "accent",
+    "hz": 174.4879,
+    "loop": 0,
+    "file": "nylon-53-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 55,
+    "layer": "soft",
+    "hz": 195.3378,
+    "loop": 0,
+    "file": "nylon-55-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 55,
+    "layer": "normal",
+    "hz": 195.5041,
+    "loop": 0,
+    "file": "nylon-55-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 55,
+    "layer": "accent",
+    "hz": 195.5865,
+    "loop": 0,
+    "file": "nylon-55-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 69,
+    "layer": "soft",
+    "hz": 435.6864,
+    "loop": 0,
+    "file": "nylon-69-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 83,
+    "layer": "soft",
+    "hz": 965.3671,
+    "loop": 0,
+    "file": "nylon-83-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 72,
+    "layer": "soft",
+    "hz": 518.5436,
+    "loop": 0,
+    "file": "nylon-72-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 64,
+    "layer": "soft",
+    "hz": 327.9627,
+    "loop": 0,
+    "file": "nylon-64-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 76,
+    "layer": "soft",
+    "hz": 651.0977,
+    "loop": 0,
+    "file": "nylon-76-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 67,
+    "layer": "soft",
+    "hz": 389.3097,
+    "loop": 0,
+    "file": "nylon-67-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 79,
+    "layer": "soft",
+    "hz": 771.6804,
+    "loop": 0,
+    "file": "nylon-79-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 69,
+    "layer": "normal",
+    "hz": 435.8014,
+    "loop": 0,
+    "file": "nylon-69-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 83,
+    "layer": "normal",
+    "hz": 966.4917,
+    "loop": 0,
+    "file": "nylon-83-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 72,
+    "layer": "normal",
+    "hz": 518.4318,
+    "loop": 0,
+    "file": "nylon-72-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 64,
+    "layer": "normal",
+    "hz": 327.9905,
+    "loop": 0,
+    "file": "nylon-64-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 76,
+    "layer": "normal",
+    "hz": 650.0782,
+    "loop": 0,
+    "file": "nylon-76-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 67,
+    "layer": "normal",
+    "hz": 389.2411,
+    "loop": 0,
+    "file": "nylon-67-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 79,
+    "layer": "normal",
+    "hz": 776.0917,
+    "loop": 0,
+    "file": "nylon-79-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 69,
+    "layer": "accent",
+    "hz": 435.9053,
+    "loop": 0,
+    "file": "nylon-69-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 83,
+    "layer": "accent",
+    "hz": 966.0637,
+    "loop": 0,
+    "file": "nylon-83-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 72,
+    "layer": "accent",
+    "hz": 518.5999,
+    "loop": 0,
+    "file": "nylon-72-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 64,
+    "layer": "accent",
+    "hz": 327.9653,
+    "loop": 0,
+    "file": "nylon-64-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 76,
+    "layer": "accent",
+    "hz": 650.5804,
+    "loop": 0,
+    "file": "nylon-76-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 67,
+    "layer": "accent",
+    "hz": 389.3054,
+    "loop": 0,
+    "file": "nylon-67-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 79,
+    "layer": "accent",
+    "hz": 776.8269,
+    "loop": 0,
+    "file": "nylon-79-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 40,
+    "layer": "soft",
+    "hz": 82.1215,
+    "loop": 0,
+    "file": "nylon-40-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 43,
+    "layer": "soft",
+    "hz": 97.9704,
+    "loop": 0,
+    "file": "nylon-43-soft.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 40,
+    "layer": "normal",
+    "hz": 82.2681,
+    "loop": 0,
+    "file": "nylon-40-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 43,
+    "layer": "normal",
+    "hz": 97.7166,
+    "loop": 0,
+    "file": "nylon-43-normal.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 40,
+    "layer": "accent",
+    "hz": 82.4157,
+    "loop": 0,
+    "file": "nylon-40-accent.wav"
+  },
+  {
+    "instrument": "nylon",
+    "midi": 43,
+    "layer": "accent",
+    "hz": 97.8143,
+    "loop": 0,
+    "file": "nylon-43-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 45,
+    "layer": "soft",
+    "hz": 109.8236,
+    "loop": 0,
+    "file": "piano-45-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 57,
+    "layer": "soft",
+    "hz": 219.8943,
+    "loop": 0,
+    "file": "piano-57-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 69,
+    "layer": "soft",
+    "hz": 439.6027,
+    "loop": 0,
+    "file": "piano-69-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 81,
+    "layer": "soft",
+    "hz": 883.0179,
+    "loop": 0,
+    "file": "piano-81-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 93,
+    "layer": "soft",
+    "hz": 1768.5001,
+    "loop": 0,
+    "file": "piano-93-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 105,
+    "layer": "soft",
+    "hz": 3568.7249,
+    "loop": 0,
+    "file": "piano-105-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 36,
+    "layer": "soft",
+    "hz": 65.1666,
+    "loop": 0,
+    "file": "piano-36-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 48,
+    "layer": "soft",
+    "hz": 130.4479,
+    "loop": 0,
+    "file": "piano-48-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 60,
+    "layer": "soft",
+    "hz": 261.4221,
+    "loop": 0,
+    "file": "piano-60-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 72,
+    "layer": "soft",
+    "hz": 524.6795,
+    "loop": 0,
+    "file": "piano-72-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 84,
+    "layer": "soft",
+    "hz": 1047.2363,
+    "loop": 0,
+    "file": "piano-84-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 96,
+    "layer": "soft",
+    "hz": 2101.1713,
+    "loop": 0,
+    "file": "piano-96-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 108,
+    "layer": "soft",
+    "hz": 4267.423,
+    "loop": 0,
+    "file": "piano-108-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 39,
+    "layer": "soft",
+    "hz": 77.4738,
+    "loop": 0,
+    "file": "piano-39-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 51,
+    "layer": "soft",
+    "hz": 154.9378,
+    "loop": 0,
+    "file": "piano-51-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 63,
+    "layer": "soft",
+    "hz": 310.5432,
+    "loop": 0,
+    "file": "piano-63-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 75,
+    "layer": "soft",
+    "hz": 620.3941,
+    "loop": 0,
+    "file": "piano-75-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 87,
+    "layer": "soft",
+    "hz": 1249.1267,
+    "loop": 0,
+    "file": "piano-87-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 99,
+    "layer": "soft",
+    "hz": 2511.0266,
+    "loop": 0,
+    "file": "piano-99-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 42,
+    "layer": "soft",
+    "hz": 92.1629,
+    "loop": 0,
+    "file": "piano-42-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 54,
+    "layer": "soft",
+    "hz": 184.455,
+    "loop": 0,
+    "file": "piano-54-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 66,
+    "layer": "soft",
+    "hz": 369.8256,
+    "loop": 0,
+    "file": "piano-66-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 78,
+    "layer": "soft",
+    "hz": 739.5043,
+    "loop": 0,
+    "file": "piano-78-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 90,
+    "layer": "soft",
+    "hz": 1490.4104,
+    "loop": 0,
+    "file": "piano-90-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 102,
+    "layer": "soft",
+    "hz": 2985.0007,
+    "loop": 0,
+    "file": "piano-102-soft.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 45,
+    "layer": "normal",
+    "hz": 109.9578,
+    "loop": 0,
+    "file": "piano-45-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 57,
+    "layer": "normal",
+    "hz": 219.901,
+    "loop": 0,
+    "file": "piano-57-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 69,
+    "layer": "normal",
+    "hz": 439.2133,
+    "loop": 0,
+    "file": "piano-69-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 81,
+    "layer": "normal",
+    "hz": 882.8184,
+    "loop": 0,
+    "file": "piano-81-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 93,
+    "layer": "normal",
+    "hz": 1768.0838,
+    "loop": 0,
+    "file": "piano-93-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 105,
+    "layer": "normal",
+    "hz": 3568.8666,
+    "loop": 0,
+    "file": "piano-105-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 36,
+    "layer": "normal",
+    "hz": 65.2204,
+    "loop": 0,
+    "file": "piano-36-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 48,
+    "layer": "normal",
+    "hz": 130.6777,
+    "loop": 0,
+    "file": "piano-48-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 60,
+    "layer": "normal",
+    "hz": 261.3495,
+    "loop": 0,
+    "file": "piano-60-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 72,
+    "layer": "normal",
+    "hz": 524.6256,
+    "loop": 0,
+    "file": "piano-72-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 84,
+    "layer": "normal",
+    "hz": 1047.487,
+    "loop": 0,
+    "file": "piano-84-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 96,
+    "layer": "normal",
+    "hz": 2105.6667,
+    "loop": 0,
+    "file": "piano-96-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 108,
+    "layer": "normal",
+    "hz": 4267.3084,
+    "loop": 0,
+    "file": "piano-108-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 39,
+    "layer": "normal",
+    "hz": 77.5239,
+    "loop": 0,
+    "file": "piano-39-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 51,
+    "layer": "normal",
+    "hz": 155.0579,
+    "loop": 0,
+    "file": "piano-51-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 63,
+    "layer": "normal",
+    "hz": 310.5812,
+    "loop": 0,
+    "file": "piano-63-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 75,
+    "layer": "normal",
+    "hz": 620.6551,
+    "loop": 0,
+    "file": "piano-75-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 87,
+    "layer": "normal",
+    "hz": 1249.8749,
+    "loop": 0,
+    "file": "piano-87-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 99,
+    "layer": "normal",
+    "hz": 2521.5154,
+    "loop": 0,
+    "file": "piano-99-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 42,
+    "layer": "normal",
+    "hz": 92.2948,
+    "loop": 0,
+    "file": "piano-42-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 54,
+    "layer": "normal",
+    "hz": 184.5761,
+    "loop": 0,
+    "file": "piano-54-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 66,
+    "layer": "normal",
+    "hz": 369.8168,
+    "loop": 0,
+    "file": "piano-66-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 78,
+    "layer": "normal",
+    "hz": 740.3479,
+    "loop": 0,
+    "file": "piano-78-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 90,
+    "layer": "normal",
+    "hz": 1489.8585,
+    "loop": 0,
+    "file": "piano-90-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 102,
+    "layer": "normal",
+    "hz": 2984.8138,
+    "loop": 0,
+    "file": "piano-102-normal.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 45,
+    "layer": "accent",
+    "hz": 110.1169,
+    "loop": 0,
+    "file": "piano-45-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 57,
+    "layer": "accent",
+    "hz": 220.2821,
+    "loop": 0,
+    "file": "piano-57-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 69,
+    "layer": "accent",
+    "hz": 440.285,
+    "loop": 0,
+    "file": "piano-69-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 81,
+    "layer": "accent",
+    "hz": 883.1727,
+    "loop": 0,
+    "file": "piano-81-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 93,
+    "layer": "accent",
+    "hz": 1767.5106,
+    "loop": 0,
+    "file": "piano-93-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 105,
+    "layer": "accent",
+    "hz": 3567.6774,
+    "loop": 0,
+    "file": "piano-105-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 36,
+    "layer": "accent",
+    "hz": 65.4939,
+    "loop": 0,
+    "file": "piano-36-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 48,
+    "layer": "accent",
+    "hz": 131.0334,
+    "loop": 0,
+    "file": "piano-48-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 60,
+    "layer": "accent",
+    "hz": 261.7092,
+    "loop": 0,
+    "file": "piano-60-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 72,
+    "layer": "accent",
+    "hz": 525.6757,
+    "loop": 0,
+    "file": "piano-72-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 84,
+    "layer": "accent",
+    "hz": 1047.7595,
+    "loop": 0,
+    "file": "piano-84-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 96,
+    "layer": "accent",
+    "hz": 2104.7098,
+    "loop": 0,
+    "file": "piano-96-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 108,
+    "layer": "accent",
+    "hz": 4266.6757,
+    "loop": 0,
+    "file": "piano-108-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 39,
+    "layer": "accent",
+    "hz": 77.8899,
+    "loop": 0,
+    "file": "piano-39-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 51,
+    "layer": "accent",
+    "hz": 155.3637,
+    "loop": 0,
+    "file": "piano-51-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 63,
+    "layer": "accent",
+    "hz": 310.999,
+    "loop": 0,
+    "file": "piano-63-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 75,
+    "layer": "accent",
+    "hz": 621.6446,
+    "loop": 0,
+    "file": "piano-75-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 87,
+    "layer": "accent",
+    "hz": 1249.6759,
+    "loop": 0,
+    "file": "piano-87-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 99,
+    "layer": "accent",
+    "hz": 2511.5851,
+    "loop": 0,
+    "file": "piano-99-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 42,
+    "layer": "accent",
+    "hz": 92.3987,
+    "loop": 0,
+    "file": "piano-42-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 54,
+    "layer": "accent",
+    "hz": 184.7241,
+    "loop": 0,
+    "file": "piano-54-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 66,
+    "layer": "accent",
+    "hz": 371.0012,
+    "loop": 0,
+    "file": "piano-66-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 78,
+    "layer": "accent",
+    "hz": 742.0331,
+    "loop": 0,
+    "file": "piano-78-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 90,
+    "layer": "accent",
+    "hz": 1489.1418,
+    "loop": 0,
+    "file": "piano-90-accent.wav"
+  },
+  {
+    "instrument": "piano",
+    "midi": 102,
+    "layer": "accent",
+    "hz": 2999.5072,
+    "loop": 0,
+    "file": "piano-102-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 45,
+    "layer": "soft",
+    "hz": 110.1709,
+    "loop": 0,
+    "file": "guitar-45-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 48,
+    "layer": "soft",
+    "hz": 130.7227,
+    "loop": 0,
+    "file": "guitar-48-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 45,
+    "layer": "normal",
+    "hz": 110.1099,
+    "loop": 0,
+    "file": "guitar-45-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 48,
+    "layer": "normal",
+    "hz": 130.9319,
+    "loop": 0,
+    "file": "guitar-48-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 45,
+    "layer": "accent",
+    "hz": 110.1338,
+    "loop": 0,
+    "file": "guitar-45-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 48,
+    "layer": "accent",
+    "hz": 131.0551,
+    "loop": 0,
+    "file": "guitar-48-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 59,
+    "layer": "soft",
+    "hz": 247.579,
+    "loop": 0,
+    "file": "guitar-59-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 62,
+    "layer": "soft",
+    "hz": 294.2821,
+    "loop": 0,
+    "file": "guitar-62-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 59,
+    "layer": "normal",
+    "hz": 248.02,
+    "loop": 0,
+    "file": "guitar-59-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 62,
+    "layer": "normal",
+    "hz": 294.9887,
+    "loop": 0,
+    "file": "guitar-62-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 59,
+    "layer": "accent",
+    "hz": 248.2213,
+    "loop": 0,
+    "file": "guitar-59-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 62,
+    "layer": "accent",
+    "hz": 295.0827,
+    "loop": 0,
+    "file": "guitar-62-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 50,
+    "layer": "soft",
+    "hz": 146.8436,
+    "loop": 0,
+    "file": "guitar-50-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 53,
+    "layer": "soft",
+    "hz": 174.1908,
+    "loop": 0,
+    "file": "guitar-53-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 50,
+    "layer": "normal",
+    "hz": 146.9738,
+    "loop": 0,
+    "file": "guitar-50-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 53,
+    "layer": "normal",
+    "hz": 174.6497,
+    "loop": 0,
+    "file": "guitar-53-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 50,
+    "layer": "accent",
+    "hz": 147.0513,
+    "loop": 0,
+    "file": "guitar-50-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 53,
+    "layer": "accent",
+    "hz": 174.6585,
+    "loop": 0,
+    "file": "guitar-53-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 55,
+    "layer": "soft",
+    "hz": 196.4837,
+    "loop": 0,
+    "file": "guitar-55-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 55,
+    "layer": "normal",
+    "hz": 196.4376,
+    "loop": 0,
+    "file": "guitar-55-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 55,
+    "layer": "accent",
+    "hz": 196.5944,
+    "loop": 0,
+    "file": "guitar-55-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 69,
+    "layer": "soft",
+    "hz": 440.2646,
+    "loop": 0,
+    "file": "guitar-69-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 83,
+    "layer": "soft",
+    "hz": 986.1392,
+    "loop": 0,
+    "file": "guitar-83-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 72,
+    "layer": "soft",
+    "hz": 522.6188,
+    "loop": 0,
+    "file": "guitar-72-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 64,
+    "layer": "soft",
+    "hz": 329.9282,
+    "loop": 0,
+    "file": "guitar-64-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 76,
+    "layer": "soft",
+    "hz": 660.4392,
+    "loop": 0,
+    "file": "guitar-76-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 67,
+    "layer": "soft",
+    "hz": 392.9935,
+    "loop": 0,
+    "file": "guitar-67-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 79,
+    "layer": "soft",
+    "hz": 782.3495,
+    "loop": 0,
+    "file": "guitar-79-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 69,
+    "layer": "normal",
+    "hz": 440.382,
+    "loop": 0,
+    "file": "guitar-69-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 83,
+    "layer": "normal",
+    "hz": 989.3946,
+    "loop": 0,
+    "file": "guitar-83-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 72,
+    "layer": "normal",
+    "hz": 522.9448,
+    "loop": 0,
+    "file": "guitar-72-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 64,
+    "layer": "normal",
+    "hz": 330.4948,
+    "loop": 0,
+    "file": "guitar-64-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 76,
+    "layer": "normal",
+    "hz": 660.9775,
+    "loop": 0,
+    "file": "guitar-76-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 67,
+    "layer": "normal",
+    "hz": 393.359,
+    "loop": 0,
+    "file": "guitar-67-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 79,
+    "layer": "normal",
+    "hz": 782.9426,
+    "loop": 0,
+    "file": "guitar-79-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 69,
+    "layer": "accent",
+    "hz": 440.9208,
+    "loop": 0,
+    "file": "guitar-69-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 83,
+    "layer": "accent",
+    "hz": 990.1752,
+    "loop": 0,
+    "file": "guitar-83-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 72,
+    "layer": "accent",
+    "hz": 523.8297,
+    "loop": 0,
+    "file": "guitar-72-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 64,
+    "layer": "accent",
+    "hz": 330.4924,
+    "loop": 0,
+    "file": "guitar-64-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 76,
+    "layer": "accent",
+    "hz": 661.3335,
+    "loop": 0,
+    "file": "guitar-76-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 67,
+    "layer": "accent",
+    "hz": 393.796,
+    "loop": 0,
+    "file": "guitar-67-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 79,
+    "layer": "accent",
+    "hz": 783.7745,
+    "loop": 0,
+    "file": "guitar-79-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 40,
+    "layer": "soft",
+    "hz": 82.4251,
+    "loop": 0,
+    "file": "guitar-40-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 43,
+    "layer": "soft",
+    "hz": 98.1098,
+    "loop": 0,
+    "file": "guitar-43-soft.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 40,
+    "layer": "normal",
+    "hz": 82.579,
+    "loop": 0,
+    "file": "guitar-40-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 43,
+    "layer": "normal",
+    "hz": 98.5698,
+    "loop": 0,
+    "file": "guitar-43-normal.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 40,
+    "layer": "accent",
+    "hz": 82.9808,
+    "loop": 0,
+    "file": "guitar-40-accent.wav"
+  },
+  {
+    "instrument": "guitar",
+    "midi": 43,
+    "layer": "accent",
+    "hz": 98.8019,
+    "loop": 0,
+    "file": "guitar-43-accent.wav"
+  }
+]

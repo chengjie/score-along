@@ -1,0 +1,106 @@
+import type { ScoreInstrument } from './scoreGuide'
+
+export const readingKey = 'studio.score.reading.v1'
+export const zoomLevels = [80, 90, 100, 110, 120, 135, 150, 175, 200]
+
+const defaults = {
+  harmonica: [false, true],
+  voice: [false, true, true],
+  piano: [true, false, true],
+  guitar: [true, false, true],
+}
+function settings(raw: string | null) {
+  try {
+    const data = JSON.parse(raw ?? 'null')
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data
+  } catch {
+    /* An invalid preference should not block the score. */
+  }
+  return {}
+}
+
+export function readInstrument(raw: string | null): ScoreInstrument {
+  const i = settings(raw).instrument
+  return typeof i === 'string' && Object.hasOwn(defaults, i) ? (i as ScoreInstrument) : 'harmonica'
+}
+export function storeInstrument(raw: string | null, instrument: ScoreInstrument) {
+  return JSON.stringify({ ...settings(raw), instrument })
+}
+
+// Keep the old top-level settings for harmonica. Other instruments take
+// independent profiles so a reader's choice need not follow a voice change.
+export function readDisplay(raw: string | null, instrument?: ScoreInstrument) {
+  const root = settings(raw)
+  const data = instrument && instrument !== 'harmonica' ? root[instrument] : root
+  const fallback = instrument ? defaults[instrument] : [true, true]
+  // Older profiles have a third, holes-only layer. Preserve visible notation
+  // and zoom. If no readable layer remains, use the instrument default.
+  const saved = data?.lines
+  const selected =
+    Array.isArray(saved) &&
+    (saved.length === fallback.length || saved.length === 3) &&
+    saved.every((v) => typeof v === 'boolean')
+      ? saved.slice(0, fallback.length)
+      : []
+  const lines: boolean[] = selected.some(Boolean) ? selected : fallback.slice()
+  return { zoom: zoomLevels.includes(data?.zoom) ? Number(data.zoom) : 100, lines }
+}
+
+export function readLyrics(raw: string | null) {
+  return settings(raw).voice?.lyrics !== false
+}
+export function storeDisplay(
+  raw: string | null,
+  instrument: ScoreInstrument,
+  data: ReturnType<typeof readDisplay>,
+  lyrics: boolean,
+) {
+  const root = settings(raw)
+  if (instrument === 'harmonica') Object.assign(root, data)
+  else root[instrument] = instrument === 'voice' ? { ...data, lyrics } : data
+  return JSON.stringify(root)
+}
+
+export type LineBox = { top: number; bottom: number }
+
+// A short final page cannot be aligned to the top of its first system.
+function bounded(boxes: LineBox[], scroll: number, height: number) {
+  return Math.max(0, Math.min(scroll, boxes[boxes.length - 1].bottom - height))
+}
+
+// Hold the paper still while this line and the next fit. When they no longer
+// do, advance by whole lines, keeping the previous line too if space permits.
+export function readingOffset(boxes: LineBox[], active: number, scroll: number, height: number) {
+  const row = boxes[active]
+  if (!row || height <= 0) return scroll
+  const top = bounded(boxes, scroll, height)
+  const next = boxes[active + 1]
+  const bottom = next && next.bottom - row.top <= height ? next.bottom : row.bottom
+  if (row.top >= top - 1 && bottom <= top + height + 1) return top
+  const prior = boxes[active - 1]
+  const keepPrior = row.top >= top && prior && bottom - prior.top <= height
+  return bounded(boxes, keepPrior ? prior.top : row.top, height)
+}
+
+export function pageOffset(boxes: LineBox[], scroll: number, height: number, direction: -1 | 1) {
+  if (!boxes.length) return 0
+  if (height <= 0) return scroll
+  const top = bounded(boxes, scroll, height)
+  const edge = top + height * direction
+  let index = boxes.findIndex((b) => b.bottom > top + 1)
+  if (index < 0) return bounded(boxes, edge, height)
+
+  // Keep one complete line as a landmark. A zoomed line can be taller
+  // than the viewport, so neither direction may skip more than a screen.
+  if (direction > 0) {
+    index++
+    while (index + 1 < boxes.length && boxes[index + 1].bottom <= edge + 1) index++
+    return bounded(boxes, Math.min(edge, boxes[index]?.top ?? edge), height)
+  }
+  const row = boxes[index]
+  if (row.top >= top - 1) {
+    index--
+    while (index > 0 && row.bottom - boxes[index - 1].top <= height + 1) index--
+  }
+  return Math.max(edge, boxes[index]?.top ?? 0)
+}

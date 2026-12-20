@@ -1,0 +1,227 @@
+<script setup lang="ts">
+import { computed, defineAsyncComponent } from 'vue'
+import { ArrowUpRight, Volume2 } from '@lucide/vue'
+import { fingerings, reedText, reference, label } from '../music'
+import { lookupNote, tonicName } from '../learning/encyclopedia'
+import { pitchName } from '../learning/notation'
+import type { Step } from '../learning/score'
+import { positions, type Tuning } from '../learning/instruments'
+import NumberGlyph from './NumberGlyph.vue'
+import Keyboard from './Keyboard.vue'
+import Frets from './Frets.vue'
+const props = defineProps<{ target: number; topD: boolean; a4: number; step?: Step }>()
+const emit = defineEmits<{
+  listen: [hz: number]
+  change: [m: number]
+  play: [midi: number]
+  lookup: [topic: string]
+}>()
+const instrument = defineModel<number>('instrument', { required: true })
+const views = ['口琴', '钢琴', '吉他']
+const view = computed(() => views[instrument.value])
+const tonic = defineModel<number>('tonic', { required: true })
+const tuning = defineModel<Tuning>('tuning', { required: true })
+const visibleFret = computed(() => positions(tuning.value).some((p) => p.midi === props.target))
+const visibleKey = computed(() => props.target >= 36 && props.target <= 108)
+const reeds = computed(() => fingerings(props.target, props.topD))
+const playable = computed(
+  () => [reeds.value.length > 0, visibleKey.value, visibleFret.value][instrument.value],
+)
+const Staff = defineAsyncComponent(() => import('./StaffView.vue'))
+const note = computed(() => lookupNote(props.target, tonic.value, props.step))
+const tones = computed(() => {
+  const notes = Array.from({ length: 73 }, (_, i) => i + 36)
+  const original = props.step?.midi ?? props.target
+  if (!notes.includes(original)) notes.push(original)
+  return notes
+    .sort((a, b) => a - b)
+    .map((midi) => ({
+      midi,
+      name: props.step?.midi === midi ? props.step.name : pitchName(midi, note.value.step.fifths),
+    }))
+})
+// Centre the whole figure, including the extension dashes on long notes.
+const longFigure = computed(() => {
+  const { extra, override } = note.value.figure
+  if (extra)
+    return { transform: 'scale(' + (extra > 3 ? 1 : 1.5) + ') translateX(' + -7 * extra + 'px)' }
+  if (override) return { transform: 'scale(1.15) translateX(-24px)' }
+})
+const hz = computed(() => reference(props.target, props.a4))
+function pick(m: number) {
+  emit('change', m)
+  emit('listen', reference(m, props.a4))
+}
+</script>
+<template>
+  <section class="panel atlas-panel">
+    <div class="atlas-controls">
+      <h2>一音多看</h2>
+      <label
+        >首调 1 =
+        <select v-model="tonic" aria-label="首调主音">
+          <option v-for="i in 12" :key="i" :value="i - 1">{{ tonicName(i - 1, step) }}</option>
+        </select>
+      </label>
+      <label
+        >音名
+        <select
+          aria-label="查看音名"
+          :value="target"
+          @change="pick(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-for="t in tones" :key="t.midi" :value="t.midi">{{ t.name }}</option>
+        </select>
+      </label>
+      <button class="primary" @click="emit('listen', hz)">
+        <Volume2 :size="16" />试听 {{ note.step.name }}
+      </button>
+    </div>
+    <div v-if="note.context" class="context">
+      <span>{{ note.context.items.join(' · ') }}</span>
+      <button class="link" @click="emit('lookup', note.context.topic)">
+        查{{ note.context.topic }}
+      </button>
+    </div>
+    <div class="atlas">
+      <div class="pitch-example" role="img" :aria-label="note.clef + ' ' + note.step.name">
+        <Staff :steps="[note.step]" :current="0" :left="0" :right="0" isolated />
+      </div>
+      <span>固定唱名<strong>{{ note.fixed }}</strong></span>
+      <span>首调唱名<strong>{{ note.movable }}</strong></span>
+      <span
+        >简谱
+        <strong class="atlas-degree">
+          <NumberGlyph v-bind="note.figure" :style="longFigure" />
+          <i v-for="n in note.figure.bars" :key="n" :style="{ top: 36 + (n - 1) * 5 + 'px' }" />
+        </strong>
+      </span>
+    </div>
+    <div class="caption">
+      <span>{{ note.clef }} · 简谱中音 1 为 {{ tonicName(tonic, step) }}4</span>
+      <span
+        >{{ note.step.name
+        }}<template v-if="note.step.name !== label(target)">（同 {{ label(target) }}）</template> ·
+        {{ hz.toFixed(2) }} Hz</span
+      >
+    </div>
+    <div class="sources">
+      <button v-for="(v, i) in views" :key="v" :aria-pressed="view === v" @click="instrument = i">
+        {{ v }}
+      </button>
+      <button class="open-instrument" v-if="playable" @click="emit('play', target)">
+        在虚拟乐器中打开 <ArrowUpRight :size="15" />
+      </button>
+    </div>
+    <div v-if="view === '口琴'" class="reed-list">
+      <span v-for="r in reeds" :key="reedText(r)">{{ reedText(r) }}</span>
+      <p v-if="!reeds.length">当前音高在口琴音域外</p>
+    </div>
+    <template v-else-if="view === '钢琴'">
+      <Keyboard :target="target" @select="pick" />
+      <p v-if="!visibleKey">当前音高超出虚拟键盘范围</p>
+    </template>
+    <template v-else>
+      <Frets v-model:tuning="tuning" :target="target" @select="pick" />
+      <p v-if="!visibleFret">超出当前调弦前 12 品范围</p>
+    </template>
+  </section>
+</template>
+<style scoped>
+.atlas-panel {
+  padding: clamp(16px, 2cqi, 26px);
+}
+.atlas-controls,
+.atlas-controls label,
+.context,
+.caption,
+.reed-list {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.atlas-controls label {
+  color: var(--muted);
+  gap: 8px;
+}
+.atlas-controls h2 {
+  font-size: 18px;
+  margin-right: auto;
+}
+.atlas-controls select {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.context {
+  margin-top: 14px;
+  color: var(--muted);
+}
+.caption {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  justify-content: space-between;
+}
+.atlas {
+  margin: 16px 0 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, 1fr);
+  align-items: center;
+  text-align: center;
+  border-radius: 14px;
+  background: #f4f6fc;
+  padding: 8px 16px;
+  color: #52536b;
+}
+.atlas strong {
+  display: block;
+  font: 600 clamp(25px, 4cqi, 34px) Georgia;
+  color: #1e1e35;
+  position: relative;
+  margin: 10px auto;
+  width: fit-content;
+}
+.atlas .atlas-degree {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+}
+.atlas-degree .degree {
+  transform: scale(1.65);
+}
+.atlas-degree i {
+  position: absolute;
+  width: 22px;
+  height: 2px;
+  background: currentColor;
+}
+.pitch-example {
+  min-height: 147px;
+  min-width: 0;
+}
+.sources {
+  margin: 20px 0 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.open-instrument {
+  margin-left: auto;
+}
+.reed-list {
+  gap: 10px;
+}
+.reed-list span {
+  color: var(--green);
+  background: var(--sea);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.atlas-panel p {
+  color: var(--muted);
+}
+</style>

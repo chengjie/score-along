@@ -1,0 +1,671 @@
+/* The desktop WebView occupies the entire NSWindow, including its title area. */
+@media screen {
+  :root {
+    --desk: #f5f5fa;
+    --sidebar: #ebebf3;
+    --glass: #f5f5faf5;
+    --green: #5c40b3;
+    --ink: #222237;
+    --muted: #66647c;
+    --sea: #ece7ff;
+    --line: #dedde8;
+    --surface: #efeff6;
+    --accent: #7256dd;
+    --panel: #fff;
+  }
+  :root[data-theme='night'] {
+    --desk: #101015;
+    --glass: #101015f5;
+    --sidebar: #17171f;
+    --accent: #b9a3ff;
+  }
+  .shell {
+    --gutter: clamp(24px, 3vw, 58px);
+    --toolbar: clamp(66px, 9.2vh, 86px);
+    background: var(--desk);
+    color: var(--ink);
+    grid-template-columns: clamp(188px, 18vw, 232px) minmax(0, 1fr);
+  }
+  .shell.folded {
+    grid-template-columns: 1fr;
+  }
+  .folded aside {
+    display: none;
+  }
+  .shell aside {
+    padding: 0 clamp(12px, 1.35vw, 18px) 14px;
+    background: var(--sidebar);
+    border-color: var(--line);
+  }
+  [data-tauri-drag-region] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .mast {
+    position: relative;
+    padding-top: 23px;
+    flex: none;
+  }
+  .desktop .mast {
+    padding-top: 56px;
+  }
+  .mast .fold {
+    position: absolute;
+    right: 0;
+    top: 30px;
+  }
+  .desktop .mast .fold {
+    top: 11px;
+  }
+  .fold {
+    width: 31px;
+    height: 31px;
+    border-radius: 8px;
+    color: var(--muted);
+  }
+  .fold:hover {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .mast .brand {
+    font-size: clamp(16px, 1.5vw, 20px);
+    font-weight: 710;
+    letter-spacing: -0.65px;
+    line-height: 1.05;
+    padding: 0;
+    gap: 6px;
+    margin-left: -3px;
+    pointer-events: none;
+  }
+  .mast .brand-icon {
+    width: 46px;
+    height: 46px;
+    flex: none;
+  }
+  .mast .brand-name {
+    display: grid;
+    gap: 4px;
+  }
+  .mast .brand-name small {
+    color: var(--green);
+    font-size: 12px;
+    font-weight: 590;
+    letter-spacing: 0.25em;
+  }
+  .shell .searchLaunch {
+    margin: 20px 2px 0;
+    border-radius: 10px;
+    background: var(--surface);
+    border-color: var(--line);
+    min-height: 34px;
+    font-weight: 450;
+  }
+  .searchLaunch kbd {
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+  }
+  .shell .levelSwitch {
+    align-self: stretch;
+    margin: 14px 12px 9px;
+    justify-content: space-between;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+  .shell nav {
+    gap: clamp(2px, 0.45vh, 5px);
+  }
+  .shell nav button,
+  .shell .settings {
+    font-weight: 490;
+    height: clamp(33px, 4.65vh, 43px);
+    border-radius: 10px;
+    gap: 12px;
+  }
+  /* The native title area takes an extra 33px above the eleven workspaces. */
+  .shell.desktop nav button {
+    height: clamp(33px, 7vh - 22px, 43px);
+  }
+  .shell nav svg,
+  .shell .settings svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.75;
+  }
+  .shell nav button:hover,
+  .shell .settings:hover {
+    background: var(--surface);
+  }
+  .shell nav button.active,
+  .shell .settings.active {
+    background: var(--sea);
+    color: var(--green);
+    font-weight: 650;
+  }
+  .shell nav .active svg,
+  .shell .settings.active svg {
+    color: inherit;
+  }
+  [data-theme='night'] .shell :is(nav button.active, .settings.active) {
+    background: linear-gradient(105deg, #46386d, #302849);
+    color: #e2d7ff;
+    box-shadow: inset 0 0 0 1px #a588ff24;
+  }
+  .shell nav .active:after {
+    margin-left: auto;
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 100%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .shell nav .active:has(small)::after {
+    display: none;
+  }
+  .shell .week {
+    border-color: var(--line);
+    padding-inline: 9px;
+    margin: 12px 0 2px;
+  }
+  .shell .week > div:first-child {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .week .days {
+    margin-top: 11px;
+  }
+  .shell .dock {
+    margin: 5px 0;
+  }
+  .shell main {
+    padding: 0 var(--gutter) 18px;
+    scroll-padding-top: calc(var(--toolbar) + 8px);
+    overscroll-behavior-y: none;
+  }
+  .shell main > header {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+    max-width: none;
+    margin: 0 calc(-1 * var(--gutter)) 14px;
+    padding-inline: max(var(--gutter), calc((100% + 2 * var(--gutter) - 1160px) / 2));
+    min-height: var(--toolbar);
+    height: auto;
+  }
+  .desktop:is(.folded, .immersive) main > header {
+    padding-left: max(106px, calc((100% + 2 * var(--gutter) - 1160px) / 2));
+  }
+  .pageName h1 {
+    font-size: clamp(21px, 1.93vw, 27px);
+    letter-spacing: -0.05em;
+    font-weight: 680;
+  }
+  .input-tools {
+    gap: 15px;
+  }
+  .shell .input-tools .tone-picker {
+    background: var(--surface);
+    border-color: var(--line);
+    height: 34px;
+    border-radius: 10px;
+  }
+  .shell .input-tools .tone-picker select {
+    background: transparent;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .shell .input-tools .standard {
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .shell .input-tools .mic {
+    border-radius: 11px;
+    background: #d5c5ff;
+    height: 36px;
+    color: #1b2612;
+    font-weight: 650;
+    box-shadow: 0 3px 20px #cfff8610;
+  }
+  .shell .input-tools .mic:hover {
+    filter: brightness(1.07);
+  }
+  .shell .input-tools .mic.live {
+    color: #381525;
+    background: #ff97ae;
+  }
+  .shell .instruments {
+    gap: 6px;
+    border: none;
+    margin-bottom: 16px;
+  }
+  .shell .instruments button {
+    padding: 9px 15px;
+    border-radius: 11px;
+    font-size: 14px;
+    font-weight: 510;
+  }
+  .shell .instruments button.on {
+    background: var(--sea);
+    color: var(--green);
+    font-weight: 640;
+  }
+  .shell .instruments button.on:after {
+    display: none;
+  }
+  .shell .instruments .drill-link {
+    padding-right: 0;
+    color: var(--green);
+    font-size: 13px;
+  }
+  .shell .instruments svg {
+    width: 18px;
+    height: 18px;
+  }
+  .shell .instruments button:hover:not(.on) {
+    color: var(--ink);
+  }
+  .shell .panel {
+    border-radius: 18px;
+  }
+  @media (max-width: 1080px) {
+    .shell .input-tools {
+      gap: 10px;
+    }
+    .mast .brand {
+      font-size: 16px;
+      gap: 4px;
+    }
+    .mast .brand-icon {
+      width: 40px;
+      height: 40px;
+    }
+    .pageName {
+      gap: 6px;
+    }
+    .pageName .link {
+      font-size: 12px;
+    }
+    .input-tools .mic {
+      padding-inline: 12px;
+      font-size: 13px;
+    }
+    .shell .instruments button {
+      padding: 7px 10px;
+    }
+  }
+  @media (max-height: 780px) {
+    .shell .week {
+      display: none;
+    }
+    .shell aside {
+      padding-bottom: 9px;
+    }
+    .shell .searchLaunch {
+      margin-top: 12px;
+    }
+    .shell .levelSwitch {
+      margin-block: 11px 8px;
+    }
+    .shell main > header {
+      margin-bottom: 6px;
+    }
+    .shell .instruments {
+      margin-bottom: 12px;
+    }
+  }
+  .shell .pitch-panel .training {
+    position: relative;
+    isolation: isolate;
+    background:
+      radial-gradient(ellipse at 50% 115%, #6559a8, transparent 72%),
+      linear-gradient(120deg, #201e3c, #302953 56%, #251b3f);
+    color: #eee7ff;
+  }
+  .pitch-panel .training strong,
+  .shell .summary strong {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 650;
+    color: #e3d6ff;
+    font-variant-numeric: tabular-nums;
+  }
+  .shell .pitch-panel .training button {
+    background: #ffffff10;
+    color: white;
+    border: 1px solid #ffffff24;
+    z-index: 1;
+  }
+  .shell .pitch-panel .training button:hover:enabled {
+    background: #ffffff29;
+  }
+  .shell .summary {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .shell .summary::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: repeating-radial-gradient(
+      ellipse 54% 170% at 92% 158%,
+      transparent 0 8px,
+      #dbcfff2b 8.5px 9px,
+      transparent 9.5px 12px
+    );
+    mask-image: linear-gradient(to right, transparent 30%, black 97%);
+  }
+  /* Instrument deck */
+  .shell .instrument {
+    --ray: #baaaff;
+    overflow: hidden;
+    border-radius: 21px;
+  }
+  .shell .instrument.inhale {
+    --ray: #ffb491;
+  }
+  .shell .instrument .stage {
+    background:
+      radial-gradient(ellipse at 30% 75%, #44449655, transparent 55%),
+      linear-gradient(120deg, #1e214b, #1e1739 55%, #291d43);
+    border-bottom: 1px solid #ffffff12;
+    color: white;
+  }
+  .shell .instrument .stage::before {
+    background: radial-gradient(#ffffff30 0.7px, transparent 0.85px) 0 0 / 14px 14px;
+    mask-image: linear-gradient(to right, black, transparent 35%, transparent 65%, black);
+    opacity: 0.6;
+  }
+  .instrument .stagehead {
+    padding: 0 24px;
+  }
+  .instrument .stage-id {
+    font-size: 15px;
+    gap: 10px;
+    letter-spacing: 0;
+  }
+  .instrument .stage-id b {
+    border-radius: 7px;
+    background: #c4b8ff21;
+    color: #e7dfff;
+    border: 1px solid #c8bbff42;
+    font-size: 12px;
+  }
+  .instrument .stage .switch {
+    background: #12101c94;
+    border: 1px solid #ffffff2b;
+    border-radius: 12px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: #d0c9ed;
+  }
+  .instrument .stage .switch button {
+    font-size: 13px;
+    border-radius: 9px;
+    font-weight: 500;
+    padding: 7px 14px;
+  }
+  .shell .instrument .switch button.on,
+  .instrument .switch button:enabled:hover {
+    background: #eeeaff;
+    color: #231744;
+  }
+  .instrument .harp {
+    filter: drop-shadow(0 12px 13px #03030f9e);
+  }
+  .instrument .engraving {
+    fill: #111126;
+    color: #111126;
+  }
+  .instrument .holeNumber {
+    fill: #fff;
+    paint-order: stroke fill;
+    stroke: #16142d;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+  }
+  .instrument .harp #light stop {
+    stop-color: var(--ray);
+  }
+  .instrument .harp #light stop:first-child {
+    stop-color: white;
+  }
+  .instrument .harp .hole[aria-pressed='true'] .rim,
+  .instrument .positionMark {
+    fill: var(--ray);
+    filter: drop-shadow(0 0 6px var(--ray));
+  }
+  .instrument .hole:hover .rim {
+    stroke: #efedff;
+  }
+  .instrument .push {
+    transition: transform 0.2s;
+  }
+  .instrument .chart {
+    gap: 8px;
+  }
+  .shell .instrument .notes {
+    grid-template-columns: 6.77% repeat(12, 6.875%);
+    --tone: #65539e;
+    --pad: #f0eef9;
+    --pick: #d1c0ff;
+  }
+  .shell .instrument .draw {
+    --tone: #9d4e2e;
+    --pad: #fff0e8;
+    --pick: #ffbc98;
+  }
+  [data-theme='night'] .shell .instrument .notes {
+    --tone: #d4c6ff;
+    --pad: #312c47;
+  }
+  [data-theme='night'] .shell .instrument .draw {
+    --tone: #ffc19f;
+    --pad: #392c30;
+  }
+  .instrument .notes span {
+    color: var(--tone);
+    font-size: 14px;
+  }
+  .instrument .notes button {
+    font-size: clamp(14px, 1.32vw, 17px);
+    height: clamp(34px, 5.1vh, 44px);
+    color: var(--tone);
+    background: var(--pad);
+    font-weight: 560;
+    box-shadow:
+      inset 0 1px #ffffff0f,
+      0 2px 0 #11101412;
+    transition:
+      transform 0.15s,
+      background 0.15s;
+  }
+  .instrument .notes button.picked {
+    color: #251932;
+    background: var(--pick);
+    box-shadow: 0 0 17px #ab88ff29;
+    font-weight: 730;
+  }
+  .instrument .notes button:hover {
+    transform: translateY(-2px);
+    outline: 1px solid currentColor;
+  }
+  .instrument .notes button:active {
+    transform: translateY(1px);
+  }
+  .inspector .readout {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .inspector .readout .grooves {
+    position: absolute;
+    right: -62px;
+    top: 50%;
+    width: 184px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    z-index: -1;
+    transform: translateY(-50%) rotate(var(--turn));
+    transition: transform 650ms cubic-bezier(0.24, 0.9, 0.3, 1);
+  }
+  .grooves i {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    place-items: center;
+    background:
+      repeating-radial-gradient(
+        circle,
+        transparent 0 2px,
+        #9e8bfd35 2.35px 2.9px,
+        transparent 3.3px 4px
+      ),
+      repeating-conic-gradient(
+        from 24deg,
+        #ac95ff09 0deg,
+        #beadff4d 38deg,
+        #a799fa08 75deg,
+        #d6d3ff07 180deg
+      );
+    box-shadow: inset 0 0 0 1px #aa93ff38;
+  }
+  .grooves i:before {
+    content: '';
+    width: 33%;
+    height: 33%;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      var(--panel) 0 9%,
+      #aa93ff96 10% 13%,
+      #9c80ff40 14% 68%,
+      #dac8ff73 69%
+    );
+    box-shadow: 0 0 0 4px var(--panel);
+  }
+  @keyframes spindle {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .sounding .grooves i {
+      animation: spindle 3.6s linear infinite;
+    }
+  }
+  .inspector .reading strong {
+    font:
+      650 clamp(48px, 4.8vw, 65px)/1 -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
+    letter-spacing: -0.06em;
+    color: var(--green);
+  }
+  .inspector .preview {
+    background: var(--sea);
+    color: var(--green);
+    font-weight: 600;
+  }
+  .inspector .origin {
+    max-width: 46%;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .inspector .readout .row {
+    gap: 3px;
+  }
+  .inspector h3 {
+    font-size: 15px;
+  }
+  .shell .hints {
+    color: color-mix(in srgb, var(--muted) 70%, var(--ink));
+    font-size: 13px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  @media (max-width: 1080px), (max-height: 710px) {
+    .inspector .readout .grooves {
+      width: 144px;
+      right: -72px;
+    }
+    .instrument .stagehead {
+      padding: 0 18px;
+    }
+    .shell .hints {
+      margin-top: 13px;
+    }
+  }
+}
+
+@media screen {
+  .shell.score-focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell.score-focus aside,
+  .shell.score-focus main > :not(.score) {
+    display: none;
+  }
+  .shell.score-focus main {
+    padding: 0;
+    overflow: hidden;
+    scroll-padding: 0;
+  }
+  .shell.score-focus main > .score {
+    margin: 0;
+    max-width: none;
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 10px var(--gutter) 12px;
+    background: var(--desk);
+  }
+  .desktop.score-focus .score-head {
+    padding-left: 88px;
+    min-height: 40px;
+  }
+}
+
+@media screen {
+  .shell:not(.score-focus) main:has(> .score.on-stand) {
+    display: flex;
+    flex-direction: column;
+    padding: 0 clamp(14px, 1.7vw, 28px);
+    scroll-padding: 0;
+    overflow: hidden;
+  }
+  .shell main:has(> .score.on-stand) > header,
+  .shell main:has(> .score.on-stand) > .coachTip {
+    display: none;
+  }
+  .shell main:has(> .score.on-stand) > .link {
+    margin: 6px 0 0;
+    align-self: flex-start;
+    font-size: 12px;
+  }
+  .desktop:is(.folded, .immersive) .score.on-stand .score-head {
+    padding-left: 92px;
+  }
+  .shell.score-focus main > .score.on-stand {
+    padding-top: 6px;
+    padding-bottom: 10px;
+  }
+  .shell .score.on-stand .score-head .fold {
+    position: static;
+  }
+  .shell .score.on-stand .trialFlag {
+    white-space: nowrap;
+  }
+}

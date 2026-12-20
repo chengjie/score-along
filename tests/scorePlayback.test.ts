@@ -1,0 +1,504 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DemoVoice } from '../src/learning/demo'
+import { scoreMeter } from '../src/learning/scoreMeter'
+import {
+  ScorePlayer,
+  readRhythm,
+  leadLength,
+  locate,
+  scheduleRange,
+  type PlayerFrame,
+} from '../src/learning/scorePlayback'
+
+const meter = (beats = 2, unit = 1) =>
+  scoreMeter(
+    [
+      {
+        bar: '1',
+        start: 0,
+        length: beats * unit,
+        beats,
+        unit,
+        offset: 0,
+        tieIn: false,
+        tieOut: false,
+        midi: null,
+        name: '休止',
+        slur: '',
+      },
+    ],
+    0,
+    0,
+  )
+
+class Route {
+  gain = { value: 1 }
+  output?: unknown
+  disconnected = false
+  connect<T>(target: T) {
+    this.output = target
+    return target
+  }
+  disconnect() {
+    this.disconnected = true
+  }
+}
+
+type Options = ConstructorParameters<typeof ScorePlayer>[0]
+
+// Drive both the monotonic clock and the audio clock without platform output.
+// A source records the scheduled onset, not the time it entered the queue.
+function setup(change: Partial<Options> = {}) {
+  const routes: Route[] = [],
+    events: { time: number; level: Route }[] = []
+  const frames = new Map<number, FrameRequestCallback>()
+  let serial = 0,
+    now = 0
+  const ctx = {
+    get currentTime() {
+      return now
+    },
+    state: 'running',
+    sampleRate: 44100,
+    destination: {},
+    resume: vi.fn(async () => {}),
+    close: vi.fn(async () => {
+      ctx.state = 'closed'
+    }),
+    createGain: () => {
+      const route = new Route()
+      routes.push(route)
+      return route
+    },
+    createBuffer(_channels: number, n: number) {
+      return { getChannelData: () => new Float32Array(n) }
+    },
+    createBufferSource() {
+      let level: Route
+      return {
+        connect(output: Route) {
+          level = output
+          return level
+        },
+        start(time: number) {
+          events.push({ time, level })
+        },
+      }
+    },
+  }
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      constructor() {
+        return ctx
+      }
+    },
+  )
+  vi.stubGlobal('performance', { now: () => now * 1000 })
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+    frames.set(++serial, frame)
+    return serial
+  })
+  vi.stubGlobal('cancelAnimationFrame', (n: number) => frames.delete(n))
+  const options: Options = {
+    meter: meter(),
+    bpm: 120,
+    position: 0,
+    lap: 0,
+    lead: 0,
+    loop: false,
+    rhythm: readRhythm(null),
+    ...change,
+  }
+  const finish = vi.fn(),
+    error = vi.fn(),
+    move = vi.fn<(frame: PlayerFrame) => void>()
+  const player = new ScorePlayer(options, { move, error, finish })
+  function tick(t: number) {
+    now = t
+    const batch = [...frames.values()]
+    frames.clear()
+    batch.forEach((frame) => frame(now * 1000))
+  }
+  function advance(t: number) {
+    while (now + 0.05 < t) tick(now + 0.05)
+    tick(t)
+  }
+  return {
+    ctx,
+    events,
+    frames,
+    player,
+    finish,
+    error,
+    move,
+    advance,
+    tick,
+    time: (t: number) => {
+      now = t
+    },
+    latest: () => move.mock.calls.at(-1)?.[0],
+    buses: () => routes.filter((r) => r.output === ctx.destination),
+    onsets: () => events.map((e) => Math.round(e.time * 1000)),
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('限次循环与轮间休息', () => {
+  it('按整遍计数，只在遍与遍之间休息，不重复预备也不多等最后一轮', async () => {
+    const p = setup({ loop: true, repeatCount: 2, restSeconds: 2, lead: 2 })
+    await p.player.start()
+    p.advance(2.555)
+    expect(p.latest()).toMatchObject({ lap: 1, position: 0, lead: 0 })
+    expect(p.latest()?.restRemaining).toBeCloseTo(1.5)
+    expect(p.onsets()).toEqual([55, 555, 1055, 1555])
+    p.advance(4.155)
+    expect(p.latest()).toMatchObject({ lap: 1, lead: 0 })
+    expect(p.latest()?.position).toBeCloseTo(0.2)
+    expect(p.latest()?.restRemaining).toBeUndefined()
+    p.advance(5.056)
+    expect(p.onsets()).toEqual([55, 555, 1055, 1555, 4055, 4555])
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.frames.size).toBe(0)
+    expect(p.error).not.toHaveBeenCalled()
+  })
+
+  it('计时窗口跨过轮末时，示范不进休息区间，下一轮和首拍对齐', async () => {
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const p = setup({
+      loop: true,
+      repeatCount: 3,
+      restSeconds: 2,
+      position: 1,
+      load: async () => ({ schedule }),
+    })
+    await p.player.start()
+    p.advance(6.56)
+    expect(p.onsets()).toEqual([55, 2555, 3055, 5555, 6055])
+    const first = new Set<number>()
+    for (const [a, b, origin] of schedule.mock.calls) {
+      expect(a).toBeGreaterThanOrEqual(0)
+      expect(b).toBeLessThanOrEqual(2)
+      expect(b).toBeGreaterThan(a)
+      first.add(Math.round(origin * 1000))
+    }
+    expect([...first]).toEqual([-445, 2555, 5555])
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+
+  it('休息期间变速保持剩余秒数，下一遍按新速度且不补发', async () => {
+    const p = setup({ loop: true, repeatCount: 2, restSeconds: 2 })
+    await p.player.start()
+    p.advance(1.555)
+    p.player.update(60, true, readRhythm(null))
+    p.advance(2.055)
+    expect(p.latest()?.restRemaining).toBeCloseTo(1)
+    p.advance(3.555)
+    expect(p.latest()?.position).toBeCloseTo(0.5)
+    p.advance(5.06)
+    expect(p.onsets()).toEqual([55, 555, 3055, 4055])
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+
+  it('暂停后从剩余的休息时间恢复，保持原来的总遍数', async () => {
+    const p = setup({ loop: true, repeatCount: 3, restSeconds: 5 })
+    await p.player.start()
+    p.advance(10.555)
+    const frame = p.latest()!
+    expect(frame.lap).toBe(2)
+    expect(frame.restRemaining).toBeCloseTo(1.5)
+    p.player.stop()
+    const q = setup({
+      loop: true,
+      repeatCount: 3,
+      restSeconds: 5,
+      lap: frame.lap,
+      position: frame.position,
+      restRemaining: frame.restRemaining,
+    })
+    await q.player.start()
+    q.advance(1.2)
+    expect(q.latest()?.restRemaining).toBeCloseTo(0.3)
+    expect(q.onsets()).toEqual([])
+    q.advance(2.51)
+    expect(q.onsets()).toEqual([1500, 2000])
+    expect(q.finish).toHaveBeenCalledOnce()
+  })
+
+  it('休息期间调整间隔按已休息时间折算，关闭循环立即收尾', async () => {
+    const p = setup({ loop: true, restSeconds: 2 })
+    await p.player.start()
+    p.advance(1.555)
+    p.player.update(120, true, readRhythm(null), 3, 5)
+    p.advance(2.055)
+    expect(p.latest()?.restRemaining).toBeCloseTo(4)
+    p.player.update(120, false, readRhythm(null))
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.frames.size).toBe(0)
+    expect(p.onsets()).toEqual([55, 555])
+  })
+
+  it('无限循环时静默挑战不把休息算作小节', async () => {
+    const p = setup({
+      loop: true,
+      repeatCount: 0,
+      restSeconds: 2,
+      rhythm: { ...readRhythm(null), mode: 'challenge' },
+    })
+    await p.player.start()
+    p.advance(6.155)
+    expect(p.latest()).toMatchObject({ lap: 2, silent: true })
+    p.advance(12.1)
+    expect(p.onsets()).toEqual([55, 555, 3055, 3555, 12055])
+    expect(p.finish).not.toHaveBeenCalled()
+    p.player.stop()
+  })
+
+  it('短选段即使预排窗口覆盖数轮也不会超出遍数', async () => {
+    const p = setup({ loop: true, meter: meter(1, 1 / 16), repeatCount: 3 })
+    await p.player.start()
+    p.advance(0.2)
+    expect(p.onsets()).toEqual([55, 86, 118])
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+
+  it('三连音时值的连续十遍不会预排第十一遍的首拍', async () => {
+    const p = setup({ loop: true, meter: meter(1, 1 / 3), repeatCount: 10 })
+    await p.player.start()
+    p.advance(1.75)
+    expect(p.onsets()).toHaveLength(10)
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+
+  it('单遍忽略循环设置', async () => {
+    const p = setup({ loop: false, repeatCount: 5, restSeconds: 10 })
+    await p.player.start()
+    p.advance(1.06)
+    expect(p.onsets()).toEqual([55, 555])
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+})
+
+describe('节拍设置与预备', () => {
+  it('损坏值逐项回退，保留有效档位和两个独立音量的边界', () => {
+    const defaults = readRhythm(null)
+    for (const raw of ['{', 'null', '1', '[]']) expect(readRhythm(raw)).toEqual(defaults)
+    expect(
+      readRhythm(
+        JSON.stringify({
+          mode: 'constructor',
+          click: '__proto__',
+          audible: 'true',
+          division: 2.5,
+          lead: 'bad',
+          volume: -1,
+          demoVolume: 101,
+          voice: 'x',
+        }),
+      ),
+    ).toEqual(defaults)
+    const options = {
+      ...defaults,
+      mode: 'challenge',
+      click: 'tick',
+      audible: false,
+      division: 3,
+      lead: 'off',
+      volume: 0,
+      demoVolume: 100,
+      voice: 'piano',
+    }
+    expect(readRhythm(JSON.stringify(options))).toEqual(options)
+  })
+  it('预备长度按拍号换算，倒数时光标不前进', () => {
+    const m = meter(6, 0.5)
+    expect(leadLength(m, 0, 'bar')).toBe(3)
+    expect(leadLength(m, 0, 'two')).toBe(1)
+    expect(leadLength(m, 0, 'off')).toBe(0)
+    expect(locate(m, 0.75, 3, -2.25, true)).toMatchObject({
+      position: 0.75,
+      lap: 0,
+      lead: 5,
+      meter: { beat: 2 },
+      silent: false,
+    })
+    expect(locate(m, 0.75, 3, 0, true)).toMatchObject({ position: 0.75, lead: 0, meter: { beat: 2 } })
+  })
+  it('跨圈窗口边界上的浮点尾差不漏首拍或重复发声', () => {
+    const m = meter(1)
+    const hits: number[] = []
+    const boundaries = [0.9, 1 + 1e-15, 1.5, 2 - 1e-15, 2.1]
+    boundaries.slice(1).forEach((end, i) => {
+      scheduleRange(m.length, boundaries[i], end, (lap, a, b) => {
+        for (const tick of m.ticks(a, b, 1)) hits.push(lap + tick.time)
+      })
+    })
+    expect(hits).toEqual([1, 2])
+  })
+})
+
+describe('跟谱时钟', () => {
+  it('6/8 一小节预备与首小节连续，强拍、次强拍和细分有不同力度', async () => {
+    const p = setup({ meter: meter(6, 0.5), lead: 3, rhythm: { ...readRhythm(null), division: 2 } })
+    await p.player.start()
+    expect(p.latest()).toMatchObject({ lead: 6, position: 0 })
+    p.advance(1.6)
+    expect(p.latest()?.position).toBeCloseTo(0.09)
+    p.advance(3.2)
+    const pulses = p.onsets()
+    expect(pulses).toHaveLength(24)
+    expect(pulses).toEqual(pulses.map((_, i) => pulses[0] + 125 * i))
+    const levels = p.events.map((e) => e.level.gain.value)
+    expect(levels.slice(0, 12)).toEqual(levels.slice(12))
+    expect(levels[0]).toBeGreaterThan(levels[6])
+    expect(levels[6]).toBeGreaterThan(levels[2])
+    expect(levels[2]).toBeGreaterThan(levels[1])
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.error).not.toHaveBeenCalled()
+    expect(p.ctx.close).toHaveBeenCalledOnce()
+    expect(p.frames.size).toBe(0)
+  })
+  it('单小节循环连续两响两静，静默时光标照常前进', async () => {
+    const p = setup({ loop: true, rhythm: { ...readRhythm(null), mode: 'challenge' } })
+    await p.player.start()
+    p.advance(2.2)
+    expect(p.latest()).toMatchObject({ lap: 2, silent: true, meter: { bar: 2 } })
+    expect(p.latest()!.position).toBeGreaterThan(0)
+    p.advance(3.2)
+    expect(p.latest()).toMatchObject({ lap: 3, silent: true })
+    p.advance(4.2)
+    expect(p.latest()).toMatchObject({ lap: 4, silent: false })
+    const first = p.onsets()[0]
+    expect(p.onsets().map((t) => t - first)).toEqual([0, 500, 1000, 1500, 4000])
+    p.player.stop()
+    expect(p.frames.size).toBe(0)
+    expect(p.finish).not.toHaveBeenCalled()
+  })
+  it('中途定位开练时，从所选位置开始响两小节，再静两小节', async () => {
+    const score = scoreMeter(
+      Array.from({ length: 6 }, (_, i) => ({
+        bar: String(i + 1),
+        start: i,
+        length: 1,
+        beats: 1,
+        unit: 1,
+        offset: 0,
+        midi: null,
+        name: '休止',
+        tieIn: false,
+        tieOut: false,
+        slur: '',
+      })),
+      0,
+      5,
+    )
+    const p = setup({
+      meter: score,
+      position: 2,
+      firstBar: 2,
+      loop: true,
+      rhythm: { ...readRhythm(null), mode: 'challenge' },
+    })
+    await p.player.start()
+    p.advance(1.3)
+    expect(p.latest()?.silent).toBe(true)
+    p.advance(2.3)
+    expect(p.latest()?.silent).toBe(false)
+    const first = p.onsets()[0]
+    expect(p.onsets().map((t) => t - first)).toEqual([0, 500, 2000])
+    p.player.stop()
+  })
+  it('变速保留拍位，示范与节拍共享起点，音量可分别调整', async () => {
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const rhythm = { ...readRhythm(null), mode: 'demo' as const, volume: 30, demoVolume: 80 }
+    const p = setup({ load: async () => ({ schedule }), rhythm })
+    await p.player.start()
+    const [clicks, notes] = p.buses()
+    const origin = p.events[0].time
+    expect(schedule.mock.calls[0][2]).toBeCloseTo(origin)
+    expect(schedule.mock.calls[0][4]).toBe(notes)
+    expect(p.events[0].level.output).toBe(clicks)
+    expect(clicks.gain.value).toBeCloseTo(0.3)
+    expect(notes.gain.value).toBeCloseTo(0.8)
+    p.player.update(120, false, { ...rhythm, audible: false, demoVolume: 25 })
+    expect(clicks.gain.value).toBe(0)
+    expect(notes.gain.value).toBeCloseTo(0.25)
+    const change = origin + 0.25
+    p.advance(change)
+    expect(p.latest()?.position).toBeCloseTo(0.5)
+    schedule.mockClear()
+    p.player.update(60, false, rhythm)
+    expect(clicks.disconnected && notes.disconnected).toBe(true)
+    p.tick(change)
+    expect(p.latest()?.position).toBeCloseTo(0.5)
+    const [from, , base, period, , resume] = schedule.mock.calls[0]
+    expect(from).toBeCloseTo(0.5)
+    expect(base + from * period).toBeCloseTo(change)
+    expect(period).toBe(1)
+    expect(resume).toBe(true)
+    p.advance(change + 0.5)
+    expect(p.events[1].time).toBeCloseTo(change + 0.5)
+    p.advance(change + 1.6)
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+  it('在单遍终点与末帧之间调整速度不会多播一轮', async () => {
+    const p = setup()
+    await p.player.start()
+    const end = p.events[0].time + 1
+    p.advance(end - 0.01)
+    p.time(end + 0.001)
+    p.player.update(80, false, readRhythm(null))
+    p.tick(end + 0.016)
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.events).toHaveLength(2)
+    expect(p.frames.size).toBe(0)
+  })
+  it('取消尚未加载完的示范后，迟到的结果不再启动调度', async () => {
+    let resolve!: (v: DemoVoice) => void
+    let alive!: () => boolean
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const p = setup({
+      load: (_ctx, live) => {
+        alive = live
+        return new Promise<DemoVoice>((done) => {
+          resolve = done
+        })
+      },
+    })
+    const pending = p.player.start()
+    await Promise.resolve()
+    expect(alive()).toBe(true)
+    p.player.stop()
+    expect(alive()).toBe(false)
+    resolve({ schedule })
+    await pending
+    expect(schedule).not.toHaveBeenCalled()
+    expect(p.events).toHaveLength(0)
+    expect(p.frames.size).toBe(0)
+    expect(p.error).not.toHaveBeenCalled()
+    expect(p.ctx.close).toHaveBeenCalledOnce()
+  })
+  it('评分显式使用传入的单调时间，静音不启用音频输出', async () => {
+    const p = setup({ originMs: 1000, lead: 2, rhythm: { ...readRhythm(null), audible: false } })
+    await p.player.start()
+    expect(p.ctx.resume).not.toHaveBeenCalled()
+    p.advance(1.25)
+    expect(p.latest()?.position).toBeCloseTo(0.5)
+    expect(p.events).toHaveLength(0)
+    p.advance(2)
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+  it('长时间断帧停止并清理资源，不集中补打漏掉的拍点', async () => {
+    const p = setup({ loop: true })
+    await p.player.start()
+    p.tick(3)
+    p.player.stop()
+    expect(p.events).toHaveLength(1)
+    expect(p.error).toHaveBeenCalledOnce()
+    expect(p.ctx.close).toHaveBeenCalledOnce()
+    expect(p.frames.size).toBe(0)
+  })
+})

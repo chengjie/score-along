@@ -1,0 +1,159 @@
+import { reactive } from 'vue'
+import { selectedInput } from '../audio'
+import { PhraseRecorder } from './phraseRecorder'
+import type { ScorePlayer } from './scorePlayback'
+import { put } from './shelf'
+import { makeTape, rate, tapeUrl } from './tape'
+
+type Source = { id: string; title: string; range: string; bpm: number; guided: boolean }
+
+export function usePracticeRecording() {
+  const state = reactive({
+    enabled: false,
+    pending: false,
+    joining: false,
+    paused: false,
+    elapsed: 0,
+    active: false,
+    partial: false,
+    seconds: 0,
+    range: '',
+    replaying: false,
+    saving: false,
+    saved: false,
+    error: '',
+  })
+  let recorder: PhraseRecorder | undefined
+  let clip: { audio: Int16Array; source: Source; time: number } | undefined
+  let source: Source
+  let player: HTMLAudioElement | undefined
+
+  function start(info: Source, midPractice = false) {
+    if (!recorder) {
+      recorder = new PhraseRecorder(selectedInput.value, !info.guided)
+      source = info
+    }
+    state.active = true
+    state.pending = !midPractice
+    state.joining = midPractice
+    state.paused = false
+    state.error = ''
+    return recorder
+  }
+  function progress() {
+    if (recorder) state.elapsed = Math.floor(recorder.elapsed * 10) / 10
+  }
+  function hold() {
+    progress()
+    if (state.joining && !recorder?.elapsed) {
+      state.enabled = false
+      return clear()
+    }
+    state.joining = false
+    state.paused = true
+  }
+  async function toggleInput(clock: ScorePlayer, info: Source) {
+    if (state.pending || state.saving || clip) return
+    if (state.active && !state.paused) {
+      clock.pauseRecording()
+      return hold()
+    }
+    const input = start(info, true)
+    const connected = await clock.startRecording(input, (message) => {
+      if (recorder !== input) return
+      hold()
+      state.error = message
+    })
+    if (connected && recorder === input) state.joining = false
+  }
+  function finish(early = false) {
+    if (!recorder) return
+    const { audio, limited } = recorder
+    recorder.stop()
+    recorder = undefined
+    const skipped = !audio && (state.joining || state.paused)
+    state.joining = state.paused = state.pending = state.active = false
+    state.elapsed = 0
+    if (skipped) return
+    if (!audio) {
+      state.error = '可用录音不足 0.25 秒，请重新练习。'
+      return
+    }
+    state.partial = early || limited
+    clip = { audio, source, time: Date.now() }
+    state.range = source.range
+    state.seconds = audio.length / rate
+    if (limited && !early) state.error = '已达到 10 分钟录音上限，本轮已结束。'
+  }
+  function stopReplay() {
+    if (!player) return
+    const audio = player
+    player = undefined
+    state.replaying = false
+    audio.onended = audio.onerror = null
+    audio.pause()
+    URL.revokeObjectURL(audio.src)
+    audio.removeAttribute('src')
+  }
+  async function replay() {
+    if (player) return stopReplay()
+    if (!clip) return
+    const audio = (player = new Audio())
+    const failed = () => {
+      if (player !== audio) return
+      stopReplay()
+      state.error = '回放失败，请检查输出设备后重试。'
+    }
+    state.error = ''
+    try {
+      audio.src = tapeUrl(clip.audio)
+      audio.onended = stopReplay
+      audio.onerror = failed
+      state.replaying = true
+      await audio.play()
+    } catch {
+      failed()
+    }
+  }
+  async function save(sheetId?: string) {
+    const take = clip
+    if (!take || state.saving || state.saved) return
+    state.saving = true
+    state.error = ''
+    try {
+      const { source: info, audio, time } = take
+      const title =
+        info.title.slice(0, 48) + ' · ' + info.range + ' · ' + new Date(time).toLocaleString()
+      const tape = makeTape(
+        audio,
+        title,
+        info.bpm,
+        info.id === sheetId ? sheetId : undefined,
+        info.guided ? '分句慢练' : '看谱练习',
+      )
+      await put(tape)
+      if (clip === take) state.saved = true
+    } catch {
+      if (clip === take) state.error = '未能保存录音。请检查剩余空间后重试，临时录音仍可回放。'
+    } finally {
+      state.saving = false
+    }
+  }
+  function clear() {
+    stopReplay()
+    recorder?.stop()
+    recorder = undefined
+    clip = undefined
+    state.pending = state.active = state.partial = state.saved = false
+    state.joining = state.paused = false
+    state.seconds = state.elapsed = 0
+    state.error = state.range = ''
+  }
+  function warning() {
+    if (state.saving) return '录音正在保存，请稍候。'
+    if ((state.seconds && !state.saved) || state.active) return '这段录音还没有保存，放弃后将无法回放。'
+    return ''
+  }
+  return { state, start, progress, hold, toggleInput, finish, stopReplay, replay, save, clear, warning }
+}
+export type PracticeRecordingState = ReturnType<typeof usePracticeRecording>['state']

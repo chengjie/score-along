@@ -1,0 +1,71 @@
+# 开发说明
+
+[项目首页](../README.md) · [使用指南](guide.md) · [版本、签名与升级](../RELEASE.md) · [界面约定](../UI.md)
+
+## 本地运行
+
+推荐在 Apple Silicon Mac 上使用稳定版 Rust、Xcode 命令行工具和 Node.js 24。前端采用 Vue 3、TypeScript 和 Vite，桌面层采用 Tauri 2。运行时无需在线账户。首次构建会下载 npm、Cargo 依赖和 ONNX Runtime，预留足够磁盘空间。无需检出其他参考仓库。
+
+```sh
+npm ci --ignore-scripts
+npm run mac:dev
+```
+
+前端预览命令为 `npm run dev`，使用本机 1420 端口。开发和正式构建使用同一应用标识。如果已有重要资料，测试前请做[完整备份](guide.md#备份和迁移)。自动化界面测试使用独立浏览器环境和模拟设备。不要把日常曲库当作测试夹具。
+
+## 应用图标
+
+[矢量源文件](../public/mark.svg)用于浏览器标签页和应用侧栏。五条谱线从音符背后穿过，符杆兼作播放光标，薄荷绿色的播放标志与符杆相连。Mac 版使用同一设计导出的 [PNG](../src-tauri/icons/icon.png) 和 [ICNS](../src-tauri/icons/icon.icns)。
+
+普通构建使用仓库中已有的图标。如需修改，在 Mac 上准备 `librsvg` 提供的 `rsvg-convert` 和系统自带的 `iconutil`，编辑 SVG 后运行 `npm run icons`，一并提交两个生成文件。图标集涵盖 16、32、128、256 和 512 点的标准与双倍分辨率。
+
+## 代码入口
+
+| 目录或文件 | 职责 |
+| --- | --- |
+| [App.vue](../src/App.vue) | 工作区切换、快捷键与未保存提示 |
+| [ScoreLibrary.vue](../src/components/ScoreLibrary.vue) 和 [ScorePractice.vue](../src/components/ScorePractice.vue) | 选曲、读谱和演奏入口 |
+| [scoreFiles.ts](../src/learning/scoreFiles.ts) 和 [scoreRevision.ts](../src/learning/scoreRevision.ts) | 曲谱导入，编辑后重排小节和选段 |
+| [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环与节拍器 |
+| [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
+| [VocalStudio.vue](../src/components/VocalStudio.vue) 和 [vocal](../src-tauri/src/vocal) | 歌唱、轻量分析与可选模型 |
+| [audio.ts](../src/audio.ts) 和 [samples.ts](../src/samples.ts) | 麦克风生命周期、单音检测和采样播放 |
+| [shelf.ts](../src/learning/shelf.ts)、[archive.ts](../src/learning/archive.ts) 和 [storage.rs](../src-tauri/src/storage.rs) | 曲库、完整备份、SQLite 存储和旧数据兼容 |
+| [main.rs](../src-tauri/src/main.rs) 和 [update.rs](../src-tauri/src/update.rs) | 桌面应用入口、本地更新与签名验证 |
+
+## 测试与发布前检查
+
+| 命令 | 检查范围 |
+| --- | --- |
+| `npm run check` | 单元测试、Vue 类型、生产构建和常规 Rust 测试 |
+| `npm run check:public` | 在 Git 仓库中检查版本、许可文件、采样清单与常见敏感文件，不读取已忽略的文件 |
+| `npm run test:ui` | 构建前端后，在隔离页面检查主要操作和旧数据兼容 |
+| `npm run test:features` | 在最近一次前端构建上运行全部专项界面检查 |
+| `SCOREALONG_SLICE=revision node scripts/smoke.mjs` | 只验收曲谱编辑，其他分组见 [package.json](../package.json) |
+| `node scripts/worklet-smoke.mjs` | 用模拟音频单独验证 AudioWorklet 路径 |
+| `npm run mac:build` | 构建 Mac 应用，生成第三方声明并校验本机模型 |
+| `bash scripts/verify-mac.sh` | 检查版本、代码签名、内置许可和原生 WebView 启动 |
+| `bash scripts/release.sh --check` | 在本地核对发布信息和签名配置，不上传 |
+
+首次跑浏览器测试需要 `npx playwright install chromium`，也可将 `CHROME_PATH` 指向兼容的 Chromium。音频和 MIDI 测试使用模拟输入，实际麦克风、乐器和设备延迟需要另行验证。
+
+[持续集成](../.github/workflows/check.yml)在 [macOS 运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)上使用 [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) 和 [setup-node](https://github.com/actions/setup-node/releases/tag/v7.2.0)。只读检出，按锁文件构建、测试和检查本地应用，不上传应用或发布版本。
+
+## 可选的歌唱分析模型
+
+仓库只包含[模型校验清单](../src-tauri/vocal-models.json)与推理代码。未准备模型时使用轻量分析。若已取得有权使用的 [OnKey 0.3.6 arm64 归档](https://github.com/dsmurrell/onkey/releases/tag/v0.3.6) 和[对应的 CREPE Tiny 文件](https://github.com/dsmurrell/onkey/blob/d5d90f61a3083001e71daa08bfb84bf949714bf1/src-tauri/models/crepe-tiny.onnx)，可在项目根目录执行以下命令，替换示例路径。
+
+```sh
+node scripts/vocal-models.mjs --import /path/to/OnKey_0.3.6_arm64.app.tar.gz /path/to/crepe-tiny.onnx
+node scripts/vocal-models.mjs --verify
+npm run mac:build
+bash scripts/verify-mac.sh --voice
+```
+
+导入脚本仅从本地读取数据，校验归档和八个文件的长度与 SHA-256，不执行来源应用。模型保存在 `src-tauri/models/`，本机构建会将其中的资源打进应用。不要把这个目录用作其他文件的存放位置。准备对外分发的应用时，请从干净检出重新构建并核对[模型说明](../licenses/VoiceModels.txt)。
+
+## 维护音色和第三方声明
+
+普通构建直接使用 [public/samples](../public/samples)。仅在维护采样时才需要 FFmpeg 和 `node scripts/prepare-samples.mjs`。脚本按[原始录音清单](../scripts/sample-sources.json)下载指定版本的 CC0 单音，核对 Git 对象哈希，并写出 WAV、基频、循环点和预览波形。修改资源后请检查实际差异，并同步[来源说明](../licenses/SOURCES.md)。
+
+打包时 [notices.mjs](../scripts/notices.mjs) 根据安装的前端依赖和 Cargo 锁文件生成 `licenses/ThirdParty.txt`。缺少顶层许可文件的组件按[固定来源](../licenses/native/README.md)匹配。升级依赖后请重新核查。自动检查不能代替对素材和第三方条款的人工审核。
