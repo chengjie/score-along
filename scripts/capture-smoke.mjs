@@ -14,6 +14,7 @@ export async function captureSmoke(page, click, shot) {
   await panel.getByText(/麦克风未获授权/).waitFor()
   await page.evaluate(() => {
     window.inputStreams = []
+    window.processors = []
     navigator.mediaDevices.enumerateDevices = async () => [
       { kind: 'audioinput', deviceId: 'mock', label: '模拟麦克风' },
     ]
@@ -24,6 +25,7 @@ export async function captureSmoke(page, click, shot) {
     MediaStreamAudioSourceNode.prototype.connect = function (processor, ...args) {
       const result = connect.call(this, processor, ...args)
       if (!window.inputStreams.includes(this.mediaStream)) return result
+      window.processors.push(processor.constructor.name)
       const ctx = this.context
       const rate = ctx.sampleRate
       const sample = (seconds) => Math.round(rate * seconds)
@@ -89,6 +91,9 @@ export async function captureSmoke(page, click, shot) {
       previous + 1,
       details.join(' · '),
     )
+    // ScriptProcessor.playbackTime can jump when the renderer is busy.
+    // A silent fallback would make calibration depend on runner load again.
+    assert.deepEqual(await page.evaluate(() => [...new Set(window.processors)]), ['AudioWorkletNode'])
     assert.match(status.join(' '), expected, details.join(' · '))
     assert(
       await page.evaluate(() =>
