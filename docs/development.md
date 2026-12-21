@@ -49,6 +49,12 @@ npm run mac:dev
 
 首次跑浏览器测试需要 `npx playwright install chromium`，也可将 `CHROME_PATH` 指向兼容的 Chromium。音频和 MIDI 测试使用模拟输入，实际麦克风、乐器和设备延迟需要另行验证。
 
+模拟音频用例按输入方式分组。修改判分或录音流程时，先运行 `npm run test:ui` 构建，再用 `SCOREALONG_SLICE=分组名 node scripts/smoke.mjs` 复测。
+
+- `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。只有验证缺帧拒评时才跳过动画帧。
+- `capture` 在录音处理器连接后才开始送入测试音，覆盖延迟授权、底噪校准、短录音和取消。断言失败时先查看采集状态与电平。
+- `sample` 和 `node scripts/worklet-smoke.mjs` 另用浏览器振荡器验证音频流传输。后者还禁止回退到 ScriptProcessor，以便发现 AudioWorklet 路径异常。
+
 [持续集成](../.github/workflows/check.yml)在 [macOS 运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)上使用 [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) 和 [setup-node](https://github.com/actions/setup-node/releases/tag/v7.2.0)。只读检出，按锁文件构建、测试和检查本地应用，不上传应用或发布版本。
 
 ## 可选的歌唱分析模型

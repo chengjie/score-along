@@ -17,34 +17,48 @@ export async function captureSmoke(page, click, shot) {
     navigator.mediaDevices.enumerateDevices = async () => [
       { kind: 'audioinput', deviceId: 'mock', label: '模拟麦克风' },
     ]
+    // The track owns permission, routing and teardown. Mix the test waveform
+    // into its receiver only when the real processor is connected. A slow
+    // permission grant or worklet fallback must not consume the quiet lead-in.
+    const connect = MediaStreamAudioSourceNode.prototype.connect
+    MediaStreamAudioSourceNode.prototype.connect = function (processor, ...args) {
+      const result = connect.call(this, processor, ...args)
+      if (!window.inputStreams.includes(this.mediaStream)) return result
+      const ctx = this.context
+      const rate = ctx.sampleRate
+      const sample = (seconds) => Math.round(rate * seconds)
+      const source = ctx.createBufferSource()
+      source.buffer = ctx.createBuffer(1, sample(6), rate)
+      const pcm = source.buffer.getChannelData(0)
+      // A brief transient during calibration, then C4 and an optional early release.
+      for (let i = sample(0.29); i < sample(0.35); i++) pcm[i] = i % 2 ? 0.25 : -0.25
+      const step = (2 * Math.PI * 440 * 2 ** (-9 / 12)) / rate
+      const start = sample(1.5)
+      const end = window.shortTake ? sample(3.15) : pcm.length
+      for (let i = start; i < end; i++) pcm[i] = 0.12 * Math.sin((i - start) * step)
+      source.connect(processor)
+      source.start()
+      return result
+    }
     navigator.mediaDevices.getUserMedia = async (request) => {
       window.route = request.audio.deviceId?.exact
       const ctx = new AudioContext()
       await ctx.resume()
       const bus = ctx.createMediaStreamDestination()
-      const source = ctx.createOscillator()
-      const gain = ctx.createGain()
-      gain.gain.value = 0.12
-      source.frequency.value = 440 * Math.pow(2, -9 / 12)
-      source.connect(gain).connect(bus)
-      // A brief transient in the quiet lead-in used to invalidate the whole take.
-      const click = ctx.createBufferSource()
-      click.buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.06), ctx.sampleRate)
-      const transient = click.buffer.getChannelData(0)
-      for (let i = 0; i < transient.length; i++) transient[i] = i % 2 ? 0.25 : -0.25
-      click.connect(bus)
-      click.start(ctx.currentTime + 0.29)
-      source.start(ctx.currentTime + 1.5)
-      if (window.shortTake) source.stop(ctx.currentTime + 3.15)
       const [track] = bus.stream.getAudioTracks()
       track.getSettings = () => ({ deviceId: window.route })
-      // Each mock microphone owns its generator. Stop it with the real track.
       const stop = track.stop.bind(track)
       track.stop = () => {
         stop()
         if (ctx.state !== 'closed') void ctx.close()
       }
       window.inputStreams.push(bus.stream)
+      // Hold one simulated permission grant beyond the tone's 1.5 s onset.
+      // Its recording must still begin with the full quiet interval.
+      if (window.delayGrant) {
+        window.delayGrant = false
+        await new Promise((resolve) => setTimeout(resolve, 1700))
+      }
       return bus.stream
     }
   })
@@ -62,29 +76,38 @@ export async function captureSmoke(page, click, shot) {
   await panel.getByText(/已取消录制/).waitFor()
   await click('刷新')
   await page.getByLabel('采集麦克风').selectOption('mock')
-  await click('校准输入')
-  // The recorder itself has a 12-second deadline. Surface a calibration
-  // error immediately rather than waiting for success text that cannot appear.
-  const calibration = panel.locator('.input-hint').filter({ hasText: /校准 · 底噪/ })
-  await calibration.waitFor({ timeout: 14000 })
-  assert.match(await calibration.innerText(), /建议增益/)
+  async function record(action, selector, expected) {
+    const previous = await page.evaluate(() => window.inputStreams.length)
+    await click(action)
+    // Follow the recorder's terminal state (12 s hard limit). A refusal or
+    // rejected take must report its cause, not time out looking for success.
+    await panel.locator('.guide').waitFor({ state: 'hidden', timeout: 14000 })
+    const status = await panel.locator(selector).allInnerTexts()
+    const details = await panel.locator('[role=status], .stats, .input-hint, .recheck').allInnerTexts()
+    assert.equal(
+      await page.evaluate(() => window.inputStreams.length),
+      previous + 1,
+      details.join(' · '),
+    )
+    assert.match(status.join(' '), expected, details.join(' · '))
+    assert(
+      await page.evaluate(() =>
+        window.inputStreams.every((stream) => stream.getAudioTracks()[0].readyState === 'ended'),
+      ),
+    )
+  }
+  await record('校准输入', '.input-hint', /校准 · 底噪.*建议增益/s)
   assert.equal(await page.evaluate(() => window.route), 'mock')
   assert(Number(await page.getByLabel('采集增益').inputValue()) > 0)
   assert.equal(await panel.locator('.filled').count(), 0)
   assert.equal(await panel.locator('.candidates').count(), 0)
-  await click('开始录制')
-  await panel.getByText(/检测通过/).waitFor({ timeout: 7000 })
-  assert(
-    await page.evaluate(() =>
-      window.inputStreams.every((s) => s.getTracks()[0].readyState === 'ended'),
-    ),
-  )
+  await page.evaluate(() => (window.delayGrant = true))
+  await record('开始录制', '.controls p[role=status]', /检测通过/)
   await panel.getByText(/稳定段比底噪高/).waitFor()
   await shot('capture-take')
   await click('回听录音')
   await page.evaluate(() => (window.shortTake = true))
-  await click('重新录制')
-  await panel.locator('.candidates button').filter({ hasText: 'B ·' }).waitFor({ timeout: 6000 })
+  await record('重新录制', '.candidates button', /B ·/)
   await panel.locator('.candidates button').filter({ hasText: 'A ·' }).click()
   await click('剪辑与降噪')
   await page.getByLabel('轻度降噪').check()
@@ -114,8 +137,7 @@ export async function captureSmoke(page, click, shot) {
   await click('还原剪辑')
   await click('放弃本次')
   await page.evaluate(() => (window.shortTake = false))
-  await click('重新录制')
-  await panel.getByText(/检测通过/).waitFor({ timeout: 7000 })
+  await record('重新录制', '.controls p[role=status]', /检测通过/)
   await click('替换已保存')
   await panel.getByText(/已保存 C4/).waitFor()
   await page.setViewportSize({ width: 940, height: 660 })

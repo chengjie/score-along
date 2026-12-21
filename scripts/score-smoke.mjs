@@ -1,5 +1,6 @@
 import { zipSync, strToU8 } from 'fflate'
 import assert from 'node:assert/strict'
+import { installScoreInput } from './score-test-input.mjs'
 export async function scoreSmoke(page, click, shot) {
   const load = async (xml) => {
     if (await page.locator('.score.on-stand').count()) await click('练习工具')
@@ -123,25 +124,12 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByText('跨节.mid', { exact: true }).waitFor()
   assert.equal(await page.locator('.paper [data-note]').count(), 3)
   await page.getByLabel('跟谱速度').fill('200')
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      const ctx = new AudioContext()
-      await ctx.resume()
-      const dest = ctx.createMediaStreamDestination()
-      const osc = ctx.createOscillator()
-      osc.frequency.value = 440
-      osc.connect(dest)
-      // First pass starts before the only attack, during a written rest.
-      // On the second, match the four-count lead-in plus one beat of rest.
-      osc.start(ctx.currentTime + (window.judgeTrack ? 1.5 : 0.9))
-      window.judgeTrack = dest.stream.getAudioTracks()[0]
-      return dest.stream
-    }
-  })
+  const mic = await installScoreInput(page)
   await click('开麦评分')
-  await click('开始评分')
-  await page.getByText('待核对').waitFor({ timeout: 6000 })
-  assert.equal(await page.evaluate(() => window.judgeTrack.readyState), 'ended')
+  // At 200 BPM the four-beat count-in lasts 1200 ms. First attack early,
+  // then exactly on the note after the written one-beat rest.
+  await mic.start(440, { onset: 900 })
+  assert.equal(await mic.finish(3000), '待核对')
   assert.equal(await page.locator('.paper .issue').count(), 0)
   await click('演奏点评')
   const dialog = page.getByRole('dialog', { name: '本次反馈' })
@@ -149,10 +137,8 @@ export async function scoreSmoke(page, click, shot) {
   assert.equal(await dialog.locator('.mistakes').count(), 0)
   await shot('judge-small')
   await click('关闭反馈')
-  await click('开始评分')
-  await page.getByRole('button', { name: '停止评分' }).waitFor()
-  await page.getByRole('button', { name: '开始评分' }).waitFor({ timeout: 6000 })
-  await page.getByText(/本段 .* 分/).waitFor()
+  await mic.start(440, { onset: 1500 })
+  assert.match(await mic.finish(3000), /本段 .* 分/)
   assert.equal(await page.getByText(/较上次/).count(), 0)
   await page.setViewportSize({ width: 1220, height: 806 })
   assert(await page.locator('.paper .issue').count())
@@ -166,9 +152,9 @@ export async function scoreSmoke(page, click, shot) {
   await click('开麦评分')
   assert.equal(await page.getByLabel('循环', { exact: true }).isChecked(), true)
   await click('开麦评分')
-  await click('开始评分')
-  await page.getByRole('button', { name: '停止评分' }).waitFor()
+  await mic.start(440, { onset: 1500 })
   await page.keyboard.press('Escape')
-  assert.equal(await page.evaluate(() => window.judgeTrack.readyState), 'ended')
+  await mic.released()
+  await mic.restore()
   await page.reload()
 }

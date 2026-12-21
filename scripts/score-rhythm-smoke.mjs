@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installTestInput } from './score-test-input.mjs'
+import { installScoreInput } from './score-test-input.mjs'
 
 export async function scoreRhythmSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -385,33 +385,26 @@ export async function scoreRhythmSmoke(page, click, shot) {
       return start.apply(this, args)
     }
   })
-  await page.evaluate(installTestInput, 440)
-  async function grade() {
-    await click('开始评分')
-    await button('停止评分').waitFor()
-    await page.waitForFunction(
-      () =>
-        document.querySelector('.judge .report') &&
-        !document.querySelector('.transport .start').disabled,
+  const mic = await installScoreInput(page)
+  async function grade(hz = 440) {
+    const before = (await events()).length
+    const audible = await field('耳机节拍').isChecked()
+    await mic.start(hz)
+    // Let the real output context schedule its first click before advancing input.
+    if (audible) await page.waitForFunction((n) => window.onsets.length > n, before)
+    const report = await mic.finish(1300)
+    assert.equal(
+      report,
+      hz === 440 ? '本段 100 分' : '本段 35 分',
+      await page.locator('.judge').innerText(),
     )
-    assert.equal(await page.evaluate(() => window.line.readyState), 'ended')
-    await page.evaluate(() => window.inputContext.close())
-    if ((await page.evaluate(() => window.inputHz)) === 440) {
-      assert.equal(
-        await page.locator('.judge .report').innerText(),
-        '本段 100 分',
-        await page.locator('.judge').innerText(),
-      )
-    }
   }
   await grade()
   assert.deepEqual(await events(), [])
   await page.getByText(/连续达标 1\/3/).waitFor()
-  await page.evaluate(() => (window.inputHz = 330))
-  await grade()
+  await grade(330)
   await page.getByText(/连续达标 0\/3/).waitFor()
   await field('耳机节拍').check()
-  await page.evaluate(() => (window.inputHz = 440))
   for (let i = 1; i <= 3; i++) {
     await grade()
     if (i < 3) {
@@ -439,9 +432,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert.equal(await speed(), 65)
   await grade()
   await page.getByText(/连续达标 1\/3/).waitFor()
-  await page.evaluate(() => {
-    AnalyserNode.prototype.getFloatTimeDomainData = window.readFrame
-  })
+  await mic.restore()
   await mode.selectOption('beat')
   await mode.selectOption('ramp')
   await page.getByText(/连续达标 0\/3/).waitFor()
