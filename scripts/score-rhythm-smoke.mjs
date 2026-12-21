@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installScoreInput } from './score-test-input.mjs'
+import { installScoreInput, recordedTapes } from './score-test-input.mjs'
 
 export async function scoreRhythmSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -189,8 +189,17 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await button('开始评分').waitFor()
   assert.equal(await speed(), baseTempo)
   assert.equal(await field('循环').count(), 0)
+  await field('录下本次练习').check()
+  await click('开始评分')
+  await page
+    .locator('.judge')
+    .getByText(/麦克风未获授权/)
+    .waitFor()
+  assert.equal(await page.locator('.take-controls').count(), 0)
+  assert(await field('录下本次练习').isChecked())
   await click('开麦评分')
   await mode.selectOption('wait')
+  assert.equal(await field('录下本次练习').count(), 0)
   await button('开始等音').waitFor()
   assert.equal(await button('节拍器').count(), 0)
   assert.equal(await page.getByText(/考核/).count(), 0)
@@ -406,6 +415,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await page.getByText(/连续达标 0\/3/).waitFor()
   await field('耳机节拍').check()
   for (let i = 1; i <= 3; i++) {
+    if (i === 3) await field('录下本次练习').check()
     await grade()
     if (i < 3) {
       assert.equal(await speed(), 98)
@@ -416,6 +426,12 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert((await events()).some((seconds) => seconds < 0.08))
   await page.getByText(/连续 3 次达标，下一轮 100 BPM/).waitFor()
   await shot('beat-ramp')
+  await click('保存到录音库')
+  await page.getByText(/已保存到录音库/).waitFor()
+  const [take] = await recordedTapes(page)
+  assert.equal(take.bpm, 98, 'a tempo promotion only changes the next take')
+  assert(Math.abs(take.seconds - 60 / 98) < 0.001)
+  await click('收起录音')
   await click('提速设置')
   await field('起始速度').fill('60')
   await field('起始速度').press('Enter')

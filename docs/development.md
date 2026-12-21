@@ -51,7 +51,7 @@ npm run mac:dev
 
 界面测试通过本机回环地址和临时端口加载构建产物，确保浏览器音频线程能读取 `reed-input.js`。修改判分或录音流程时，先运行 `npm run test:ui` 构建，再用 `SCOREALONG_SLICE=分组名 node scripts/smoke.mjs` 复测。
 
-- `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。只有验证缺帧拒评时才跳过动画帧。
+- `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。同步录音复用评分收到的原始音频块，按已补偿设备延迟的首拍截取。`import` 核对单次开麦、休止和尾音、回放与手动入库，`register` 覆盖输入中断和离开保护，`rhythm` 检查授权拒绝及自动提速前的录音速度。
 - `capture` 会检查实际使用的 AudioWorklet，在录音处理器连接后才开始送入测试音，覆盖延迟授权、底噪校准、短录音和取消。断言失败时先查看采集状态与电平。
 - `sample` 和 `node scripts/worklet-smoke.mjs` 另用浏览器振荡器验证音频流传输。后者还禁止回退到 ScriptProcessor，以便发现 AudioWorklet 路径异常。
 

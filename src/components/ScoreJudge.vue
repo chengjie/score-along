@@ -8,6 +8,7 @@ import type { GradeMode } from '../learning/scoreModes'
 import { noteAdvice, noteDetails, noteSummary, scoreFeedback } from '../learning/scoreFeedback'
 import { VocalTrace, traceY } from '../learning/vocalTrace'
 import { useAudio, selectedInput } from '../audio'
+import type { ScoreSamples } from '../learning/scoreInput'
 import { WaitCoach, practiceTempo, rampStart, sameScoringContext, rampStep } from '../learning/coach'
 import { latency } from '../learning/studio'
 import { label } from '../music'
@@ -35,6 +36,7 @@ const props = defineProps<{
   originalBpm?: number
   meterLabel?: string
   leadBeats?: number
+  record?: (originMs: number, durationMs: number) => ScoreSamples
   a4: number
   tolerance: number
 }>()
@@ -49,6 +51,7 @@ const emit = defineEmits<{
   shift: [semitones: number]
   freeOctave: [enabled: boolean]
   standard: []
+  closeReport: []
   retry: [left: number, right: number]
 }>()
 const instrument = computed(() => props.instrument),
@@ -161,6 +164,7 @@ let generation = 0,
 const panel = ref<'speed' | 'report'>()
 const dialog = ref<HTMLDialogElement>()
 function dismiss() {
+  if (panel.value === 'report') emit('closeReport')
   dialog.value?.close()
   panel.value = undefined
 }
@@ -222,6 +226,7 @@ function correct() {
 let capturing = false,
   disposed = false
 let tracker: Follower | undefined,
+  writeSamples: ScoreSamples | undefined,
   origin = 0,
   last: number | undefined
 function beforeScoring(now: number) {
@@ -237,10 +242,12 @@ const { start, stop, reading, problem, pending } = useAudio(
     vocalTrace = undefined
     trace.value = undefined
     tracker = undefined
+    writeSamples = undefined
     running.value = false
     emit('active', false)
   },
   beforeScoring,
+  (block, startMs, rate) => writeSamples?.(block, startMs, rate),
 )
 const busy = computed(() => pending.value || running.value)
 const ready = computed(
@@ -315,6 +322,7 @@ async function begin() {
   // Allow the output context to open before the first headphone click.
   const downbeat = performance.now() + period.value * lead.value + (headphones.value && !wait ? 80 : 0)
   origin = downbeat + lag.value
+  if (!wait) writeSamples = props.record?.(origin, duration.value)
   elapsed.value = -period.value * lead.value
   running.value = true
   if (!wait) emit('clock', { origin: downbeat, audible: headphones.value })
@@ -411,7 +419,9 @@ const prompt = computed(() => {
   if (smart.value && props.bpm > goal.value) return '高于目标，本次按 ' + goal.value + ' BPM 评分。'
   if (headphones.value)
     return '请戴耳机 · ' + (props.meterLabel ? props.meterLabel + ' · ' : '') + leadText.value
-  return leadText.value + ' · 结束后查看演奏点评 · 不保留录音'
+  return (
+    leadText.value + (props.record ? ' · 结束后可看点评、回放录音' : ' · 结束后查看演奏点评 · 不录音')
+  )
 })
 function cancel(e: KeyboardEvent) {
   if (e.key === 'Escape' && (capturing || pending.value)) stop()
@@ -609,8 +619,11 @@ onBeforeUnmount(() => {
           <div class="controls">
             <strong v-if="!commentary?.check">本段 {{ result.score }} 分</strong>
             <span>{{ result.bpm }} BPM{{ voice ? ' · ' + vocalLabel(result) : '' }}</span>
-            <small>仅显示本次反馈，关闭后不保存。</small>
+            <small>{{
+              $slots.recording ? '保存录音不会保存点评。' : '仅显示本次反馈，关闭后不保存。'
+            }}</small>
           </div>
+          <slot name="recording" />
           <small v-if="hint">{{ hint }}</small>
           <PerformanceComment v-if="commentary" :commentary="commentary">
             <div class="controls" v-if="commentary.focus">

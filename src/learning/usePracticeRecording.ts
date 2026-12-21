@@ -1,6 +1,8 @@
 import { reactive } from 'vue'
 import { selectedInput } from '../audio'
 import { PhraseRecorder } from './phraseRecorder'
+import type { ScoreSamples } from './scoreInput'
+import { ScoreRecording } from './scoreRecording'
 import type { ScorePlayer } from './scorePlayback'
 import { put } from './shelf'
 import { makeTape, rate, tapeUrl } from './tape'
@@ -15,6 +17,8 @@ export function usePracticeRecording() {
     paused: false,
     elapsed: 0,
     active: false,
+    scored: false,
+    capped: false,
     partial: false,
     seconds: 0,
     range: '',
@@ -24,10 +28,23 @@ export function usePracticeRecording() {
     error: '',
   })
   let recorder: PhraseRecorder | undefined
+  let scored: ScoreRecording | undefined
   let clip: { audio: Int16Array; source: Source; time: number } | undefined
   let source: Source
   let player: HTMLAudioElement | undefined
 
+  function startScore(info: Source, originMs: number, durationMs: number): ScoreSamples {
+    const input = (scored = new ScoreRecording(originMs, durationMs))
+    source = info
+    state.scored = state.active = true
+    state.error = ''
+    return (block, startMs, sampleRate) => {
+      if (scored !== input) return
+      input.write(block, startMs, sampleRate)
+      state.elapsed = Math.floor(input.elapsed * 10) / 10
+      state.capped = input.limited && input.complete
+    }
+  }
   function start(info: Source, midPractice = false) {
     if (!recorder) {
       recorder = new PhraseRecorder(selectedInput.value, !info.guided)
@@ -67,23 +84,31 @@ export function usePracticeRecording() {
     if (connected && recorder === input) state.joining = false
   }
   function finish(early = false) {
-    if (!recorder) return
-    const { audio, limited } = recorder
-    recorder.stop()
+    const input = scored ?? recorder
+    if (!input) return
+    const { audio, limited } = input
+    const partial = scored ? !scored.complete : early
+    recorder?.stop()
     recorder = undefined
-    const skipped = !audio && (state.joining || state.paused)
+    const skipped = !audio && (!!scored || state.joining || state.paused)
+    scored = undefined
+    state.capped = false
     state.joining = state.paused = state.pending = state.active = false
     state.elapsed = 0
-    if (skipped) return
+    if (skipped) {
+      state.scored = false
+      return
+    }
     if (!audio) {
       state.error = '可用录音不足 0.25 秒，请重新练习。'
       return
     }
-    state.partial = early || limited
+    state.partial = partial || limited
     clip = { audio, source, time: Date.now() }
     state.range = source.range
     state.seconds = audio.length / rate
-    if (limited && !early) state.error = '已达到 10 分钟录音上限，本轮已结束。'
+    if (limited && !partial)
+      state.error = state.scored ? '本次只录下前 10 分钟。' : '已达到 10 分钟录音上限，本轮已结束。'
   }
   function stopReplay() {
     if (!player) return
@@ -129,7 +154,7 @@ export function usePracticeRecording() {
         title,
         info.bpm,
         info.id === sheetId ? sheetId : undefined,
-        info.guided ? '分句慢练' : '看谱练习',
+        info.guided ? '分句慢练' : state.scored ? '跟谱评分' : '看谱练习',
       )
       await put(tape)
       if (clip === take) state.saved = true
@@ -143,7 +168,9 @@ export function usePracticeRecording() {
     stopReplay()
     recorder?.stop()
     recorder = undefined
+    scored = undefined
     clip = undefined
+    state.scored = state.capped = false
     state.pending = state.active = state.partial = state.saved = false
     state.joining = state.paused = false
     state.seconds = state.elapsed = 0
@@ -154,6 +181,19 @@ export function usePracticeRecording() {
     if ((state.seconds && !state.saved) || state.active) return '这段录音还没有保存，放弃后将无法回放。'
     return ''
   }
-  return { state, start, progress, hold, toggleInput, finish, stopReplay, replay, save, clear, warning }
+  return {
+    state,
+    start,
+    startScore,
+    progress,
+    hold,
+    toggleInput,
+    finish,
+    stopReplay,
+    replay,
+    save,
+    clear,
+    warning,
+  }
 }
 export type PracticeRecordingState = ReturnType<typeof usePracticeRecording>['state']

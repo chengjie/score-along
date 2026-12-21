@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installScoreInput } from './score-test-input.mjs'
+import { installScoreInput, recordedTapes } from './score-test-input.mjs'
 
 export async function scoreRegisterSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -131,13 +131,24 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert((await page.evaluate(() => window.scoreMic.maxBatch)) > 1)
   assert.equal(await mic.finish(1600), '本段 100 分', await grade.innerText())
   // Losing even one 2048-sample block must abort grading and release the track.
+  await field('录下本次练习').check()
   await mic.start(220)
-  await page.clock.runFor(320)
+  await page.clock.runFor(520)
   await mic.dropNext()
   await page.clock.runFor(256)
   assert.match(await grade.innerText(), /采集不连续，本次未计分/)
   assert.equal(await grade.locator('.report').count(), 0)
   await mic.released()
+  const take = page.locator('.practice-area > .take-controls')
+  assert.match(await take.innerText(), /临时录音（片段）/)
+  const requests = await mic.requests()
+  await click('开始评分')
+  await click('留在此页')
+  assert.equal(await mic.requests(), requests)
+  assert(await take.isVisible())
+  assert.deepEqual(await recordedTapes(page), [])
+  await click('放弃录音')
+  await click('放弃录音并继续')
   // A missing attack before the first delivered block cannot count as a late note.
   await mic.start(220)
   await mic.dropNext(4)
@@ -147,11 +158,14 @@ export async function scoreRegisterSmoke(page, click, shot) {
   // Switching away from a running take must release the input and must
   // not promote an incomplete take to an assessment or save it.
   assert.equal(await mode.locator('option[value=memory]').count(), 0)
+  await field('录下本次练习').check()
   await mic.start(440)
-  await page.clock.runFor(240)
+  await page.clock.runFor(520)
   await trace.locator('circle').waitFor()
   await click('我的曲谱')
   await mic.released()
+  await click('放弃并离开')
+  assert.deepEqual(await recordedTapes(page), [])
   await mic.restore()
   await click('返回看谱')
   await actor.selectOption('piano')

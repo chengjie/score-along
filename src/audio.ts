@@ -9,7 +9,7 @@ import { loadSample, matchSample, volume } from './samples'
 import { renderTone, resolveTone, toneDuration } from './tones'
 import { onBeforeUnmount, ref, watch, shallowRef } from 'vue'
 import { createDetector, type Reading, type Signal } from './detector'
-import { tapScoreInput } from './learning/scoreInput'
+import { tapScoreInput, type ScoreSamples } from './learning/scoreInput'
 import { waitForUnmute } from './learning/tape'
 
 // Share the selected route across exercises, never the active capture stream.
@@ -27,6 +27,7 @@ export function useAudio(
   onFrame?: (now: number, hz: number | null, signal: Signal) => void,
   onStop?: () => void,
   beforeScoring?: (now: number) => boolean,
+  onSamples?: ScoreSamples,
 ) {
   const mic = ref(false),
     pending = ref(false),
@@ -345,6 +346,7 @@ export function useAudio(
           interrupted,
           (now) => playing.value || now < muteUntil,
           beforeScoring,
+          onSamples,
         )
         if (ticket !== request) {
           release()

@@ -1,5 +1,39 @@
 import assert from 'node:assert/strict'
 
+// Inspect only the isolated test database. Return timing, not the recorded samples.
+export function recordedTapes(page) {
+  return page.evaluate(async () => {
+    const read = (r) =>
+      new Promise((resolve, reject) => {
+        r.onsuccess = () => resolve(r.result)
+        r.onerror = () => reject(r.error)
+      })
+    const db = await read(indexedDB.open('studio-learning'))
+    try {
+      const items = db.transaction('items').objectStore('items')
+      const rows = await read(items.index('kind').getAll('tape'))
+      const bytesPerSecond = 22050 * 2
+      return rows.map(({ id, time, title, bpm, sheet, audio }) => {
+        const pcm = atob(audio)
+        const first = pcm.search(/[^\0]/)
+        return {
+          id,
+          time,
+          title,
+          bpm,
+          sheet,
+          nonSilent: first >= 0,
+          seconds: pcm.length / bytesPerSecond,
+          onset: first / bytesPerSecond,
+          audibleTail: /[^\0]/.test(pcm.slice(-bytesPerSecond / 20)),
+        }
+      })
+    } finally {
+      db.close()
+    }
+  })
+}
+
 // Evaluated in the test page. Generate known PCM from the selected clock,
 // independent of the host's audio thread and its scheduling under load.
 export function installToneSource() {
@@ -49,12 +83,14 @@ export async function installScoreInput(page) {
     const getUserMedia = devices.getUserMedia
     const connect = MediaStreamAudioSourceNode.prototype.connect
     const mic = (window.scoreMic = {
+      requests: 0,
       restore() {
         devices.getUserMedia = getUserMedia
         MediaStreamAudioSourceNode.prototype.connect = connect
       },
     })
     devices.getUserMedia = async () => {
+      mic.requests++
       const ctx = (mic.context = new AudioContext())
       await ctx.resume()
       mic.stream = ctx.createMediaStreamDestination().stream
@@ -117,5 +153,6 @@ export async function installScoreInput(page) {
     })
     await page.clock.resume()
   }
-  return { start, finish, released, restore, dropNext }
+  const requests = () => page.evaluate(() => window.scoreMic.requests)
+  return { start, finish, released, restore, dropNext, requests }
 }

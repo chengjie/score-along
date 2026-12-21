@@ -1,6 +1,8 @@
 import { createDetector, type Reading } from '../detector'
 import { tapInput } from './tape'
 
+export type ScoreSamples = (block: Float32Array, startMs: number, sampleRate: number) => void
+
 // Grading needs every sample, even when the UI cannot draw every frame.
 export async function tapScoreInput(
   ctx: AudioContext,
@@ -9,6 +11,7 @@ export async function tapScoreInput(
   interrupted: () => void,
   muted?: (now: number) => boolean,
   beforeScoring?: (now: number) => boolean,
+  onSamples?: ScoreSamples,
 ) {
   const track = input.getAudioTracks()[0]
   const rate = ctx.sampleRate
@@ -33,6 +36,9 @@ export async function tapScoreInput(
     if (!active) return
     if (track.muted || track.readyState === 'ended' || ctx.state !== 'running') return fail()
     arm()
+    // The final pitch reading can synchronously close the input. Deliver the
+    // original block first, stamped at its first sample, before windowing.
+    onSamples?.(block, anchor + 1000 * at, rate)
     for (let i = 0; active && i < block.length; i += size / 4) {
       const part = block.subarray(i, i + size / 4)
       data.copyWithin(0, part.length)

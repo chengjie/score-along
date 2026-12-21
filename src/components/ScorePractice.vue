@@ -27,8 +27,6 @@ import {
   MicOff,
   CassetteTape,
   ScanLine,
-  Play,
-  Square,
   ListMusic,
   Repeat2,
   FileUp,
@@ -62,6 +60,7 @@ import ScoreTransport from './ScoreTransport.vue'
 import PracticeSettings from './PracticeSettings.vue'
 import PhrasePractice from './PhrasePractice.vue'
 import RecordingControl from './RecordingControl.vue'
+import TakeControls from './TakeControls.vue'
 import LeaveDialog from './LeaveDialog.vue'
 import { usePracticeRecording } from '../learning/usePracticeRecording'
 import {
@@ -345,7 +344,10 @@ function setJudging(on: boolean) {
     playerError.value = ''
   }
   if (on === judging.value) return
-  if (!on) pause()
+  if (!on) {
+    if (recording.active && recording.scored) take.finish()
+    pause()
+  }
   judging.value = on
 }
 const steps = shallowRef<Step[]>([]),
@@ -646,6 +648,7 @@ function cancelPick() {
 }
 function prepareLeave() {
   revisionEditor.value?.stop()
+  if (judging.value) judge.value?.stop()
   take.stopReplay()
   if (recording.active) endTake()
 }
@@ -1174,6 +1177,26 @@ function seek(i: number) {
   beat.value = steps.value[Math.max(left.value, Math.min(i, right.value))].start
 }
 const otherScores = computed(() => sheet.value?.parts ?? [])
+function switchPart(index: number) {
+  const current = sheet.value
+  const next = otherScores.value[index]
+  if (!current || !next) return
+  protectTake(() =>
+    show({
+      ...current,
+      id: newId(),
+      name: next.name,
+      steps: next.steps,
+      parts: [
+        { name: current.name, steps: steps.value, bpm: bpm.value },
+        ...otherScores.value.filter((_, i) => i !== index),
+      ],
+      marks: [],
+      locks: {},
+      breaths: [],
+    }),
+  )
+}
 const parallel = ref(false)
 async function updateLibrary(changes: Sheet[]) {
   await saveGroup(changes)
@@ -1222,8 +1245,8 @@ watch(instrument, (i) => {
 })
 watch(
   [mode, mic],
-  ([m, withMic]) => {
-    recordNext.value = false
+  ([m, withMic], [previous]) => {
+    if (m !== previous) recordNext.value = false
     if (recording.active && !guided.value) endTake()
     pause()
     playerError.value = ''
@@ -1248,6 +1271,13 @@ const recordingSource = computed(() => ({
   bpm: bpm.value,
   guided: !!guided.value,
 }))
+function startScoreTake(originMs: number, durationMs: number) {
+  recordNext.value = false
+  return take.startScore(recordingSource.value, originMs, durationMs)
+}
+function saveTake() {
+  void take.save(saved.value ? sheet.value?.id : undefined)
+}
 const showInput = computed(
   () =>
     !scoring.value &&
@@ -1333,17 +1363,19 @@ function startClock(
     },
     {
       move(state) {
-        recording.pending = false
-        if (recording.active) take.progress()
         loadingAudio.value = false
         timing.value = state
         if (grading) return
+        recording.pending = false
+        if (recording.active) take.progress()
         lap.value = state.lap
         beat.value = score.start + state.position
         sync()
       },
       finish() {
-        if (recording.active) take.finish()
+        // A grading clock only drives the metronome. The microphone can
+        // still be delivering the last notes after playback has stopped.
+        if (!grading && recording.active) take.finish()
         pause()
         resumePlay = false
         lap.value = 0
@@ -1352,7 +1384,7 @@ function startClock(
         if (guided.value) guided.value.stage = kind === 'preview' ? 'ready' : 'done'
       },
       error(message) {
-        if (recording.active) {
+        if (!grading && recording.active) {
           take.finish(true)
           recording.error = ''
           recording.enabled = false
@@ -1437,8 +1469,9 @@ function toggle() {
     return followPhrase()
   }
   if (scoring.value) {
-    if (!judging.value) pause()
-    void judge.value?.toggle()
+    if (judging.value) return judge.value?.stop()
+    pause()
+    protectTake(() => judge.value?.toggle())
     return
   }
   if (playing.value) return pause()
@@ -1857,32 +1890,14 @@ onBeforeUnmount(() => {
           :class="{ 'phrase-practice': guided }"
           :aria-label="guided ? (guided.starter ? '入门练习' : '分句慢练') : '演奏控制'"
         >
-          <div v-if="recording.seconds" class="take-controls">
-            <AudioLines class="take-icon" :size="18" /><span role="status"
-              >{{ recording.saved ? '已保存到录音库' : '临时录音' }} · {{ recording.range }} ·
-              {{ recording.seconds.toFixed(1) }} 秒</span
-            >
-            <button
-              class="replay-audio"
-              :disabled="judging || playing || preview || recording.active"
-              @click="take.replay()"
-            >
-              <Square v-if="recording.replaying" :size="14" /><Play v-else :size="15" />{{
-                recording.replaying ? '停止回放' : '回放录音'
-              }}
-            </button>
-            <button
-              v-if="!recording.saved"
-              class="save-audio"
-              :disabled="recording.saving"
-              @click="take.save(saved ? sheet?.id : undefined)"
-            >
-              {{ recording.saving ? '正在保存…' : '保存到录音库' }}
-            </button>
-            <button class="link" :disabled="recording.saving" @click="dismissTake">
-              {{ recording.saved ? '收起录音' : '放弃录音' }}
-            </button>
-          </div>
+          <TakeControls
+            v-if="recording.seconds"
+            :recording="recording"
+            :disabled="judging || playing || preview"
+            @replay="take.replay"
+            @save="saveTake"
+            @dismiss="dismissTake"
+          />
           <span role="status" v-if="picking" class="pick-hint"
             >{{
               first === undefined
@@ -2040,6 +2055,8 @@ onBeforeUnmount(() => {
             :original-bpm="tempoBase"
             :meter-label="meterLabel"
             :lead-beats="countIn"
+            :record="recordNext ? startScoreTake : undefined"
+            @close-report="take.stopReplay"
             @clock="gradingClock"
             :enabled="scoring"
             :instrument="instrument"
@@ -2064,7 +2081,18 @@ onBeforeUnmount(() => {
             @position="beat = $event"
             @retry="retry"
             @errors="issues = $event"
-          />
+          >
+            <template #recording v-if="recording.scored && recording.seconds">
+              <TakeControls
+                :recording="recording"
+                :disabled="playing || preview"
+                report
+                @replay="take.replay"
+                @save="saveTake"
+              />
+              <p v-if="recording.error" class="feedback" role="alert">{{ recording.error }}</p>
+            </template>
+          </ScoreJudge>
           <PhrasePractice
             v-if="guided"
             v-model:record="recording.enabled"
@@ -2108,7 +2136,7 @@ onBeforeUnmount(() => {
             v-if="!guided"
             :mode="mode"
             v-model:bpm="bpm"
-            :recording="recording.active"
+            :recording="recording.active && !scoring"
             v-model:loop="loop"
             v-model:count="repeatCount"
             v-model:rest="restSeconds"
@@ -2131,10 +2159,12 @@ onBeforeUnmount(() => {
             @finish="endTake"
           >
             <RecordingControl
-              v-if="!scoring && !free && !recording.seconds"
+              v-if="!free && mode !== 'wait' && (scoring || !recording.seconds)"
               :recording="recording"
               :playing="playing"
-              :counting-in="!!starting"
+              :scoring="scoring"
+              :judging="judging"
+              :counting-in="scoring ? !recording.elapsed : !!starting"
               :armed="recordNext"
               :idle="!showInput"
               :disabled="preview || loadingAudio"
@@ -2497,26 +2527,7 @@ onBeforeUnmount(() => {
               <p>各谱表随当前拍位滚动。麦克风只评当前声部的主音，点击下方按钮可切换主练声部。</p>
               <template v-if="parallel"
                 ><div v-for="(p, i) in otherScores" :key="i">
-                  <button
-                    @click="
-                      sheet &&
-                      show({
-                        ...sheet,
-                        id: newId(),
-                        name: p.name,
-                        steps: p.steps,
-                        parts: [
-                          { name: sheet.name, steps, bpm },
-                          ...(sheet.parts ?? []).filter((_, j) => j !== i),
-                        ],
-                        marks: [],
-                        locks: {},
-                        breaths: [],
-                      })
-                    "
-                  >
-                    改练 {{ p.name }}
-                  </button>
+                  <button @click="switchPart(i)">改练 {{ p.name }}</button>
                   <StaffView
                     secondary
                     :instrument="instrument"
@@ -2987,48 +2998,6 @@ onBeforeUnmount(() => {
 }
 .practice-area :deep(.start:enabled:hover) {
   filter: brightness(1.08);
-}
-.take-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-}
-.take-controls span {
-  margin-right: auto;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-  font-variant-numeric: tabular-nums;
-}
-.take-controls button {
-  gap: 5px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 13px;
-}
-.take-controls .replay-audio {
-  background: var(--sea);
-  color: var(--green);
-  font-weight: 650;
-}
-.take-controls .save-audio {
-  background: var(--surface);
-  color: var(--ink);
-  font-weight: 610;
-}
-.take-controls .link {
-  color: var(--muted);
-}
-.take-controls button:enabled:hover {
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-.take-icon {
-  color: var(--green);
 }
 .practice-area > .feedback {
   order: -1;
