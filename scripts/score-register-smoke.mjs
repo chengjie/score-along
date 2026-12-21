@@ -124,12 +124,25 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await field('跟谱速度').inputValue(), '60')
   assert.equal(await dialog.count(), 0)
   assert.equal(await note.getAttribute('data-grade'), null)
-  // A genuine gap must still abort grading and release the track.
+  // A delayed batch of contiguous samples is still one sustained note.
   await mic.start(220)
   await page.clock.runFor(320)
   await page.clock.fastForward(448)
+  assert((await page.evaluate(() => window.scoreMic.maxBatch)) > 1)
+  assert.equal(await mic.finish(1600), '本段 100 分', await grade.innerText())
+  // Losing even one 2048-sample block must abort grading and release the track.
+  await mic.start(220)
+  await page.clock.runFor(320)
+  await mic.dropNext()
+  await page.clock.runFor(256)
   assert.match(await grade.innerText(), /采集不连续，本次未计分/)
   assert.equal(await grade.locator('.report').count(), 0)
+  await mic.released()
+  // A missing attack before the first delivered block cannot count as a late note.
+  await mic.start(220)
+  await mic.dropNext(4)
+  await page.clock.runFor(512)
+  assert.match(await grade.innerText(), /采集不连续，本次未计分/)
   await mic.released()
   // Switching away from a running take must release the input and must
   // not promote an incomplete take to an assessment or save it.

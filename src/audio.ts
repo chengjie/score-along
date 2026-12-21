@@ -9,6 +9,8 @@ import { loadSample, matchSample, volume } from './samples'
 import { renderTone, resolveTone, toneDuration } from './tones'
 import { onBeforeUnmount, ref, watch, shallowRef } from 'vue'
 import { createDetector, type Reading, type Signal } from './detector'
+import { tapScoreInput } from './learning/scoreInput'
+import { waitForUnmute } from './learning/tape'
 
 // Share the selected route across exercises, never the active capture stream.
 export const selectedInput = ref('')
@@ -256,17 +258,20 @@ export function useAudio(
     }
   }
   let source: MediaStreamAudioSourceNode | undefined
+  let detach: (() => void) | undefined
   function stop() {
+    request++
+    detach?.()
+    detach = undefined
     if (mic.value) liveBlock.value = undefined
     source?.disconnect?.()
     source = undefined
-    request++
     pending.value = false
     mic.value = false
     reading.value = null
     cancelAnimationFrame(raf)
     stream?.getTracks().forEach((t) => {
-      t.onended = null
+      t.onended = t.onmute = null
       t.stop()
     })
     stream = undefined
@@ -299,20 +304,64 @@ export function useAudio(
       }
       stream = input
       const track = input.getAudioTracks()[0]
+      if (!track || track.readyState === 'ended') throw Error('device')
       const actual = track.getSettings?.().deviceId
       if (device.value && actual && actual !== device.value) throw Error('device')
       activeDevice.value = track.label || '系统默认输入'
       void refresh()
-      let lastTick = performance.now(),
-        lastWall = Date.now()
-      let received = false,
-        mutedAt = 0
       track.onended = () => {
         if (ticket !== request) return
         device.value = ''
         stop()
         problem.value = '麦克风已断开，请重新连接。'
       }
+      if (onFrame) {
+        if (track.muted) {
+          const warmup = waitForUnmute(track)
+          detach = warmup.cancel
+          await warmup.ready
+          if (ticket !== request) return false
+          if (track.muted) {
+            stop()
+            problem.value = '请解除麦克风静音后重新连接。'
+            return false
+          }
+        }
+        const interrupted = () => {
+          if (ticket !== request) return
+          stop()
+          problem.value = '采集不连续，本次未计分。'
+        }
+        track.onmute = interrupted
+        const release = await tapScoreInput(
+          ctx,
+          input,
+          (now, frame) => {
+            if (ticket !== request) return
+            reading.value = frame
+            onFrame(now, frame.hz, frame.signal)
+          },
+          interrupted,
+          (now) => playing.value || now < muteUntil,
+        )
+        if (ticket !== request) {
+          release()
+          return false
+        }
+        detach = release
+        if (track.muted || track.readyState !== 'live' || ctx.state !== 'running') {
+          interrupted()
+          return false
+        }
+        mic.value = true
+        pending.value = false
+        return true
+      }
+      // The tuner only needs the most recent display frame.
+      let lastTick = performance.now(),
+        lastWall = Date.now()
+      let received = false,
+        mutedAt = 0
       const analyser = ctx.createAnalyser()
       analyser.fftSize = 4096
       source = ctx.createMediaStreamSource(input)
@@ -348,7 +397,6 @@ export function useAudio(
         if (track.muted) {
           mutedAt ||= now
           reading.value = null
-          onFrame?.(now, null, 'quiet')
           if (ticket === request) raf = requestAnimationFrame(tick)
           return
         }
@@ -359,7 +407,6 @@ export function useAudio(
           liveBlock.value = { data, rate: ctx.sampleRate, now }
         const frame = detect(data, now, playing.value || now < muteUntil)
         reading.value = frame
-        onFrame?.(now, frame.hz, frame.signal)
         if (ticket === request) raf = requestAnimationFrame(tick)
       }
       raf = requestAnimationFrame(tick)

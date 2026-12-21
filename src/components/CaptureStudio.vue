@@ -40,10 +40,7 @@ import TakeEditor from './TakeEditor.vue'
 import { maxLength } from '../capture/monitor'
 
 const props = defineProps<{ a4: number; topD: boolean }>()
-const audio = useAudio(
-  () => {},
-  () => {},
-)
+const audio = useAudio()
 const banks = ref<Bank[]>([])
 const active = ref(localStorage.getItem(activeKey) || '')
 const selected = ref('')

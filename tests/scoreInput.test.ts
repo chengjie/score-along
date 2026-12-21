@@ -1,0 +1,103 @@
+import { afterEach, expect, test, vi } from 'vitest'
+import { tapScoreInput } from '../src/learning/scoreInput'
+import { tapInput } from '../src/learning/tape'
+import type { Reading } from '../src/detector'
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+function setup(sampleRate = 48000, legacy = false) {
+  vi.useFakeTimers()
+  const stream = { getAudioTracks: () => [{ readyState: 'live' }] } as unknown as MediaStream
+  const node = {
+    port: { onmessage: null as null | ((e: unknown) => void), close: vi.fn() },
+    onaudioprocess: null as null | ((e: unknown) => void),
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+  }
+  vi.stubGlobal(
+    'AudioWorkletNode',
+    class {
+      constructor() {
+        return node
+      }
+    },
+  )
+  const context = {
+    currentTime: 3,
+    sampleRate,
+    state: 'running',
+    audioWorklet: legacy ? undefined : { addModule: async () => {} },
+    createMediaStreamSource: () => ({ connect: () => node, disconnect: vi.fn() }),
+    createScriptProcessor: () => node,
+  }
+  const ctx = context as unknown as AudioContext
+  const fail = vi.fn()
+  function send(index: number) {
+    const frame = 3 * sampleRate + index * 2048
+    const block = Float32Array.from(
+      { length: 2048 },
+      (_, i) => 0.15 * Math.sin((2 * Math.PI * 220 * (frame + i)) / sampleRate),
+    )
+    node.port.onmessage?.({ data: { frame, block } })
+  }
+  return { ctx, context, stream, fail, node, send }
+}
+
+test.each([44100, 48000, 96000])('批量送达的 A3 按 %i Hz 采样时钟连续推进', async (rate) => {
+  const { ctx, stream, fail, send } = setup(rate)
+  const read = vi.fn<(at: number, frame: Reading) => void>()
+  const stop = await tapScoreInput(ctx, stream, read, fail)
+  const count = Math.ceil(rate / 2048)
+  vi.advanceTimersByTime(1100)
+  for (let i = 0; i < count; i++) send(i)
+  const frames = read.mock.calls
+  expect(frames[0][0]).toBeLessThan(20)
+  expect(frames.at(-1)![0]).toBeGreaterThan(940)
+  for (let i = 1; i < frames.length; i++) {
+    const dt = frames[i][0] - frames[i - 1][0]
+    expect(dt).toBeGreaterThan(0)
+    expect(dt).toBeLessThan(25)
+    if (frames[i][0] > 60) expect(frames[i][1].hz).toBeCloseTo(220, 0)
+  }
+  stop()
+  vi.advanceTimersByTime(2000)
+  expect(fail).not.toHaveBeenCalled()
+})
+
+test.each(['停发', '重复帧', '丢帧'])('输入%s时只中断一次，迟到的采样不参与评分', async (action) => {
+  const { ctx, stream, fail, node, send } = setup()
+  const read = vi.fn()
+  const stop = await tapScoreInput(ctx, stream, read, fail)
+  send(0)
+  const before = read.mock.calls.length
+  if (action === '停发') vi.advanceTimersByTime(1800)
+  else send(action === '重复帧' ? 0 : 2)
+  expect(fail).toHaveBeenCalledOnce()
+  send(1)
+  vi.advanceTimersByTime(2000)
+  expect(fail).toHaveBeenCalledOnce()
+  expect(read).toHaveBeenCalledTimes(before)
+  stop()
+  expect(node.port.close).toHaveBeenCalledOnce()
+})
+
+test('兼容模式以输入首帧对齐，消除小幅调度抖动，同时拦截整包缺失', async () => {
+  const { ctx, stream, fail, node, context } = setup(48000, true)
+  const times: number[] = []
+  const stop = await tapInput(ctx, stream, (_, t) => times.push(t), fail)
+  const block = new Float32Array(2048)
+  for (const frame of [0, 2048 + 128, 4096, 8192]) {
+    context.currentTime = 3 + (frame + block.length) / ctx.sampleRate
+    node.onaudioprocess!({
+      playbackTime: frame ? context.currentTime + block.length / ctx.sampleRate : 0,
+      inputBuffer: { getChannelData: () => block },
+    })
+  }
+  expect(times.map((t) => Math.round((t - 3) * ctx.sampleRate))).toEqual([0, 2048, 4096])
+  expect(fail).toHaveBeenCalledOnce()
+  stop()
+  expect(node.onaudioprocess).toBeNull()
+})
