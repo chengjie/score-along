@@ -1,4 +1,12 @@
-import { writtenPitch, type Step, type Marking } from './score'
+import {
+  fragmentSlur,
+  slurStart,
+  slurStop,
+  trimSlur,
+  writtenPitch,
+  type Step,
+  type Marking,
+} from './score'
 import { harmonyXML, transposeHarmony, validFinger } from './scoreMarks'
 import { keyFor, pitchName, degreeName } from './notation'
 import { label } from '../music'
@@ -9,21 +17,45 @@ export type Draft = Marking & {
   spelling?: string
   tuplet?: number
   tieIn?: boolean
+  slur?: string
   chordNames?: string[]
-  // The editor merges a tie chain into a single duration. Keep any original
-  // changes of symbol or finger at their offsets within that duration.
+  // Preserve changes of symbol or finger within a merged barline tie.
   tieMarks?: (Pick<Marking, 'fingering' | 'harmony'> & { tick: number })[]
 }
 const white = [0, 2, 4, 5, 7, 9, 11]
 export function readNumbers(s: string, root: number) {
   const raw = s
+    .replaceAll('（', '(')
+    .replaceAll('）', ')')
+    .replaceAll('～', '~')
+    .replace(/[()~]/g, ' $& ')
     .trim()
     .split(/[\s|｜]+/)
     .filter(Boolean)
-  if (!raw.length || raw.length > 2500) throw Error('请输入 1～2500 个音符。')
+  if (!raw.length || raw.filter((t) => !'()~'.includes(t)).length > 2500)
+    throw Error('请输入 1～2500 个音符。')
   const out: Draft[] = []
+  let tie = false
+  let open = -1
   for (const text of raw) {
+    if (text === '~') {
+      if (tie || out.at(-1)?.midi == null) throw Error('延音线前需要一个音符。')
+      tie = true
+      continue
+    }
+    if (text === '(') {
+      if (open >= 0) throw Error('暂不支持嵌套圆滑线。')
+      open = out.length
+      continue
+    }
+    if (text === ')') {
+      if (open < 0 || out.length - open < 2 || tie) throw Error('圆滑线需用成对括号括住至少两个音符。')
+      out[out.length - 1].slur = '连奏止'
+      open = -1
+      continue
+    }
     if (text === '-' && out.length) {
+      if (tie || open === out.length) throw Error('增时线要紧跟音符。')
       out[out.length - 1].length++
       continue
     }
@@ -42,23 +74,59 @@ export function readNumbers(s: string, root: number) {
     if ((midi !== null && (midi < 0 || midi > 127)) || length < 0.0625 || length > 32)
       throw Error('音域或时值超限')
     const spelling = midi === null ? undefined : degreeName(midi, keyFor(root), +v)
-    out.push({ midi, length, spelling })
+    if (tie && (midi === null || midi !== out.at(-1)?.midi))
+      throw Error('延音线只能连接相同音高的两个音。')
+    if (open >= 0 && midi === null) throw Error('圆滑线内不能有休止符。')
+    const note: Draft = { midi, length, spelling }
+    if (tie) note.tieIn = true
+    if (open >= 0) note.slur = open === out.length ? '连奏起' : '连奏'
+    out.push(note)
+    tie = false
   }
+  if (tie) throw Error('延音线后需要一个同音。')
+  if (open >= 0) throw Error('圆滑线缺少右括号。')
   return out
 }
 export function pdfNumbers(text: string) {
   return text
     .split(/\r?\n/)
     .map((s) => s.trim())
-    .filter((s) => /^[0-7\s|｜#b♯♭',.:–-]+$/.test(s) && /[0-7]/.test(s) && /[\s|｜]/.test(s))
+    .filter(
+      (s) => /^[0-7\s|｜#b♯♭',.:()（）~～–-]+$/.test(s) && /[0-7]/.test(s) && /[\s|｜~～]/.test(s),
+    )
     .join(' ')
     .replaceAll('–', '-')
 }
+export function draftWidth(first?: Step) {
+  const beats = first?.beats ?? 4
+  return first?.unit === 1 && [2, 3, 4, 5, 6].includes(beats) ? beats : 4
+}
+
 export function flatten(steps: Step[]) {
   const out: Draft[] = []
+  const barTicks = draftWidth(steps[0]) * 960
   for (const s of steps) {
-    if (s.tieIn && out.length && s.tuplet !== 3 && out.at(-1)?.tuplet !== 3) {
-      const first = out[out.length - 1]
+    const first = out.at(-1)
+    // Only merge ties that reflow will recreate on its fixed grid.
+    // A pickup bar, meter change or slur may require both written notes.
+    if (
+      s.tieIn &&
+      first &&
+      !s.offset &&
+      Math.round(s.start * 960) % barTicks === 0 &&
+      !s.slur &&
+      !first.slur &&
+      // Only fingering and harmony have offsets in a merged draft.
+      s.clef === first.clef &&
+      s.lyric === undefined &&
+      s.tempo === undefined &&
+      s.dynamic === undefined &&
+      s.expression === undefined &&
+      s.ornament === undefined &&
+      s.grace === undefined &&
+      s.tuplet !== 3 &&
+      first.tuplet !== 3
+    ) {
       if (s.fingering || s.harmony) {
         first.tieMarks ??= []
         first.tieMarks.push({
@@ -78,6 +146,7 @@ export function flatten(steps: Step[]) {
         harmony: s.harmony,
         tuplet: s.tuplet === 3 ? 3 : undefined,
         tieIn: s.tieIn || undefined,
+        slur: s.slur || undefined,
         grace,
         dynamic,
         lyric,
@@ -95,6 +164,38 @@ export function flatten(steps: Step[]) {
   }
   return out
 }
+function samePitches(a: Draft, b: Draft, shift = 0) {
+  if (a.midi === null || b.midi === null || a.midi !== b.midi + shift) return false
+  const shifted = (b.chord ?? []).map((n) => n + shift)
+  return [...(a.chord ?? [])].sort().join() === shifted.sort().join()
+}
+
+// Edit one event without mutating the previous draft kept for undo.
+export function spliceDraft(notes: Draft[], i: number, remove: 0 | 1, note?: Draft) {
+  const data = notes.slice()
+  const prev = data[i - 1]
+  const current = data[i]
+  const next = data[i + remove]
+  const keepTie = remove && current && (note ? samePitches(current, note) : current.tieIn)
+  if (next?.tieIn && !keepTie) data[i + remove] = { ...next, tieIn: undefined }
+  const inside = current?.slur === '连奏' || slurStop(current?.slur)
+  const mark = remove ? current?.slur : inside ? '连奏' : undefined
+  if (note) {
+    note = {
+      ...note,
+      tieIn: keepTie ? current.tieIn : undefined,
+      slur: note.midi === null ? undefined : mark,
+    }
+  }
+  if (!note || note.midi === null) {
+    const { left, right } = trimSlur(prev?.slur, mark, next?.slur, !!note)
+    if (prev && left !== prev.slur) data[i - 1] = { ...prev, slur: left }
+    if (next && right !== next.slur) data[i + remove] = { ...data[i + remove], slur: right }
+  }
+  data.splice(i, remove, ...(note ? [note] : []))
+  return data
+}
+
 export function layout(draft: Draft[], width: number, shift: number, fifths = 0) {
   if (
     !Number.isInteger(width) ||
@@ -117,13 +218,7 @@ export function layout(draft: Draft[], width: number, shift: number, fifths = 0)
     if (!Number.isFinite(rest) || rest < 1 || rest > 256 * 960) throw Error('无效时值')
     if (d.tieIn) {
       const previous = result.at(-1)
-      if (
-        !previous ||
-        midi === null ||
-        previous.midi !== midi ||
-        (previous.chord ?? []).join() !== (d.chord ?? []).map((n) => n + shift).join()
-      )
-        throw Error('请检查三连音延音线两端的音高。')
+      if (!previous || !samePitches(previous, d, shift)) throw Error('请检查延音线两端的音高。')
       previous.tieOut = tieIn = true
     }
     while (rest > 0) {
@@ -154,7 +249,7 @@ export function layout(draft: Draft[], width: number, shift: number, fifths = 0)
               harmony: transposeHarmony(marks.harmony, shift, fifths),
             }
           : {}),
-        ...(!tieIn
+        ...(!elapsed
           ? {
               lyric: d.lyric,
               expression: d.expression,
@@ -180,7 +275,7 @@ export function layout(draft: Draft[], width: number, shift: number, fifths = 0)
         name: midi === null ? '休止' : !shift && d.spelling ? d.spelling : pitchName(midi, fifths),
         tieIn,
         tieOut,
-        slur: '',
+        slur: fragmentSlur(d.slur ?? '', elapsed > 0, ticks < rest),
       })
       if (result.length > 5000) throw Error('最多 5000 个事件。')
       time += ticks
@@ -259,6 +354,8 @@ export function toXml(steps: Step[], bpm: number) {
       // MusicXML separates ties used for playback from those printed on paper.
       let notations = (s.tieIn ? '<tied type="stop"/>' : '') + (s.tieOut ? '<tied type="start"/>' : '')
       if (!j) {
+        if (slurStop(s.slur)) notations += '<slur type="stop"/>'
+        if (slurStart(s.slur)) notations += '<slur type="start"/>'
         const ornament =
           s.ornament && /^(trill-mark|turn|mordent|inverted-mordent)$/.test(s.ornament)
             ? '<ornaments><' + s.ornament + '/></ornaments>'

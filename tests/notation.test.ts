@@ -4,7 +4,7 @@ import { suggested } from '../src/learning/scoreFiles'
 import { harp } from '../src/music'
 import { fullRest, writtenLength } from '../src/learning/notation'
 import { pitch, writtenPitch, type Step } from '../src/learning/score'
-import { layout, readNumbers, flatten } from '../src/learning/editor'
+import { layout, readNumbers, flatten, pdfNumbers } from '../src/learning/editor'
 import { midiParts } from '../src/learning/scoreFiles'
 import {
   duration,
@@ -145,6 +145,24 @@ test('numeric editor preserves flat, sharp, degree octave, and copied triplet', 
   expect(() => layout(flatten(tied.slice(0, 2)), 4, 0)).toThrow(/三连音/)
   expect(() => readNumbers('b0', 60)).toThrow()
 })
+test('数字简谱区分延音、圆滑线、增时线和同音再起', () => {
+  const input = '（1～1 | 1） 1 -'
+  const draft = readNumbers(pdfNumbers(input), 60)
+  expect(draft).toEqual(readNumbers('( 1 ~ 1 1 ) 1 -', 60))
+  expect(layout(draft, 4, 0).map((s) => [s.slur, s.tieIn, s.tieOut])).toEqual([
+    ['连奏起', false, true],
+    ['连奏', true, false],
+    ['连奏止', false, false],
+    ['', false, true],
+    ['', true, false],
+  ])
+  expect(readNumbers('1~1~1', 60).map((n) => !!n.tieIn)).toEqual([false, true, true])
+  for (const bad of ['1~2', '1~0', '0~0', '~1', '1~~1', '1~', "1~1'"])
+    expect(() => readNumbers(bad, 60)).toThrow(/延音线/)
+  for (const bad of ['(1)', '(1 1', '1 1)', '(1 0 1)', '((1 1))'])
+    expect(() => readNumbers(bad, 60)).toThrow(/圆滑线/)
+})
+
 test('MIDI conductor key signature and mid-note changes retain sounding pitch, time and ties', () => {
   const track = (data: number[]) => [77, 84, 114, 107, 0, 0, 0, data.length, ...data]
   const header = [77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96]

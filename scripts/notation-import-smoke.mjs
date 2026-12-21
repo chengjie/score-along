@@ -173,7 +173,25 @@ export async function notationImportSmoke(page, click) {
         note(rest, 2, triplet) +
         note(natural, 2, triplet + tied('start')) +
         note(natural, 18, tied('stop')),
-    ) + bar(2, note('<rest measure="yes"/>', 24)),
+    ) +
+      bar(2, note('<rest measure="yes"/>', 24)) +
+      bar(
+        3,
+        note(pitch, 6, tied('start')) +
+          note('<chord/>' + natural, 6, tied('start') + '<notations><slur type="start"/></notations>') +
+          note(
+            pitch,
+            6,
+            tied('stop') + '<notations><slur type="stop"/><slur type="start"/></notations>',
+          ) +
+          note('<chord/>' + natural, 6, tied('stop')) +
+          note(pitch, 6) +
+          note(pitch, 6, '<notations><slur type="stop"/></notations>'),
+      ),
+  )
+  assert.deepEqual(
+    copy.steps.slice(-4).map((n) => n.slur),
+    ['连奏起', '连奏止起', '连奏', '连奏止'],
   )
   await click('练习工具')
   await click('简谱与五线谱编辑')
@@ -183,9 +201,11 @@ export async function notationImportSmoke(page, click) {
   const xml = await readFile(await (await download).path())
   assert.match(xml.toString(), /<rest measure="yes"/)
   assert.match(xml.toString(), /<tied type="start"/)
+  assert.equal(xml.toString().match(/<slur type="start"/g)?.length, 2)
+  assert.equal(xml.toString().match(/<slur type="stop"/g)?.length, 2)
   await click('收起曲谱编辑')
   const restored = await load('副本复核', xml)
   const summary = (sheet) =>
-    sheet.steps.map((n) => [n.name, n.midi, n.length, n.tuplet, n.tieIn, n.tieOut, n.fifths])
+    sheet.steps.map((n) => [n.name, n.midi, n.length, n.tuplet, n.tieIn, n.tieOut, n.slur, n.fifths])
   assert.deepEqual(summary(restored), summary(copy))
 }

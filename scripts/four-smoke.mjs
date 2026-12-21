@@ -29,7 +29,7 @@ export async function toolsSmoke(page, click, shot) {
     await click('简谱与五线谱编辑')
     await field('编辑曲名').fill('断点恢复测试')
     // Existing calibration fixture: a held note spanning a bar line, then a rest.
-    await field('简谱输入').fill('1:5 0')
+    await field('简谱输入').fill('(1:4~1) 0')
     await click('追加简谱')
     await field('移调半音').fill('2')
     await reloadLibrary()
@@ -47,6 +47,9 @@ export async function toolsSmoke(page, click, shot) {
           )
           window.printHoles = print.querySelectorAll('.tabno,.tab-time,.slide-mark').length
           window.printHeld = print.querySelectorAll('.paper button.tied').length
+          window.printArcs = ['stavetie', 'slur', 'number-tie', 'number-slur'].map(
+            (kind) => print.querySelectorAll('.vf-' + kind + ':has(path)').length,
+          )
         }),
     )
     await click('打印谱面')
@@ -57,8 +60,9 @@ export async function toolsSmoke(page, click, shot) {
         window.printHeld,
         window.printLabels,
         window.printHoles,
+        window.printArcs,
       ]),
-      [2, 1, ['1', '1', '0'], 0],
+      [2, 1, ['1', '1', '0'], 0, [1, 1, 1, 1]],
     )
     await sizes('editor')
     await click('另存并练习')

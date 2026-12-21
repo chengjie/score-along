@@ -55,6 +55,11 @@ async function staffModes(page, click, shot) {
     assert.equal(await view.locator('.vf-tuplet').count(), triples)
     assert.equal(await view.locator('.vf-beam').count(), triples)
     assert.equal(await view.locator('.vf-slur').count(), slurs)
+    assert.equal(await view.locator('.vf-number-slur path').count(), slurs)
+    assert.equal(
+      await view.locator('.vf-number-tie path').count(),
+      await view.locator('.vf-stavetie').count(),
+    )
   }
   const rows = await paper.locator('.vf-system').count()
   assert(rows >= 3)
@@ -71,6 +76,15 @@ async function staffModes(page, click, shot) {
   await click('自动翻页')
   await check(single, expected.slice(0, 12), 4, 2)
   assert.equal(await single.locator('.vf-stavetie').count(), 1)
+  assert(
+    await single.evaluate((el) => {
+      const reader = el.closest('.single-reader').getBoundingClientRect()
+      return [...el.querySelectorAll('.numbered')].every(
+        (n) => n.getBoundingClientRect().bottom <= reader.bottom + 1,
+      )
+    }),
+    'the extra arc lanes fit on the first page',
+  )
   await shot('staff-pages')
   await click('下一页')
   await check(single, expected.slice(12), 0, 1)
