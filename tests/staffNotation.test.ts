@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { pitch, type Step } from '../src/learning/score'
-import { numberBeams, staffChunks, staffRhythm, staffSpellings } from '../src/learning/staffNotation'
+import {
+  numberBeams,
+  staffArcs,
+  staffChunks,
+  staffRhythm,
+  staffSpellings,
+} from '../src/learning/staffNotation'
 
 function slot(offset: number, change: Partial<Step> = {}): Step {
   return {
@@ -17,6 +23,32 @@ function slot(offset: number, change: Partial<Step> = {}): Step {
     ...change,
   }
 }
+
+describe('简谱和五线谱的连线', () => {
+  it('共用一个端点的两条圆滑线分别绘制，同音只在有延音标记时连接', () => {
+    const row = [
+      slot(0, { slur: '连奏起', tieOut: true }),
+      slot(1, { slur: '连奏止起', tieIn: true }),
+      slot(2, { slur: '连奏' }),
+      slot(3, { slur: '连奏止' }),
+    ]
+    expect(staffArcs(row)).toEqual({
+      ties: [{ from: 0, to: 1 }],
+      slurs: [
+        { from: 0, to: 1 },
+        { from: 1, to: 3 },
+      ],
+    })
+    expect(staffArcs(row.slice(1, 2))).toEqual({
+      ties: [{ from: -1, to: 0 }],
+      slurs: [
+        { from: -1, to: 0 },
+        { from: 0, to: 1 },
+      ],
+    })
+    expect(staffArcs(row.slice(2, 3)).slurs).toEqual([{ from: -1, to: 1 }])
+  })
+})
 
 describe('五线谱音位与临时记号', () => {
   it('调号适用于所有八度，临时记号按音位保留到本小节末，换谱号不重置', () => {

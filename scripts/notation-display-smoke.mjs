@@ -50,8 +50,12 @@ export async function notationDisplaySmoke(page, click, shot) {
   await load('时值校准', [
     n(4, 36) + n(null, 12),
     n(4, 9) + n(4, 3) + n(4, 4, triple).repeat(3) + n(null, 24),
-    n(6, 48, '<tie type="start"/>'),
-    n(6, 12, '<tie type="stop"/>') + n(null, 36),
+    n(
+      6,
+      48,
+      '<tie type="start"/><notations><slur type="start"/></notations><lyric><text>测</text></lyric>',
+    ),
+    n(6, 12, '<tie type="stop"/><notations><slur type="stop"/></notations>') + n(null, 36),
   ])
   assert.equal(await note(0).locator('.alter').textContent(), '♭')
   assert.equal(await note(0).locator('.digit').textContent(), '2')
@@ -88,9 +92,41 @@ export async function notationDisplaySmoke(page, click, shot) {
     await note(9).locator('.degree').getAttribute('data-octave'),
   )
   assert.match(await note(8).getAttribute('title'), /延音开始/)
+  assert.match(await note(8).getAttribute('title'), /圆滑线/)
   assert.match(await note(9).getAttribute('aria-label'), /保持延音/)
   assert.equal(await paper.locator('.vf-number-triplet').count(), 1)
-  assert((await paper.locator('.vf-number-tie').count()) >= 1)
+  // The two arcs share endpoints. Inspect both SVG paths and their clearance
+  // from the lyric, octave dots and each other after each reflow.
+  async function arcs(staff, numbers) {
+    const count = await note(8).evaluate((b) =>
+      b.closest('.paper').querySelector('[data-note="9"]') ? 1 : 2,
+    )
+    for (const kind of ['stavetie', 'slur', 'number-tie', 'number-slur']) {
+      const visible = kind.startsWith('number-') ? numbers : staff
+      assert.equal(await paper.locator('.vf-' + kind + ':has(path)').count(), visible ? count : 0, kind)
+    }
+    if (!numbers) return
+    const clear = await paper.locator('.vf-number-tie path').evaluateAll((paths) =>
+      paths.every((path) => {
+        const row = path.closest('.paper')
+        const tie = path.getBoundingClientRect()
+        const slur = row.querySelector('.vf-number-slur path').getBoundingClientRect()
+        const lyric = row.querySelector('.noteMarks')?.getBoundingClientRect()
+        const dots = row.querySelector('.high i').getBoundingClientRect()
+        return (
+          tie.width > 5 &&
+          tie.height > 1 &&
+          slur.height > 1 &&
+          Math.abs(tie.left - slur.left) < 1 &&
+          Math.abs(tie.right - slur.right) < 1 &&
+          (!lyric || lyric.bottom < slur.top) &&
+          slur.bottom < tie.top &&
+          tie.bottom < dots.top
+        )
+      }),
+    )
+    assert(clear, 'numbered arcs are distinct and clear of captions and octave dots')
+  }
   const geometry = async () => {
     await ready()
     await checkHarmonicaReader(reader)
@@ -131,15 +167,18 @@ export async function notationDisplaySmoke(page, click, shot) {
     assert.deepEqual(bad, [])
   }
   for (const [width, height] of [
+    [1728, 1117],
     [1220, 806],
     [940, 660],
   ]) {
     await page.setViewportSize({ width, height })
     await geometry()
+    await arcs(false, true)
     await shot('notation-numbers-' + width)
     await layer('五线谱').check()
     await paper.locator('.vf-notehead').first().waitFor()
     await geometry()
+    await arcs(true, true)
     assert.equal(await paper.locator('.vf-tuplet').count(), 1)
     assert.deepEqual(await beams(paper), mixed)
     await shot('notation-together-' + width)
@@ -152,6 +191,7 @@ export async function notationDisplaySmoke(page, click, shot) {
   await checkHarmonicaReader(reader)
   assert(await layer('五线谱').isDisabled())
   assert.equal(await paper.locator('.numbered').count(), 0)
+  await arcs(true, false)
   assert.equal(await paper.locator('.vf-tuplet').count(), 1)
   assert.match(await note(0).getAttribute('title'), /3 ♩/)
   assert.match(await note(4).getAttribute('title'), /三连音.*1\/3 ♩/)

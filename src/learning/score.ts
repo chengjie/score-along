@@ -28,6 +28,39 @@ export type Step = Marking & {
   clef?: 'treble' | 'bass' | 'alto' | 'tenor'
   tuplet?: number
 }
+
+export function slurStart(mark?: string) {
+  return mark === '连奏起' || mark === '连奏止起'
+}
+export function slurStop(mark?: string) {
+  return mark === '连奏止' || mark === '连奏止起'
+}
+
+// A new rest breaks a slur. Deleting an interior note just shortens it.
+// A shared endpoint can still belong to the slur on its other side.
+export function trimSlur(left?: string, mark?: string, right?: string, rest = true) {
+  const split = rest && mark === '连奏'
+  if (split || slurStop(mark)) left = left === '连奏' || slurStop(left) ? '连奏止' : undefined
+  if (split || slurStart(mark)) right = right === '连奏' || slurStart(right) ? '连奏起' : undefined
+  return { left, right }
+}
+
+// Split a written note across barlines without starting a new slur at each tie.
+export function fragmentSlur(mark: string, continued: boolean, split: boolean) {
+  if (mark === '连奏止起' && (continued || split)) return !continued ? '连奏止' : split ? '' : '连奏起'
+  if ((continued && mark === '连奏起') || (split && mark === '连奏止')) return '连奏'
+  return mark
+}
+
+// A chord is one event. Its slur endpoints may be on any of its heads.
+function readSlur(el: Element, previous: string | undefined, chord = false) {
+  const start = !!el.querySelector('slur[type="start"]') || (chord && slurStart(previous))
+  const stop = !!el.querySelector('slur[type="stop"]') || (chord && slurStop(previous))
+  if (start) return stop ? '连奏止起' : '连奏起'
+  if (stop) return '连奏止'
+  return previous === '连奏' || slurStart(previous) ? '连奏' : ''
+}
+
 const natural: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 function numberOf(el: Element, path: string, fallback: number) {
   const raw = el.querySelector(path)?.textContent?.trim()
@@ -156,8 +189,7 @@ export function parseMusicXML(xml: string): Step[] {
     move = { semitones: 0, degrees: 0 },
     fifths = 0,
     clef: Step['clef'] = 'treble',
-    unit = 1,
-    slurring = false
+    unit = 1
   for (const measure of root.querySelectorAll('part > measure')) {
     const offset = start
     const first = result.length
@@ -273,6 +305,7 @@ export function parseMusicXML(xml: string): Step[] {
         prev.chord.push(data.midi)
         prev.chordNames ??= []
         prev.chordNames.push(data.name)
+        prev.slur = readSlur(el, prev.slur, true)
         continue
       }
       if (!silent) {
@@ -293,10 +326,6 @@ export function parseMusicXML(xml: string): Step[] {
         (tieIn && (data.midi === null || prev?.midi !== data.midi))
       )
         throw Error('延音线的音高或起止位置不匹配')
-      const enter = !!el.querySelector('slur[type="start"]'),
-        leave = !!el.querySelector('slur[type="stop"]')
-      const slur = enter ? '连奏起' : leave ? '连奏止' : slurring ? '连奏' : ''
-      if (enter || leave) slurring = enter
       result.push({
         ...data,
         ...marks,
@@ -306,7 +335,7 @@ export function parseMusicXML(xml: string): Step[] {
         length,
         tieIn,
         tieOut,
-        slur,
+        slur: readSlur(el, prev?.slur),
         unit,
         beats,
         fifths,

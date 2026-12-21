@@ -1,6 +1,28 @@
 import { startsMeasure } from './paperRows'
 import { figureRhythm, pitchName } from './notation'
-import { writtenPitch, type Step } from './score'
+import { slurStart, slurStop, writtenPitch, type Step } from './score'
+
+// Use the same endpoints for both layers. -1 and row.length refer to the
+// left and right edges of the system when the other note is off the page.
+type Arc = { from: number; to: number }
+export function staffArcs(row: readonly Step[]) {
+  const ties: Arc[] = []
+  const slurs: Arc[] = []
+  let start: number | undefined
+  for (const [i, step] of row.entries()) {
+    if (step.tieIn) ties.push({ from: i - 1, to: i })
+    if (i === row.length - 1 && step.tieOut) ties.push({ from: i, to: i + 1 })
+
+    if (!i && (step.slur === '连奏' || slurStop(step.slur))) start = -1
+    if (slurStop(step.slur) && start !== undefined) {
+      slurs.push({ from: start, to: i })
+      start = undefined
+    }
+    if (slurStart(step.slur)) start = i
+  }
+  if (start !== undefined) slurs.push({ from: start, to: row.length })
+  return { ties, slurs }
+}
 
 type Head = { key: string; accidental?: string }
 type Spelling = {

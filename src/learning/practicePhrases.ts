@@ -1,4 +1,4 @@
-import type { Step } from './score'
+import { slurStop, type Step } from './score'
 
 export type PracticePhrase = { left: number; right: number }
 
@@ -32,7 +32,7 @@ export function practicePhrases(steps: Step[], breaths: number[] = []): Practice
         boundary = true
       // If a tie or slur crosses the proposed boundary, defer the split
       // until the next attack. Rests belong to the end of the preceding turn.
-      const joined = step.tieIn || last.tieOut || step.slur === '连奏' || step.slur === '连奏止'
+      const joined = step.tieIn || last.tieOut || step.slur === '连奏' || slurStop(step.slur)
       if (boundary && !joined) {
         phrases.push({ left, right: i - 1 })
         left = i

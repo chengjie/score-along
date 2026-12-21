@@ -7,7 +7,15 @@ import { isTauri, invoke } from '@tauri-apps/api/core'
 import { label } from '../music'
 import { keyFor, pitchName } from '../learning/notation'
 import { paperRows } from '../learning/paperRows'
-import { layout, readNumbers, flatten, pdfNumbers, type Draft } from '../learning/editor'
+import {
+  draftWidth,
+  layout,
+  readNumbers,
+  flatten,
+  pdfNumbers,
+  spliceDraft,
+  type Draft,
+} from '../learning/editor'
 import ScanScore from './ScanScore.vue'
 import { partsXML } from '../learning/parts'
 import type { Part, Sheet } from '../learning/scoreFiles'
@@ -143,12 +151,11 @@ function copy() {
   title.value = props.sheet.name + ' · 副本'
   tempo.value = props.sheet.bpm
   const s = props.sheet.steps[0]
-  width.value = [2, 3, 4, 5, 6].includes(s.beats ?? 0) && s.unit === 1 ? s.beats! : 4
+  width.value = draftWidth(s)
   root.value = 60 + (((s.fifths ?? 0) * 7 + 120) % 12)
   selected(0)
 }
 function edit(action: string) {
-  const data = notes.value.slice()
   const extra =
     rest.value || !chord.value.trim()
       ? []
@@ -178,7 +185,6 @@ function edit(action: string) {
     harmony: action === '改' ? current?.harmony : undefined,
     fingering: sameKey ? current.fingering : undefined,
     tuplet: action === '改' && current?.length === duration.value ? current.tuplet : undefined,
-    tieIn: sameKey ? current.tieIn : undefined,
     tieMarks: sameKey ? current.tieMarks : undefined,
     spelling: current?.midi === midi.value ? current.spelling : undefined,
     chordNames: current?.chord?.join() === extra.join() ? current.chordNames : undefined,
@@ -192,14 +198,9 @@ function edit(action: string) {
     grace: grace.value === '' ? undefined : +grace.value,
     tempo: speed.value === '' ? undefined : +speed.value,
   }
-  let i = index.value
-  if (action === '删') data.splice(i, 1)
-  else if (action === '改') data[i] = note
-  else {
-    i = action === '插' ? i : data.length
-    data.splice(i, 0, note)
-  }
-  change(data, i)
+  const i = action === '加' ? notes.value.length : index.value
+  const remove = action === '删' || action === '改' ? 1 : 0
+  change(spliceDraft(notes.value, i, remove, action === '删' ? undefined : note), i)
 }
 function append() {
   try {
@@ -369,6 +370,7 @@ async function print() {
           </button>
         </div>
       </details>
+      <small>同音之间加 ~ 表示延音，用括号标出圆滑线。单独的 - 将前一个音延长一拍。</small>
       <textarea
         ref="numberInput"
         aria-label="简谱输入"

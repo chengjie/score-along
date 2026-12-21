@@ -1,6 +1,6 @@
 import { pitchName } from './notation'
 import { startsMeasure } from './paperRows'
-import type { Step } from './score'
+import { fragmentSlur, trimSlur, type Step } from './score'
 import type { Sheet } from './scoreFiles'
 
 export type ScoreChange = Pick<Step, 'midi' | 'length'>
@@ -59,7 +59,6 @@ function continuation(note: Step) {
   delete note.tempo
   delete note.ornament
   delete note.grace
-  if (note.slur === '连奏起') note.slur = '连奏'
 }
 
 export function reviseScore(
@@ -76,6 +75,14 @@ export function reviseScore(
   for (const i of changes.keys()) {
     const { midi } = notes[i]
     if (midi === source[i].midi) continue
+    if (midi === null && notes[i].slur) {
+      const prev = notes[i - 1]
+      const next = notes[i + 1]
+      const { left, right } = trimSlur(prev?.slur, notes[i].slur, next?.slur)
+      notes[i].slur = ''
+      if (prev && left !== prev.slur) notes[i - 1] = { ...prev, slur: left ?? '' }
+      if (next && right !== next.slur) notes[i + 1] = { ...next, slur: right ?? '' }
+    }
     if (
       ((source[i].tieIn || source[i - 1]?.tieOut) && notes[i - 1]?.midi !== midi) ||
       ((source[i].tieOut || source[i + 1]?.tieIn) && notes[i + 1]?.midi !== midi)
@@ -128,6 +135,7 @@ export function reviseScore(
         length: split ? next - time : continued ? end - time : note.length,
         tieIn: note.tieIn || (continued && note.midi !== null),
         tieOut: note.tieOut || (split && note.midi !== null),
+        slur: fragmentSlur(note.slur, continued, split),
       }
       if (continued) {
         continuation(fragment)
@@ -136,7 +144,6 @@ export function reviseScore(
         // A previous duration edit may have moved the new pitch into a different key.
         fragment.name = pitchName(note.midi, fifths)
       }
-      if (split && fragment.slur === '连奏止') fragment.slur = '连奏'
       if (result.steps.length >= 5000) throw Error('修改后超过 5000 个音符，请缩短时值。')
       result.steps.push(fragment)
       result.origins.push(i)

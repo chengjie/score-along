@@ -19,7 +19,13 @@ import {
 } from 'vexflow/bravura'
 import type { Step } from '../learning/score'
 import { noteSpace, paperColumns } from '../learning/paperRows'
-import { numberBeams, staffChunks, staffRhythm, staffSpellings } from '../learning/staffNotation'
+import {
+  numberBeams,
+  staffArcs,
+  staffChunks,
+  staffRhythm,
+  staffSpellings,
+} from '../learning/staffNotation'
 import {
   signature,
   duration,
@@ -184,6 +190,7 @@ function noteLabel(i: number) {
     step.bar + ' 小节',
     writtenLength(step.length) + ' ♩',
     step.tieIn ? '保持延音' : step.tieOut ? '延音开始' : '',
+    step.slur ? '圆滑线（' + step.slur + '）' : '',
     upperMarks.value[i] === '换气' ? '此音前换气' : '',
     step.midi === null && !upperMarks.value[i]
       ? ''
@@ -298,6 +305,7 @@ function paint() {
   if (!visible.value.length) return
   const found: typeof positions.value = []
   const horizontal = props.rowMode || !pageMode.value
+  const compact = props.rowMode || (props.singleReader && !horizontal)
   // Use the paper reader's spacing for a whole horizontal page. Unlike a
   // printed row, it can scroll at its natural width if the notes won't fit.
   const paperLayout = props.rowMode || (props.singleReader && horizontal)
@@ -336,7 +344,7 @@ function paint() {
       // Only annotated systems reserve a lane between measure labels and
       // the engraving. Never cover a ledger line, breath mark or fingering.
       const flagged = groups.some((g) => g.some((i) => props.flags?.[globalIndex(i)]))
-      const header = props.isolated ? 0 : (props.rowMode ? 22 : 26) + (flagged ? 14 : 0)
+      const header = props.isolated ? 0 : (compact ? 22 : 26) + (flagged ? 14 : 0)
       const annotated = groups.some((g) => g.some((i) => captions.value[i]))
       const markHeight = groups.some((g) => g.some((i) => upperMarks.value[i])) ? 22 : 0
       let x = 0
@@ -364,16 +372,13 @@ function paint() {
           ctx.fillText(
             number + (showKey ? info : ''),
             x * fit + (paperLayout ? 5 : 10),
-            y + (props.rowMode ? 15 : 17),
+            y + (compact ? 15 : 17),
           )
           x += sizes[horizontal ? j : row]
         }
       }
       x = 0
-      let prev: Chord | undefined
-      let entering = ['连奏', '连奏止'].includes(props.steps[groups[0][0]].slur)
-      let slur: StaveNote[] | undefined = entering ? [] : undefined
-      let slurHasTie = false
+      const chords: Chord[] = []
       ctx.setFillStyle('#191c31').setStrokeStyle('#191c31')
       const ink: SVGGElement = ctx.openGroup('system')
       for (const [j, group] of groups.entries()) {
@@ -466,36 +471,29 @@ function paint() {
             ctx.closeGroup()
           }
           notes.forEach((n, k) => {
-            const i = group[k],
-              step = props.steps[i]
-            const current = { note: n, main: spelling(i).main }
+            const i = group[k]
             anchors.push({ x: (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2, i })
-            if (step.tieIn) drawTies(prev, current)
-            if (step.tieOut && i === groups.at(-1)?.at(-1)) drawTies(current)
-            if (step.slur === '连奏起') {
-              slur = []
-              slurHasTie = false
-            }
-            if (slur) {
-              slur.push(n)
-              slurHasTie ||= step.tieIn || step.tieOut
-            }
-            if (step.slur === '连奏止' && slur) {
-              drawSlur(slur, entering, false, slurHasTie)
-              entering = false
-              slur = undefined
-            }
-            prev = current
+            chords.push({ note: n, main: spelling(i).main })
           })
         }
         x += barWidth
       }
-      if (slur?.length) drawSlur(slur, entering, true, slurHasTie)
+      const rowSteps = anchors.map(({ i }) => props.steps[i])
+      const { ties, slurs } = staffArcs(rowSteps)
+      if (lines.value[0]) {
+        for (const { from, to } of ties) drawTies(chords[from], chords[to])
+        for (const { from, to } of slurs) {
+          const first = Math.max(0, from)
+          const notes = chords.slice(first, to + 1).map((c) => c.note)
+          const hasTie = rowSteps.slice(first, to + 1).some((s) => s.tieIn || s.tieOut)
+          drawSlur(notes, from < 0, to === chords.length, hasTie)
+        }
+      }
       ctx.closeGroup()
       // Measure the actual glyphs, including ledger lines, stems, ties and beams.
       // Keep captions outside this group so an extreme pitch cannot hit them.
       const bounds = ink.getBBox()
-      const inset = props.isolated ? 9 : props.rowMode ? 5 : 12
+      const inset = props.isolated ? 9 : compact ? 5 : 12
       const music = lines.value[0] ? Math.ceil(bounds.height * fit) + 2 * inset : 0
       ink.setAttribute(
         'transform',
@@ -503,9 +501,11 @@ function paint() {
       )
       if (fit < 1) for (const point of anchors) point.x *= fit
       const indices = anchors.map((p) => p.i)
-      const tied = !lines.value[0] && indices.some((i) => props.steps[i].tieIn || props.steps[i].tieOut)
-      const slurred = !lines.value[0] && indices.some((i) => props.steps[i].slur)
-      const triplets = !lines.value[0] && indices.some((i) => props.steps[i].tuplet === 3)
+      // Keep the numbered layer complete in combined view and on printed sheets.
+      const showSigns = lines.value[1] || !lines.value[0]
+      const tied = showSigns && ties.length > 0
+      const slurred = showSigns && slurs.length > 0
+      const triplets = showSigns && rowSteps.some((s) => s.tuplet === 3)
       const signsHeight = (tied ? 10 : 0) + (slurred ? 11 : 0) + (triplets ? 15 : 0)
       const topSigns = y + header + markHeight + music + (annotated ? 23 : 0)
       const pad = topSigns + signsHeight - y - header
@@ -553,12 +553,13 @@ function paint() {
           ctx.stroke()
         }
       }
-      // Without a staff, engrave ties, phrasing and triplets in separate
-      // lanes above the octave dots. Show half arcs at system boundaries.
+      // Separate lanes keep slurs, triplets and ties clear of the octave dots.
       if (signsHeight) {
         let lane = topSigns
         ctx.setStrokeStyle('#574484').setFillStyle('#43316c').setLineWidth(1.25)
-        const arc = (start: number, end: number, cls: string) => {
+        const arc = (from: number, to: number, cls: string) => {
+          const start = anchors[from]?.x ?? 1
+          const end = anchors[to]?.x ?? x * fit - 1
           ctx.openGroup(cls)
           ctx.beginPath()
           ctx.moveTo(start, lane + 9)
@@ -567,16 +568,7 @@ function paint() {
           ctx.closeGroup()
         }
         if (slurred) {
-          let start: number | undefined
-          for (const { i, x } of anchors) {
-            const mark = props.steps[i].slur
-            if (mark === '连奏起') start = x
-            if (mark === '连奏止') {
-              arc(start ?? 1, x, 'number-slur')
-              start = undefined
-            } else if (mark === '连奏' && start === undefined) start = 1
-          }
-          if (start !== undefined) arc(start, w - 1, 'number-slur')
+          for (const { from, to } of slurs) arc(from, to, 'number-slur')
           lane += 11
         }
         if (triplets) {
@@ -602,11 +594,7 @@ function paint() {
           }
           lane += 15
         }
-        if (tied)
-          anchors.forEach(({ i, x }, index) => {
-            if (props.steps[i].tieIn) arc(anchors[index - 1]?.x ?? 1, x, 'number-tie')
-            if (props.steps[i].tieOut && index === anchors.length - 1) arc(x, w - 1, 'number-tie')
-          })
+        if (tied) for (const { from, to } of ties) arc(from, to, 'number-tie')
       }
       if (captionHeight && horizontal) {
         let split = 0
@@ -620,7 +608,7 @@ function paint() {
           ctx.stroke()
         }
       }
-      y += header + pad + captionHeight + (props.isolated ? 0 : props.rowMode ? 3 : 10)
+      y += header + pad + captionHeight + (props.isolated ? 0 : compact ? 3 : 10)
     }
     renderer.resize(w + 6, y)
     if (props.isolated) {
