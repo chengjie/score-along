@@ -1,43 +1,15 @@
 import { chromium } from 'playwright'
-import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
+import { serveBuild } from './smoke-server.mjs'
 import { vocalSmoke } from './vocal-smoke.mjs'
 import { captureSmoke } from './capture-smoke.mjs'
 import assert from 'node:assert/strict'
-const server = createServer(async (req, res) => {
-  const path = req.url === '/' ? '/index.html' : req.url
-  if (
-    !/^\/(index\.html|mark\.svg|reed-input\.js|assets\/[\w-]+\.(?:js|css)|samples\/[\w-]+\.wav)$/.test(
-      path,
-    )
-  ) {
-    res.writeHead(404)
-    res.end()
-    return
-  }
-  res.setHeader(
-    'Content-Type',
-    {
-      html: 'text/html',
-      svg: 'image/svg+xml',
-      css: 'text/css',
-      js: 'application/javascript',
-      wav: 'audio/wav',
-    }[path.split('.').at(-1)],
-  )
-  try {
-    res.end(await readFile('dist' + path))
-  } catch {
-    res.writeHead(404)
-    res.end()
-  }
-})
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
   args: ['--mute-audio'],
 })
+let server
 try {
+  server = await serveBuild()
   const page = await browser.newPage({ viewport: { width: 1220, height: 806 } })
   page.setDefaultTimeout(5000)
   const errors = []
@@ -54,7 +26,7 @@ try {
       },
     })
   })
-  await page.goto('http://127.0.0.1:' + server.address().port)
+  await server.open(page)
   const click = (t) => page.getByRole('button', { name: t, exact: true }).click()
   await captureSmoke(page, click, async () => {})
   // A late stream ending should still allow review, never an automatic save.
@@ -106,6 +78,6 @@ try {
   assert.deepEqual(errors, [])
   console.log('Worklet path passed')
 } finally {
+  server?.close()
   await browser.close()
-  server.close()
 }

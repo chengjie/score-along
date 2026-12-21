@@ -2,7 +2,8 @@ import { captureSmoke, nativeSmoke } from './capture-smoke.mjs'
 import { sampleSmoke } from './sample-smoke.mjs'
 import { toneSmoke } from './tone-smoke.mjs'
 import { chromium } from 'playwright'
-import { resolve, join } from 'node:path'
+import { join } from 'node:path'
+import { serveBuild } from './smoke-server.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 
@@ -12,20 +13,15 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
   args: ['--mute-audio'],
 })
+let server
 try {
+  server = await serveBuild()
   const page = await browser.newPage({ viewport: { width: 1220, height: 806 } })
   page.setDefaultTimeout(4000)
   const errors = []
   page.on('pageerror', (e) => {
     console.log(e.message)
     errors.push(e.message)
-  })
-  await page.route('**/*', async (route) => {
-    const url = new URL(route.request().url())
-    if (url.origin !== 'https://scorealong.local') return route.abort()
-    const path = resolve('dist', '.' + (url.pathname === '/' ? '/index.html' : url.pathname))
-    if (!path.startsWith(resolve('dist') + '/')) return route.abort()
-    return route.fulfill({ path })
   })
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -36,7 +32,7 @@ try {
       },
     })
   })
-  await page.goto('https://scorealong.local/')
+  await server.open(page)
   const click = (text) => page.getByRole('button', { name: text, exact: true }).click()
   const shot = async (name) =>
     page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
@@ -102,5 +98,6 @@ try {
     console.log('Score workspace checks passed')
   }
 } finally {
+  server?.close()
   await browser.close()
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installTestInput } from './score-test-input.mjs'
+import { installScoreInput } from './score-test-input.mjs'
 
 export async function scoreRegisterSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -34,13 +34,10 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await register.inputValue(), 'original')
   await register.selectOption('lower')
   await line.getByText('A3', { exact: true }).waitFor()
-  await page.evaluate(installTestInput, 220)
-  const release = async () => {
-    assert.equal(await page.evaluate(() => window.line.readyState), 'ended')
-    await page.evaluate(() => window.inputContext.close())
-  }
-  async function testTake(wantLabel, pass) {
-    await click('开始评分')
+  const mic = await installScoreInput(page)
+  async function testTake(wantLabel, hz, pass) {
+    await mic.start(hz)
+    await page.clock.runFor(400)
     await line.getByText(new RegExp('实唱\\s*' + wantLabel)).waitFor()
     assert(await register.isDisabled())
     const marker = trace.locator('circle')
@@ -57,24 +54,18 @@ export async function scoreRegisterSmoke(page, click, shot) {
       assert((await trace.boundingBox()).width >= 100)
       await shot('voice-live-trace')
     }
-    await page.waitForFunction(
-      () =>
-        document.querySelector('.judge .report') &&
-        !document.querySelector('.transport .start').disabled,
-    )
-    await release()
+    const report = await mic.finish(1600)
     assert.equal(await trace.count(), 0)
-    const score = Number((await grade.locator('.report').innerText()).match(/本段\s*(\d+)\s*分/)[1])
-    assert(pass ? score >= 85 : score < 50, 'unexpected score ' + score)
+    assert.equal(report, pass ? '本段 100 分' : '本段 35 分', await grade.innerText())
   }
-  await testTake('A3', true)
+  await testTake('A3', 220, true)
   assert.equal(await recent.count(), 0)
   assert.equal(await note.getAttribute('data-grade'), 'good')
   assert.match(await note.getAttribute('aria-label'), /实唱 A3/)
   await shot('voice-lower')
   await register.selectOption('original')
   assert.equal(await recent.count(), 0)
-  await testTake('A3', false)
+  await testTake('A3', 220, false)
   assert.equal(await note.getAttribute('data-grade'), 'miss')
   await note.click()
   const selectedError = grade.locator('.status.issue')
@@ -96,29 +87,30 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await note.getAttribute('data-grade'), null)
   await register.selectOption('free')
   assert.equal(await recent.count(), 0)
-  await testTake('A3', true)
+  await testTake('A3', 220, true)
   await register.selectOption('lower')
   await transpose.selectOption('2')
   assert.equal(await recent.count(), 0)
   await line.getByText('B3', { exact: true }).waitFor()
-  await page.evaluate(() => (window.inputHz = 220 * Math.pow(2, 2 / 12)))
+  const b3 = 220 * Math.pow(2, 2 / 12)
   await page.setViewportSize({ width: 940, height: 660 })
-  await testTake('B3', true)
+  await testTake('B3', b3, true)
   await shot('voice-lower-transposed')
   assert(await grade.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   assert.match(await note.getAttribute('aria-label'), /实唱 B3/)
   await mode.selectOption('wait')
-  await click('开始等音')
-  await grade.getByText(/等音完成 · 1 音 · 0 处曾偏离目标/).waitFor()
-  await release()
+  await mic.start(b3, { wait: true })
+  // Wait mode has its own two-beat lead-in even with count-in turned off.
+  await page.clock.runFor(1600)
+  assert.match(await grade.innerText(), /等音完成 · 1 音 · 0 处曾偏离目标/)
+  await mic.released()
   await transpose.selectOption('0')
   await mode.selectOption('ramp')
   await click('提速设置')
   await field('起始速度').fill('80')
   await field('起始速度').press('Enter')
   await click('关闭提速设置')
-  await page.evaluate(() => (window.inputHz = 440))
-  await testTake('A4', false)
+  await testTake('A4', 440, false)
   assert(await grade.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.clientHeight <= 42))
   assert((await selectedError.boundingBox()).width > 90)
   assert(await selectedError.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
@@ -132,13 +124,22 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await field('跟谱速度').inputValue(), '60')
   assert.equal(await dialog.count(), 0)
   assert.equal(await note.getAttribute('data-grade'), null)
+  // A genuine gap must still abort grading and release the track.
+  await mic.start(220)
+  await page.clock.runFor(320)
+  await page.clock.fastForward(448)
+  assert.match(await grade.innerText(), /采集不连续，本次未计分/)
+  assert.equal(await grade.locator('.report').count(), 0)
+  await mic.released()
   // Switching away from a running take must release the input and must
   // not promote an incomplete take to an assessment or save it.
   assert.equal(await mode.locator('option[value=memory]').count(), 0)
-  await click('开始评分')
+  await mic.start(440)
+  await page.clock.runFor(240)
   await trace.locator('circle').waitFor()
   await click('我的曲谱')
-  await release()
+  await mic.released()
+  await mic.restore()
   await click('返回看谱')
   await actor.selectOption('piano')
   assert.match(await note.getAttribute('aria-label'), /第 49 键/)
