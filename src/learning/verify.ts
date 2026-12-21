@@ -395,6 +395,11 @@ export async function verifyDesktop(phase: (name: string) => void) {
       rows[1].getBoundingClientRect().bottom - mount.getBoundingClientRect().top > 560
     )
       throw Error('Library toolbar or compact layout')
+    const allowsMenu = (el: Element) =>
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+    const search = mount.querySelector('.search input')
+    if (allowsMenu(rows[0]) || !search || !allowsMenu(search))
+      throw Error('Expected the native context menu only in the search field')
   } finally {
     library.unmount()
     actions.remove()
