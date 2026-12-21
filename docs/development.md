@@ -1,6 +1,6 @@
 # 开发说明
 
-[项目首页](../README.md) · [使用指南](guide.md) · [版本、签名与升级](../RELEASE.md) · [界面约定](../UI.md)
+[项目首页](../README.md) · [分支、提交与合并](../CONTRIBUTING.md) · [使用指南](guide.md) · [版本、签名与升级](../RELEASE.md) · [界面约定](../UI.md)
 
 ## 本地运行
 
