@@ -1,71 +1,63 @@
 # ScoreAlong（循谱）开发与贡献规范
 
-**从最新的 `main` 开短期分支，一个拉取请求（PR）解决一个问题。** 维护者和外部贡献者都走 PR。合并前通过检查，默认在 GitHub 选择 **Squash and merge**，让主线上的一次提交对应一次可独立回退的改动。
+**在 `score-along/` 里切换版本分支。一个问题一次提交，一个版本一个分支、一个主线 PR、一个标签。** 同一批修复、功能和文档改动在同一版本分支上完成，不为单个任务新建分支、临时开发目录或额外的 Git 工作树。
 
-[创建分支](#创建分支) · [提交代码](#提交代码) · [发起与评审-pr](#发起与评审-pr) · [合并与清理](#合并与清理) · [回退与发布](#回退与发布)
+以 1.0.1 为例，从最新的 `main` 创建 `release/1.0.1`，分次提交本批改动，统一提 PR 合回 `main`。主线检查通过后，在这次合并提交上打 `v1.0.1` 标签，再清理版本分支。
+
+[切换版本分支](#切换版本分支) · [提交代码](#提交代码) · [准备版本并发起 PR](#准备版本并发起-pr) · [合并与打标签](#合并与打标签) · [清理与回退](#清理与回退)
 
 ## 开始之前
 
 - 先读[开发说明](docs/development.md)和[界面约定](UI.md)。用内置谱例或模拟数据测试。开发版和正式版共用应用标识，避免操作日常曲库。
-- 小修复或文档改正可以直接开 PR。新功能、存储迁移、影响现有练习方式的改动先开 Issue，写明使用场景、预期行为和验收方法。功能应服务于选谱、读谱、练习或点评。
+- 小修复或文档改正可直接纳入当前版本。新功能、存储迁移、影响现有练习方式的改动先开 Issue，写明使用场景、预期行为和验收方法。功能应服务于选谱、读谱、练习或点评。
 - 报告问题时写明 macOS、芯片、应用版本、复现步骤、预期和实际结果。谱面问题附小节、拍号、速度和声部，音频问题附设备、采样率和耳机使用情况。安全问题按 [SECURITY.md](SECURITY.md) 私下报告。
 
-## 创建分支
+## 切换版本分支
 
-本项目采用 [GitHub Flow](https://docs.github.com/en/get-started/using-github/github-flow)。长期维护 `main`，日常工作从主线切出短期分支。不要直接向主仓库的 `main` 推送或强推。
+长期维护 `main`，每批开发选定一个未发布的目标版本 `X.Y.Z`。按[语义化版本](https://semver.org/lang/zh-CN/)选择版本号。以 1.0.0 为起点，兼容修复和小优化用 1.0.1，兼容的新功能用 1.1.0，破坏兼容性的改动用 2.0.0。紧急修复也走版本分支和相同检查流程。不要直接向主仓库的 `main` 推送或强推。
 
-分支名用 `类型/英文短语`，小写单词用连字符分隔。有 Issue 时可带编号，例如 `fix/42-staff-ties`。常用类型和提交标题保持一致。
+### 在原目录继续开发
 
-| 工作 | 分支示例 | 提交或 PR 标题示例 |
-| --- | --- | --- |
-| 新功能 | `feat/phrase-loop` | `feat(practice): 支持按乐句循环` |
-| 修复 | `fix/staff-ties` | `fix(notation): 修复跨行延音线断开` |
-| 重构 | `refactor/score-meter` | `refactor(score): 统一变拍小节的时值计算` |
-| 测试 | `test/octave-scoring` | `test(vocal): 覆盖低八度演唱评分` |
-| 文档 | `docs/import-guide` | `docs(guide): 补充 MXL 导入步骤` |
-| 持续集成 | `ci/mac-checks` | `ci(mac): 并行执行构建和浏览器测试` |
-
-性能优化用 `perf`，依赖与打包用 `build`，一般维护用 `chore`，撤销改动用 `revert`。紧急修复走 `fix/…` 和相同检查流程。
-
-### 有主仓库写权限
-
-在仓库根目录用 `git status -sb` 和 `git remote -v` 核对工作区与远程地址。工作区干净、`origin` 指向 `chengjie/score-along` 时，按下面的示例开分支。已有未提交的工作请先看[当前目录已有改动](#当前目录已有改动)。
+以下命令都在 `score-along/` 根目录执行，假设 `origin` 指向 `chengjie/score-along`。每次开始工作先核对当前分支、已有改动、主线差异和目标版本。使用 Fork 时见[从 Fork 贡献](#从-fork-贡献)。
 
 ```sh
+git status -sb
+git remote -v
 git fetch origin --prune
-git switch --no-track -c fix/staff-ties origin/main
+git rev-list --left-right --count HEAD...origin/main
+git branch -a --list 'release/1.0.1' 'origin/release/1.0.1'
+git tag --list v1.0.1
+git ls-remote --tags origin refs/tags/v1.0.1
 ```
 
-### 从 Fork 贡献
+如果该版本已发布，保留原标签，另选新版本号。切换前先[处理已有改动](#当前目录已有改动)，再按目标分支状态选择一项操作。
 
-先在 GitHub 上 Fork 项目并克隆自己的副本。`origin` 指向自己的 Fork，`upstream` 指向主仓库。仅在首次配置且没有同名远程时执行第一行。
+| 分支状态 | 操作 |
+| --- | --- |
+| 已在 `release/1.0.1` | 直接继续本版下一项工作 |
+| 本地已有，当前在别的分支 | `git switch release/1.0.1` |
+| 仅远程已有 | `git switch --track origin/release/1.0.1` |
+| 本地和远程都没有，准备开始新版本 | `git switch --no-track -c release/1.0.1 origin/main` |
 
-```sh
-git remote add upstream https://github.com/chengjie/score-along.git
-git fetch upstream --prune
-git switch --no-track -c fix/staff-ties upstream/main
-```
-
-后文涉及同步和比较主线时，把 `origin/main` 换成 `upstream/main`，并使用 `git fetch upstream --prune`。**推送工作分支仍用 `origin`**。参见 [GitHub 的 Fork 配置说明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/configuring-a-remote-repository-for-a-fork)。
+本地和远程都有该版本分支时，在干净的版本分支上执行 `git merge --ff-only origin/release/1.0.1` 同步。若无法快进，先核对两边各自的提交，保留双方的工作。
 
 ### 当前目录已有改动
 
-如果刚在 `main` 上开始写本次功能，先用 `git fetch origin --prune` 更新远程信息，再用 `git rev-list --left-right --count HEAD...origin/main` 比较。两个计数都是 0 且修改全属本次任务时，用 `git switch -c fix/staff-ties` 把修改带到新分支。
+已经在目标版本分支上时保留未提交内容，按问题分开暂存。若刚在 `main` 上开始本版工作，确认本地与远程主线一致、版本分支尚不存在且修改都属于本版后，可用 `git switch -c release/1.0.1` 带着修改切到新分支。
 
-如果已有其他任务，保留原目录，改用独立工作树。下面的命令替代上面的切换分支步骤。每个新工作树首次使用时单独安装依赖。
+需要切换版本时，先在原版本分支提交已完成的工作，或用 `git stash push -u -m "release/1.0.1 未完成的改动"` 保存未完成的工作。回到原分支后用 `git stash list` 核对记录，再用 `git stash apply` 指定对应记录恢复。不要用 `git reset --hard`、`git clean` 或批量还原来腾空工作区。
 
-```sh
-git fetch origin --prune
-git worktree add --no-track -b fix/staff-ties ../score-along-staff-ties origin/main
-cd ../score-along-staff-ties
-npm ci --ignore-scripts
-```
+### 从 Fork 贡献
 
-不要用 `git reset --hard`、`git clean` 或批量还原来腾空工作区。
+按 [GitHub 的 Fork 配置说明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/configuring-a-remote-repository-for-a-fork) 将自己的 Fork 设为 `origin`，主仓库设为 `upstream`。用 `git fetch upstream --prune` 更新主仓库引用，与维护者确认本版目标分支。
+
+首次参与该版本时，从主仓库已有的版本分支创建本地同名分支，例如 `git switch --no-track -c release/1.0.1 upstream/release/1.0.1`。提交后推送到自己的 `origin`，向主仓库的 `release/1.0.1` 提交贡献 PR。由维护者汇总本版改动，统一向 `main` 提一个版本 PR。
 
 ## 提交代码
 
 标题遵循[约定式提交](https://www.conventionalcommits.org/zh-hans/v1.0.0/)，格式为 `类型(范围): 动作和结果`，范围可省略。中文和英文均可。一次提交只做一件事，修复和对应回归测试可以一起提交。说明复杂改动的原因、兼容性和验证办法。破坏兼容性的改动在类型或范围后加 `!`，正文说明迁移路径，并用 `BREAKING CHANGE:` 脚注描述影响。
+
+同一分支可以包含多次提交，例如 `fix(notation): 修复跨行延音线断开` 和 `docs(guide): 补充 MXL 导入步骤`。常用类型还有 `feat`、`refactor`、`test`、`ci`、`perf`、`build`、`chore` 和 `revert`。
 
 ### 验证改动
 
@@ -95,7 +87,7 @@ npm run check
 npm run check:public
 ```
 
-检查通过并确认暂存差异后再提交。推送前确认当前分支和将公开的全部提交。若仍在 `main` 或发现无关提交，先停下核对分支。
+确认当前处于目标版本分支，检查通过并核对暂存差异后再提交。推送前检查本版全部提交和改动。Fork 贡献者将下方的比较基准 `origin/main` 换成 `upstream/release/1.0.1`。
 
 ```sh
 git commit -m "fix(notation): 修复跨行延音线断开"
@@ -107,40 +99,56 @@ git diff --stat origin/main...HEAD
 
 `check:public` 读取工作区中已跟踪及未忽略的新文件。还要审阅暂存内容、历史提交、日志和截图。不得公开个人曲谱、录音、备份、凭证、模型权重、本机私人路径和构建产物。保留依赖锁文件。引入第三方代码或素材时，更新[来源清单](licenses/SOURCES.md)，注明版本、许可、署名与修改内容。
 
-确认无误后，首次执行 `git push -u origin HEAD`，将当前工作分支推到自己的可写远程，并建立跟踪关系。
+确认无误后，首次执行 `git push -u origin HEAD`，将当前版本分支推到自己的可写远程。后续在同一分支按问题提交，用 `git push` 更新远程分支。
 
-## 发起与评审 PR
+## 准备版本并发起 PR
 
-1. 在 GitHub 选择 `chengjie/score-along` 的 `main` 作为目标，来源选自己的工作分支。标题按提交格式填写。设计尚未定稿时先开 Draft PR。
-2. 按 [PR 模板](.github/pull_request_template.md) 写清问题、变化、复现方式、已跑和未跑的检查。关联已有 Issue，确实解决该问题时可写 `Closes #42`。界面改动附脱敏前后对比，数据改动说明兼容性和恢复办法。
-3. 收到评审意见后，在原分支追加修改和测试，用 `git push` 更新同一个 PR。不要重写他人已使用的提交历史。
-4. 需要同步主线或处理冲突时，确认工作区干净，在工作分支执行 `git fetch origin --prune` 和 `git merge origin/main`。逐个解决冲突，用 `git add -- 文件路径` 标记后执行 `git merge --continue`。无法确认时用 `git merge --abort` 退出本次合并。同步后重新验证并推送。
+日常开发保留原版本号。本批工作完成后，维护者在 `release/1.0.1` 上运行版本脚本，参数使用三段数字，不带 `v`。核对下列五个文件，按[发布说明](RELEASE.md#从源码验证)重新构建并验证。
 
-## 合并与清理
+```sh
+node scripts/version.mjs 1.0.1
+node scripts/version.mjs --check
+git diff -- package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json
+```
+
+1. 将版本文件按[暂存和推送](#暂存和推送)的步骤提交并推送，例如 `chore(release): 同步 1.0.1 版本号`。
+2. 从 `release/1.0.1` 向 `chengjie/score-along:main` 发起本版唯一的主线 PR，例如 `chore(release): 发布 1.0.1，修复谱面显示和录音问题`。若已有本版 PR，直接更新。
+3. 按 [PR 模板](.github/pull_request_template.md) 逐项列出改动、复现方式、已跑和未跑的检查。关联已有 Issue，确实解决该问题时可写 `Closes #42`。界面改动附脱敏前后对比，数据改动说明兼容性和恢复办法。
+4. 收到评审意见后，在同一分支追加修改和测试并推送。需要同步主线时，在干净的版本分支执行 `git fetch origin --prune` 和 `git merge origin/main`。逐个解决冲突，用 `git add -- 文件路径` 标记后执行 `git merge --continue`。无法确认时用 `git merge --abort` 退出本次合并。同步后重新验证并推送。
+
+## 合并与打标签
 
 维护者按下列条件决定是否合并。单人维护时逐项自查，多人协作时请另一位熟悉该模块的贡献者评审。外部贡献由维护者复核。
 
-- 比对 PR 的 **Files changed** 和需求。确认测试覆盖原问题，隐私、素材许可、数据兼容性已核对，阻塞意见已解决。
+- 比对 PR 的 **Files changed** 和本版需求。确认版本号与分支一致、测试覆盖各项改动，隐私、素材许可、数据兼容性已核对，评审意见已处理。
 - 确认最新改动的 [macOS checks](.github/workflows/check.yml) 两项均通过。`verify` 负责公开文件检查、常规测试、Mac 构建和发布预检，`browser` 负责基础界面和专项测试。失败时先查日志，偶发失败记录原因和重跑结果。新增提交后重新检查。
-- 默认选择 [Squash and merge](https://docs.github.com/en/pull-requests/reference/pull-request-merges)。核对最终标题、正文和共同作者署名。合并后检查 `main` 上的工作流结果。合并代码与发布版本分开进行。
+- 默认选择 [Squash and merge](https://docs.github.com/en/pull-requests/reference/pull-request-merges)。核对最终标题、正文和共同作者署名。确认 PR 状态为 **Merged**，记录版本分支合入前的最后一个提交和 GitHub 在 `main` 上生成的合并提交。前者用于清理分支，后者用于打标签。
 
-确认 PR 状态为 **Merged**，核对 `git rev-parse fix/staff-ties` 与 PR 合入前的最后一个源提交一致。确认远程分支也没有后续提交，再用 GitHub 的 **Delete branch** 清理自己的远程工作分支。
-
-使用独立工作树时，先在原目录检查 `git -C ../score-along-staff-ties status -sb`，确认所有工作均已合入且没有待保留文件后，用 `git worktree remove ../score-along-staff-ties` 释放分支。若原目录仍有人工作，暂缓同步与清理。
-
-回到原仓库的干净工作区，快进同步本地主线。若快进失败，先检查本地独有的提交。
+在同一目录确认工作区干净，切回 `main` 并快进同步。若快进失败，先检查本地独有的提交。
 
 ```sh
 git switch main
 git fetch origin --prune
 git merge --ff-only origin/main
+git log -1 --oneline
 ```
 
-同步成功后，用 `git branch -d fix/staff-ties` 清理本地分支。Squash 会产生新的提交，Git 可能判定原分支尚未合并。仅在已核对上述提交、确认无需保留原分支时，才可对该单个分支使用 `git branch -D fix/staff-ties`。有疑问就保留分支。后续工作从更新后的主线重新开始。
+确认本版合并提交在 `main` 上的 `verify` 和 `browser` 均通过。核对该提交的应用版本为 `1.0.1`，本地和远程均无同名标签后，创建并仅推送本版的带注释标签。下例假设 `HEAD` 正是本版合并提交。若主线已有后续提交，将命令中的 `HEAD` 换成本版合并提交的完整哈希。
 
-## 回退与发布
+```sh
+git tag -a v1.0.1 -m "ScoreAlong 1.0.1" HEAD
+git push origin refs/tags/v1.0.1
+git ls-remote --tags origin 'refs/tags/v1.0.1^{}'
+```
 
-- **回退**时从最新主线创建 `revert/…` 分支，用 `git revert --no-commit <主线上的 Squash 提交哈希>` 生成反向差异。检查和测试后按 `revert(范围): 撤销…` 提交并发起 PR。涉及数据迁移时单独制定恢复办法，代码回退不会自动还原用户数据。
-- **发布**由维护者单独开 PR，日常改动保持版本号不变。按[语义化版本](https://semver.org/lang/zh-CN/)选择三段数字版本。兼容修复升修订号，兼容的新功能升次版本号，破坏兼容性升主版本号。运行 `node scripts/version.mjs X.Y.Z` 同步版本文件，按 [RELEASE.md](RELEASE.md) 验证。合入后在通过检查的主线提交上创建 `vX.Y.Z` 标签，保留已有标签和发布记录。
+最后一行应返回本版合并提交的哈希。保留所有已发布标签，不移动、覆盖或复用。标签标记源码版本，安装包签名、公证与对外分发另按 [RELEASE.md](RELEASE.md) 执行。
+
+## 清理与回退
+
+标签推送并核验后，用 `git rev-parse release/1.0.1` 和 `git ls-remote --heads origin refs/heads/release/1.0.1` 核对本地、远程分支都停在 PR 合入前的最后一个源提交。若有新增提交，先保留并核查。
+
+确认无待保留的改动后，用 GitHub 的 **Delete branch** 删除远程版本分支。在本地 `main` 上执行 `git fetch origin --prune` 和 `git branch -d release/1.0.1`。Squash 会生成新提交，若 Git 判定源分支尚未合并，仅在上述核对无误后才可用 `git branch -D release/1.0.1` 删除该分支。下一批开发从最新主线开始。
+
+已发布版本需要回退时，在下一版本分支上处理。只撤销一项改动时，针对该项修正并补回归测试。撤销整个 Squash 提交会同时回退本版所有改动及版本号，需核对反向差异、重新设置更高的新版本号，按相同流程合并和打标签。涉及数据迁移时单独制定恢复办法，代码回退不会自动还原用户数据。
 
 提交贡献表示你有权依照本项目的 [MIT 许可证](LICENSE) 提供该贡献。独立许可的部分请在 PR 中列明。
