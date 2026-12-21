@@ -121,10 +121,10 @@ export class VocalTransport {
           if (!ready || this.closed) return
           last = performance.now()
           const start = at - origin - lag
+          if (start + x.length / c.sampleRate <= 0 || start >= length) return
           if (expected ? Math.abs(expected - at) > 0.12 : start > 2048 / c.sampleRate)
             return interrupted()
           expected = at + x.length / c.sampleRate
-          if (start + x.length / c.sampleRate < 0) return
           if (this.clip) copyInput(this.clip, x, c.sampleRate, start)
           for (let i = 0; i < x.length; i += 1024) {
             const part = x.subarray(i, i + 1024)
@@ -135,7 +135,9 @@ export class VocalTransport {
             live.push(window, o.start + centre)
           }
         }
-        const detach = await tapInput(c, stream, consume, interrupted)
+        const outsideTake = (from: number, to: number) =>
+          !ready || to <= origin + lag || from >= origin + lag + length
+        const detach = await tapInput(c, stream, consume, interrupted, outsideTake)
         if (this.closed) {
           detach()
           return

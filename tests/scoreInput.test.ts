@@ -84,6 +84,19 @@ test.each(['停发', '重复帧', '丢帧'])('输入%s时只中断一次，迟�
   expect(node.port.close).toHaveBeenCalledOnce()
 })
 
+test('评分预备时允许重新预热，缺口跨入评分区间则拒绝', async () => {
+  const { ctx, stream, fail, send } = setup()
+  const read = vi.fn()
+  const stop = await tapScoreInput(ctx, stream, read, fail, undefined, (now) => now < 200)
+  send(0)
+  send(3)
+  expect(fail).not.toHaveBeenCalled()
+  expect(read.mock.calls.at(-1)![0]).toBeGreaterThan(140)
+  send(5)
+  expect(fail).toHaveBeenCalledOnce()
+  stop()
+})
+
 test('兼容模式以输入首帧对齐，消除小幅调度抖动，同时拦截整包缺失', async () => {
   const { ctx, stream, fail, node, context } = setup(48000, true)
   const times: number[] = []
@@ -100,4 +113,17 @@ test('兼容模式以输入首帧对齐，消除小幅调度抖动，同时拦�
   expect(fail).toHaveBeenCalledOnce()
   stop()
   expect(node.onaudioprocess).toBeNull()
+})
+
+test.each([2, 2.5, 3])('预备期跳帧，录音从第 %s 包开始时只检查实际覆盖范围', async (start) => {
+  const { ctx, stream, fail, send } = setup()
+  const downbeat = 3 + (start * 2048) / ctx.sampleRate
+  const read = vi.fn()
+  const stop = await tapInput(ctx, stream, read, fail, (_, to) => to <= downbeat)
+  send(0)
+  send(3)
+  expect(fail).toHaveBeenCalledTimes(start === 3 ? 0 : 1)
+  send(5)
+  expect(fail).toHaveBeenCalledOnce()
+  stop()
 })

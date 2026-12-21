@@ -76,12 +76,13 @@ export class PhraseRecorder {
         if (!current() || this.origin === undefined || !this.data) return
         last = performance.now()
         const from = time - this.origin
+        const until = time + block.length / context.sampleRate
+        const end = Math.ceil((until - this.origin) * rate - 1e-7)
+        if (end <= this.firstSample || this.length >= this.lastSample) return
         // Joining mid-phrase has no count-in. Allow one block for the input to start.
         const lateStart = from - this.firstSample / rate > 2048 / context.sampleRate
         if (expected ? Math.abs(time - expected) > 0.12 : lateStart) return interrupted()
-        expected = time + block.length / context.sampleRate
-        const end = Math.ceil((expected - this.origin) * rate - 1e-7)
-        if (end <= this.firstSample) return
+        expected = until
         copyInput(
           this.data.subarray(0, this.lastSample),
           block,
@@ -91,7 +92,11 @@ export class PhraseRecorder {
         )
         this.length = Math.max(this.length, Math.min(end, this.lastSample))
       }
-      const detach = await tapInput(context, stream, consume, interrupted)
+      const outsideTake = (from: number, to: number) =>
+        this.origin === undefined ||
+        to <= this.origin + this.firstSample / rate ||
+        from >= this.origin + this.lastSample / rate
+      const detach = await tapInput(context, stream, consume, interrupted, outsideTake)
       if (!current()) return detach()
       this.detach = detach
       last = performance.now()

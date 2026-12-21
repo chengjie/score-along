@@ -185,6 +185,7 @@ export async function tapInput(
   input: MediaStream,
   consume: (a: Float32Array, t: number) => void,
   interrupted: () => void,
+  outsideTake?: (from: number, to: number) => boolean,
 ) {
   const src = ctx.createMediaStreamSource(input)
   let next: number | undefined
@@ -196,13 +197,14 @@ export async function tapInput(
   }
   function receive(block: Float32Array, frame: number) {
     if (!active) return
-    if (
-      !Number.isSafeInteger(frame) ||
-      frame < 0 ||
-      !block.length ||
-      (next !== undefined && frame !== next)
-    )
-      return fail()
+    if (!Number.isSafeInteger(frame) || frame < 0 || !block.length) return fail()
+    if (next !== undefined && frame !== next) {
+      // A discontinuity wholly in the count-in or after the recorded interval
+      // has no samples in the take. A gap crossing either boundary still fails.
+      const from = Math.min(frame, next) / ctx.sampleRate
+      const to = Math.max(frame, next) / ctx.sampleRate
+      if (!outsideTake?.(from, to)) return fail()
+    }
     next = frame + block.length
     consume(block, frame / ctx.sampleRate)
   }

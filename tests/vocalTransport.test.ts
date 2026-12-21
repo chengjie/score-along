@@ -273,8 +273,11 @@ describe('演唱采集生命周期', () => {
     expect(ctx.close).toHaveBeenCalledOnce()
   })
   it.each([true, false])('等待晚到的连续尾包，按录音开关返回完整音频 (%s)', async (record) => {
-    const { transport, tick, events, feed, track, detach } = setup(record)
+    const { transport, tick, events, feed, track, detach, tap } = setup(record)
     await transport.start()
+    expect(tap.mock.calls[0][4]!(0.3, 1)).toBe(true)
+    expect(tap.mock.calls[0][4]!(1, 1.1)).toBe(false)
+    feed(0.3)
     tick(1.1)
     feed(1.085, new Float32Array(43200))
     tick(2.4)

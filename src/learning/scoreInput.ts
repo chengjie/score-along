@@ -8,13 +8,14 @@ export async function tapScoreInput(
   read: (now: number, frame: Reading) => void,
   interrupted: () => void,
   muted?: (now: number) => boolean,
+  beforeScoring?: (now: number) => boolean,
 ) {
   const track = input.getAudioTracks()[0]
   const rate = ctx.sampleRate
   // ~90 ms of pitch history, with four overlapping readings per window.
   const size = 2 ** Math.round(Math.log2(rate * 0.09))
   const data = new Float32Array(size)
-  const detect = createDetector(size, rate)
+  let detect = createDetector(size, rate)
   let filled = 0
   let active = true
   let idle: ReturnType<typeof setTimeout>
@@ -42,7 +43,15 @@ export async function tapScoreInput(
       read(now, detect(data, now, muted?.(now)))
     }
   }
-  const detach = await tapInput(ctx, input, consume, fail)
+  function skipLeadIn(_from: number, to: number) {
+    if (!beforeScoring?.(anchor + 1000 * to)) return false
+    // Never carry a previous pitch across even a discarded count-in gap.
+    data.fill(0)
+    filled = 0
+    detect = createDetector(size, rate)
+    return true
+  }
+  const detach = await tapInput(ctx, input, consume, fail, skipLeadIn)
   // Match the score's performance.now() downbeat once, never on message arrival.
   const anchor = performance.now() - ctx.currentTime * 1000
   arm()

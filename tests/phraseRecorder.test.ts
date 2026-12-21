@@ -400,6 +400,10 @@ describe('跟练时钟与录音对齐', () => {
     await opening
     expect(p.move.mock.calls[0][0]).toMatchObject({ lead: 2, position: 0 })
     // 3s permission delay, 55ms scheduling margin, 1s lead, 100ms calibrated latency.
+    const outside = p.tap.mock.calls[0][4]!
+    expect(outside(3.2, 4.1)).toBe(true)
+    expect(outside(4.1, 4.2)).toBe(false)
+    p.feed(3.2, 0.1, -1)
     p.feed(3.955, 0.2, -1)
     p.feed(4.155, 0.9, 1)
     p.advance(5.2)

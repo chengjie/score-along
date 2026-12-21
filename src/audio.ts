@@ -26,6 +26,7 @@ export const maxKeys = 8
 export function useAudio(
   onFrame?: (now: number, hz: number | null, signal: Signal) => void,
   onStop?: () => void,
+  beforeScoring?: (now: number) => boolean,
 ) {
   const mic = ref(false),
     pending = ref(false),
@@ -343,6 +344,7 @@ export function useAudio(
           },
           interrupted,
           (now) => playing.value || now < muteUntil,
+          beforeScoring,
         )
         if (ticket !== request) {
           release()
