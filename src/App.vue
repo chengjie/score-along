@@ -327,6 +327,11 @@ function navigate(id: string) {
     })
   } else if (menus.some((m) => m.id === id) || id === 'capture' || id === 'record') visit(id as Page)
 }
+function contextMenu(e: MouseEvent) {
+  // Keep text editing commands without exposing WebKit's Reload menu elsewhere.
+  if (e.target instanceof Element && e.target.matches(':read-write')) return
+  e.preventDefault()
+}
 function keyboard(e: KeyboardEvent) {
   if (installing.value || (checking.value && autoInstall.value)) return
   if (e.defaultPrevented || e.isComposing || overlay.value || document.querySelector('dialog[open]'))
@@ -384,6 +389,7 @@ function scheduledCopy() {
 }
 onMounted(async () => {
   window.addEventListener('keydown', keyboard)
+  if (desktop) window.addEventListener('contextmenu', contextMenu)
   let checkingLaunch = false
   let phase = 'score library'
   let deadline = 0
@@ -420,6 +426,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', keyboard)
+  window.removeEventListener('contextmenu', contextMenu)
   clearInterval(copyTimer)
   document.removeEventListener('visibilitychange', scheduledCopy)
 })
