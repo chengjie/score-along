@@ -1,5 +1,6 @@
 import { maxLength, type Monitor } from './monitor'
-import { length, minimumFrames } from './process'
+import { length, minimumFrames, quiet } from './process'
+import { scriptInputClock } from '../inputClock'
 export type Progress = (seconds: number, peak: number, device: string) => void
 type Processor = AudioWorkletNode | ScriptProcessorNode
 
@@ -27,6 +28,8 @@ async function processor(ctx: AudioContext, signal: AbortSignal): Promise<Proces
       }),
     ])
     return new AudioWorkletNode(ctx, 'reed-input', {
+      channelCount: 1,
+      channelCountMode: 'explicit',
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [1],
@@ -85,11 +88,11 @@ async function collect(
         if (ctx.state !== 'running') return '系统暂停了音频输入'
         return ''
       }
-      // Never combine samples on opposite sides of a real interruption. Keep a
-      // long enough prefix for analysis, otherwise restart the quiet lead-in.
+      // Once the play cue is visible, restarting the lead-in would measure an
+      // ongoing note as room noise. Keep only a usable prefix or ask for a retry.
       function interrupted(reason: string) {
         if (finished) return
-        if (offset >= minimumFrames(rate)) return finish(reason)
+        if (offset >= minimumFrames(rate) || (monitor && offset / rate >= quiet)) return finish(reason)
         if (offset > 0) {
           monitor?.reset()
           offset = 0
@@ -151,11 +154,11 @@ async function collect(
           node.onprocessorerror = fallback
           node.port.onmessage = ({ data }) => receive(data.block, data.frame)
         } else {
-          node.onaudioprocess = (e) =>
-            receive(
-              e.inputBuffer.getChannelData(0),
-              e.playbackTime > 0 ? Math.round(e.playbackTime * rate) : undefined,
-            )
+          const position = scriptInputClock(ctx)
+          node.onaudioprocess = (e) => {
+            const block = e.inputBuffer.getChannelData(0)
+            receive(block, position(e.playbackTime, block.length))
+          }
         }
         source.connect(node).connect(ctx.destination)
         arm()

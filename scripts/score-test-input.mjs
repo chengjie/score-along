@@ -1,13 +1,49 @@
 import assert from 'node:assert/strict'
 
-// Keep real media tracks, pitch detection and grading. A synthetic sustained
-// note must also have a continuous timeline: a busy CI runner can otherwise
-// skip 100 ms between animation frames and turn one sound into two attacks.
+// Evaluated in the test page. Generate known PCM from the selected clock,
+// independent of the host's audio thread and its scheduling under load.
+export function installToneSource() {
+  window.feedTestTone = (node, track, mic, clock) => {
+    // Isolate this take from silent blocks arriving on the real audio clock.
+    const receive = node.port.onmessage.bind(node.port)
+    node.port.onmessage = null
+    const rate = node.context.sampleRate
+    const first = Math.round(node.context.currentTime * rate)
+    const begin = clock()
+    const onset = Math.round((mic.onset * rate) / 1000)
+    const step = (2 * Math.PI * mic.hz) / rate
+    const size = 2048
+    let offset = 0
+    mic.maxBatch = 0
+    mic.timer = setInterval(() => {
+      const available = ((clock() - begin) * rate) / 1000
+      let sent = 0
+      while (offset + size <= available && track.readyState === 'live') {
+        const start = offset
+        offset += size
+        if (start === mic.skipFrame || mic.dropNext) {
+          if (mic.dropNext) mic.dropNext--
+          continue
+        }
+        const block = new Float32Array(size)
+        for (let i = Math.max(0, onset - start); i < size; i++)
+          block[i] = 0.25 * Math.sin((start + i - onset) * step)
+        receive({ data: { block, frame: first + start } })
+        sent++
+      }
+      mic.maxBatch = Math.max(mic.maxBatch, sent)
+    }, 16)
+  }
+}
+
+// Keep real media tracks, pitch detection and grading. Playwright's clock
+// controls delivery, while each worklet block keeps its own sample position.
 export async function installScoreInput(page) {
   // Pause before opening the microphone, leaving headroom for clock setup.
   const now = Date.now()
   await page.clock.install({ time: now - 60_000 })
   await page.clock.pauseAt(now)
+  await page.evaluate(installToneSource)
   await page.evaluate(() => {
     const devices = navigator.mediaDevices
     const getUserMedia = devices.getUserMedia
@@ -25,15 +61,8 @@ export async function installScoreInput(page) {
       return mic.stream
     }
     MediaStreamAudioSourceNode.prototype.connect = function (node, ...args) {
-      if (this.mediaStream === mic.stream && node instanceof AnalyserNode) {
-        const begin = performance.now() + mic.onset
-        const step = (2 * Math.PI * mic.hz) / node.context.sampleRate
-        node.getFloatTimeDomainData = (data) => {
-          const elapsed = performance.now() - begin
-          if (elapsed < 0) return data.fill(0)
-          const first = Math.round((elapsed * node.context.sampleRate) / 1000)
-          for (let i = 0; i < data.length; i++) data[i] = 0.25 * Math.sin((first + i) * step)
-        }
+      if (this.mediaStream === mic.stream && node instanceof AudioWorkletNode) {
+        window.feedTestTone(node, mic.stream.getAudioTracks()[0], mic, () => performance.now())
       }
       return connect.call(this, node, ...args)
     }
@@ -52,9 +81,16 @@ export async function installScoreInput(page) {
     await page.getByRole('button', { name: '停止' + action, exact: true }).waitFor()
   }
 
+  async function dropNext(count = 1) {
+    await page.evaluate((n) => {
+      window.scoreMic.dropNext = n
+    }, count)
+  }
+
   async function released() {
     const state = await page.evaluate(async () => {
-      const { stream, context } = window.scoreMic
+      const { stream, context, timer } = window.scoreMic
+      clearInterval(timer)
       const state = stream.getAudioTracks()[0].readyState
       await context.close()
       return state
@@ -63,7 +99,6 @@ export async function installScoreInput(page) {
   }
 
   async function finish(ms) {
-    // runFor delivers every frame. fastForward deliberately drops frames.
     await page.clock.runFor(ms)
     const judge = page.locator('.judge')
     const report = judge.locator('.report')
@@ -78,8 +113,9 @@ export async function installScoreInput(page) {
     await page.evaluate(() => {
       window.scoreMic.restore()
       delete window.scoreMic
+      delete window.feedTestTone
     })
     await page.clock.resume()
   }
-  return { start, finish, released, restore }
+  return { start, finish, released, restore, dropNext }
 }

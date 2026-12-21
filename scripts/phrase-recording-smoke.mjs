@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { installToneSource } from './score-test-input.mjs'
 
-export async function phraseRecordingSmoke(page, click, shot) {
+export async function phraseRecordingSmoke(page, click, shot, live = false) {
   const guide = page.getByRole('region', { name: '分句慢练' })
   const action = (name) => guide.getByRole('button', { name, exact: true })
   const record = guide.getByLabel('录下本次练习')
@@ -48,7 +49,9 @@ export async function phraseRecordingSmoke(page, click, shot) {
     await shot(name)
   }
 
-  // The only input is a synthetic calibration tone routed to a MediaStream.
+  // Test the recording controls with known contiguous samples. worklet-smoke
+  // also runs this whole flow with an oscillator through the actual processor.
+  if (!live) await page.evaluate(installToneSource)
   await page.evaluate(() => {
     window.inputRequests = 0
     window.permission = 'deny'
@@ -57,9 +60,20 @@ export async function phraseRecordingSmoke(page, click, shot) {
     const { connect, disconnect } = MediaStreamAudioSourceNode.prototype
     MediaStreamAudioSourceNode.prototype.connect = function (...args) {
       this.began = this.context.currentTime
+      if (window.feedTestTone && args[0] instanceof AudioWorkletNode) {
+        // Simulate a lost block wholly within the count-in on the second take.
+        this.tone = { hz: 440, onset: 0, skipFrame: window.inputRequests === 4 ? 5 * 2048 : -1 }
+        window.feedTestTone(
+          args[0],
+          this.mediaStream.getAudioTracks()[0],
+          this.tone,
+          () => 1000 * this.context.currentTime,
+        )
+      }
       return connect.apply(this, args)
     }
     MediaStreamAudioSourceNode.prototype.disconnect = function (...args) {
+      clearInterval(this.tone?.timer)
       window.connectedSeconds = this.context.currentTime - this.began
       return disconnect.apply(this, args)
     }
@@ -69,9 +83,11 @@ export async function phraseRecordingSmoke(page, click, shot) {
       const c = (window.inputContext = new AudioContext())
       await c.resume()
       const bus = c.createMediaStreamDestination()
-      const tone = c.createOscillator()
-      tone.connect(bus)
-      tone.start()
+      if (!window.feedTestTone) {
+        const tone = c.createOscillator()
+        tone.connect(bus)
+        tone.start()
+      }
       window.inputTrack = bus.stream.getAudioTracks()[0]
       if (window.permission === 'pending')
         await new Promise((resolve) => {

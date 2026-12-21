@@ -4,6 +4,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import {
   flags,
   tapInput,
+  waitForUnmute,
   rate,
   limit,
   pcm,
@@ -330,28 +331,35 @@ async function begin(test = false, overdub = false) {
     const track = input.getAudioTracks()[0]
     if (
       !track ||
+      track.readyState === 'ended' ||
       (device.value && track.getSettings?.().deviceId && track.getSettings().deviceId !== device.value)
     )
       throw Error('设备已切换')
-    track.onmute = () => {
-      if (id === session) end(!test, '麦克风已静音，已停止采集。')
+    const interrupted = (reason: string) => {
+      if (id === session) end(!test, reason)
     }
-    track.onended = () => end(!test, '设备已断开，保留中断前可用片段。')
+    track.onended = () => interrupted('设备已断开，保留中断前可用片段。')
+    if (track.muted) {
+      const warmup = waitForUnmute(track)
+      closeTap = warmup.cancel
+      await warmup.ready
+      if (id !== session) return
+      if (track.muted) return interrupted('麦克风已静音，请取消静音后重试。')
+    }
+    track.onmute = () => interrupted('麦克风已静音，已停止采集。')
     const hits: number[] = [],
       cues: number[] = [],
       noise: number[] = []
     expected = 0
     last = performance.now()
-    const detach = await tapInput(c, input, (block, time) => {
+    const discontinuity = () => interrupted('输入时间戳不连续，已停止。')
+    const consume = (block: Float32Array, time: number) => {
       if (id !== session) return
+      if (expected && Math.abs(time - expected) > 0.12) return discontinuity()
       last = performance.now()
       let sum = 0
       for (const x of block) sum += x * x
       db.value = Math.round(10 * Math.log10(Math.max(1e-10, sum / block.length)))
-      if (expected && Math.abs(time - expected) > 0.12) {
-        end(!test, '输入时间戳不连续，已停止。')
-        return
-      }
       expected = time + block.length / c.sampleRate
       if (test) {
         if (time < cues[0] - 0.12) {
@@ -386,7 +394,8 @@ async function begin(test = false, overdub = false) {
         clock.value = frames / c.sampleRate
         if (clock.value >= limit) end(true, '已达到十分钟上限。')
       }
-    })
+    }
+    const detach = await tapInput(c, input, consume, discontinuity)
     if (id !== session) {
       detach()
       return
@@ -401,7 +410,7 @@ async function begin(test = false, overdub = false) {
       }
     last = performance.now()
     timer = window.setInterval(() => {
-      if (performance.now() - last > 1700) end(!test, '输入长时间无数据，请检查设备。')
+      if (performance.now() - last > 1700) interrupted('输入长时间无数据，请检查设备。')
     }, 300)
   } catch {
     if (id === session) end(false, '无法录音，请检查麦克风权限和输入设备。')

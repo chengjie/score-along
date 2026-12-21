@@ -1,11 +1,12 @@
 import { createApp, nextTick } from 'vue'
 import { readDisplay, readingKey } from './reading'
 import { clickBuffer, clicks } from './scorePlayback'
+import { tapScoreInput } from './scoreInput'
 import { verifyVault } from './vault'
 import { separate, partsXML } from './parts'
 import { catalog, edition } from './repertoire'
 import { initialFilters } from './scoreLibrary'
-import { pcm, wave, encodeAudio, samples as unpackTape } from './tape'
+import { pcm, wave, encodeAudio, samples as unpackTape, prepareInput } from './tape'
 import { toXml } from './editor'
 import { encode, decode } from './archive'
 import { compare } from './follow'
@@ -93,6 +94,8 @@ export async function verifyDesktop(phase: (name: string) => void) {
     if (m.voiced && m.onset !== null && m.bands.length === 40) seenPitch = true
   })
   const ctxInput = new AudioContext()
+  let releaseScore: (() => void) | undefined
+  let scoreStream: MediaStream | undefined
   try {
     const bus = ctxInput.createMediaStreamDestination()
     const single = ctxInput.createOscillator()
@@ -102,7 +105,24 @@ export async function verifyDesktop(phase: (name: string) => void) {
     single.connect(gain).connect(bus)
     let sounding = false
     const controller = new AbortController()
-    phase('input start')
+    phase((await prepareInput(ctxInput)) ? 'input worklet' : 'input fallback')
+    // Exercise the live grading path on the same isolated source as capture.
+    // No system microphone or speakers are connected to this graph.
+    let scored = false
+    let interrupted = false
+    // Capture stops its own track before resolving. Keep the grading track
+    // live until its queued messages are detached.
+    scoreStream = bus.stream.clone()
+    releaseScore = await tapScoreInput(
+      ctxInput,
+      scoreStream,
+      (_, { hz }) => {
+        if (hz && Math.abs(hz - 440) < 2) scored = true
+      },
+      () => {
+        interrupted = true
+      },
+    )
     const raw = await capture(
       controller.signal,
       (time) => {
@@ -118,6 +138,7 @@ export async function verifyDesktop(phase: (name: string) => void) {
       },
       monitor,
     )
+    if (!scored || interrupted) throw Error('Live score input')
     if (
       !seenPitch ||
       calibrate(raw.data, raw.rate).error ||
@@ -136,6 +157,8 @@ export async function verifyDesktop(phase: (name: string) => void) {
           (analyze(raw.data, raw.rate, 440).error ?? ''),
       )
   } finally {
+    releaseScore?.()
+    scoreStream?.getTracks().forEach((track) => track.stop())
     phase('input close')
     await ctxInput.close()
   }

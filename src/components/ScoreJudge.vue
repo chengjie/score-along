@@ -223,18 +223,25 @@ let capturing = false,
   disposed = false
 let tracker: Follower | undefined,
   origin = 0,
-  last = 0
-const { start, stop, reading, problem, pending } = useAudio(frame, () => {
-  // useAudio.stop() is also called while idle, e.g. on a tempo change.
-  if (!capturing) return
-  capturing = false
-  wait = undefined
-  vocalTrace = undefined
-  trace.value = undefined
-  tracker = undefined
-  running.value = false
-  emit('active', false)
-})
+  last: number | undefined
+function beforeScoring(now: number) {
+  return now < origin - Math.min(280, period.value * 0.48)
+}
+const { start, stop, reading, problem, pending } = useAudio(
+  frame,
+  () => {
+    // useAudio.stop() is also called while idle, e.g. on a tempo change.
+    if (!capturing) return
+    capturing = false
+    wait = undefined
+    vocalTrace = undefined
+    trace.value = undefined
+    tracker = undefined
+    running.value = false
+    emit('active', false)
+  },
+  beforeScoring,
+)
 const busy = computed(() => pending.value || running.value)
 const ready = computed(
   () =>
@@ -299,14 +306,14 @@ async function begin() {
   tracker = new Follower(sheet.steps, left, right, bpm, a4, vocal.value)
   if (voice.value) vocalTrace = new VocalTrace()
   located.value = null
-  last = performance.now()
+  last = undefined
   wait =
     mode.value === '等音慢练'
       ? new WaitCoach(sheet.steps, left, right, props.tolerance, vocal.value)
       : undefined
   hint.value = ''
   // Allow the output context to open before the first headphone click.
-  const downbeat = last + period.value * lead.value + (headphones.value && !wait ? 80 : 0)
+  const downbeat = performance.now() + period.value * lead.value + (headphones.value && !wait ? 80 : 0)
   origin = downbeat + lag.value
   elapsed.value = -period.value * lead.value
   running.value = true
@@ -315,15 +322,17 @@ async function begin() {
 }
 function frame(now: number, hz: number | null) {
   if (!tracker) return
-  if (now - last > 400) {
+  // Missing the attack is a capture failure. A late delivery whose samples
+  // predate the downbeat (including count-in and input latency) is valid.
+  const t = now - origin
+  elapsed.value = Math.max(-period.value * lead.value, t + lag.value)
+  if (beforeScoring(now)) return
+  if (last === undefined ? t > 60 : now - last > 400) {
     stop()
     message.value = '采集不连续，本次未计分。'
     return
   }
   last = now
-  const t = now - origin
-  elapsed.value = Math.max(-period.value * lead.value, t + lag.value)
-  if (t < -Math.min(280, period.value * 0.48)) return
   if (t >= 0 && vocalTrace) trace.value = vocalTrace.push(now, deviationCents.value, targetMidi.value)
   if (wait) {
     if (t < 0) return

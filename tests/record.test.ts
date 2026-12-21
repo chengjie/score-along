@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { capture } from '../src/capture/record'
+import { Monitor } from '../src/capture/monitor'
 import { analyze } from '../src/capture/process'
 
 const rate = 48000
@@ -7,7 +8,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
-async function start(stalledWorklet = false) {
+async function start(stalledWorklet = false, monitor?: Monitor) {
   vi.useFakeTimers()
   vi.stubGlobal('window', globalThis)
   const track = {
@@ -27,6 +28,7 @@ async function start(stalledWorklet = false) {
   const context = {
     state: 'running',
     sampleRate: rate,
+    currentTime: 0,
     resume: async () => {},
     close: async () => {},
     audioWorklet: stalledWorklet ? { addModule: async () => {} } : undefined,
@@ -50,7 +52,7 @@ async function start(stalledWorklet = false) {
       },
     )
   const ctrl = new AbortController()
-  const result = capture(ctrl.signal, () => {}, '')
+  const result = capture(ctrl.signal, () => {}, '', undefined, monitor)
   void result.catch(() => {})
   await vi.advanceTimersByTimeAsync(0)
   if (stalledWorklet) {
@@ -66,8 +68,9 @@ async function start(stalledWorklet = false) {
       const data = Float32Array.from({ length: 2048 }, (_, j) =>
         frame + j < rate ? 0 : 0.12 * Math.sin((2 * Math.PI * 440 * (frame + j)) / rate),
       )
+      context.currentTime = (frame + data.length) / rate
       processor.onaudioprocess?.({
-        playbackTime: frame / rate,
+        playbackTime: context.currentTime + data.length / rate,
         inputBuffer: { getChannelData: () => data },
       })
       frame += 2048
@@ -89,6 +92,28 @@ test('slow callbacks still deliver four seconds of actual samples', async () => 
   const { feed, result } = await start()
   feed(94, 72)
   expect((await result).data.length).toBe(4 * rate)
+})
+test.each([true, false])(
+  'after the cue a short gap must not turn the ongoing note into room noise (calibration=%s)',
+  async (calibration) => {
+    const monitor = new Monitor(440, 0, calibration, () => {})
+    const { feed, result, track } = await start(false, monitor)
+    feed(26)
+    feed(1, 350, 16640)
+    feed(144)
+    await expect(result).rejects.toThrow(/音频帧不连续/)
+    expect(track.stop).toHaveBeenCalledOnce()
+  },
+)
+test('a gap during preparation restarts only the lead-in and delayed contiguous samples still pass', async () => {
+  const { feed, result } = await start(false, new Monitor(440, 0, false, () => {}))
+  feed(3)
+  feed(23, 43, 2048)
+  feed(1, 350)
+  feed(70)
+  const raw = await result
+  expect(raw.endReason).toBe('')
+  expect(analyze(raw.data, rate, 440).take?.hz).toBeCloseTo(440, 0)
 })
 test.each(['ended', 'muted', 'stalled', 'gap', 'suspended'])(
   'a late %s leaves exactly the usable prefix',

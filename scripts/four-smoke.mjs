@@ -345,7 +345,18 @@ export async function toolsSmoke(page, click, shot) {
     assert.equal(await page.evaluate(() => window.line.readyState), 'ended')
     await page.evaluate(() => window.diagnosticCtx.close())
     await search('录音回放')
+    // An already dispatched disconnect from a cancelled calibration must
+    // not terminate the user's next recording.
+    await click('测量往返延迟')
+    await page.getByText(/^校准中 ·/).waitFor()
+    await page.evaluate(() => {
+      window.staleEnd = window.line.onended
+    })
+    await click('取消操作')
+    await page.evaluate(() => window.diagnosticCtx.close())
     await click('开始演奏录音')
+    await page.getByRole('button', { name: '结束并回听' }).waitFor()
+    await page.evaluate(() => window.staleEnd())
     await page
       .getByText(/^[12]\.\d 秒$/)
       .first()

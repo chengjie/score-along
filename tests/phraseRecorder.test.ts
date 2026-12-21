@@ -24,6 +24,8 @@ type Options = ConstructorParameters<typeof ScorePlayer>[0]
 function setup(options: Partial<Options> = {}) {
   const track = {
     readyState: 'live',
+    muted: false,
+    onunmute: null as null | (() => void),
     getSettings: () => ({ deviceId: 'mic' }),
     onended: null as null | (() => void),
     onmute: null as null | (() => void),
@@ -164,7 +166,37 @@ describe('分句慢练录音的授权与回收', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it.each(['断开', '静音', '时间跳变', '超时'])(
+  it('授权时麦克风已经静音，不启动录音和时钟', async () => {
+    const p = setup()
+    p.track.muted = true
+    const opening = p.player.start()
+    await vi.advanceTimersByTimeAsync(1900)
+    await opening
+    expect(p.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('静音'))
+    expect(p.tap).not.toHaveBeenCalled()
+    expect(p.track.stop).toHaveBeenCalledOnce()
+  })
+
+  it.each([true, false])('设备预热不占用起拍时间，取消也能立即释放 (%s)', async (cancel) => {
+    const p = setup()
+    p.track.muted = true
+    const opening = p.player.start()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(p.tap).not.toHaveBeenCalled()
+    if (cancel) p.player.stop()
+    else {
+      p.track.muted = false
+      p.track.onunmute!()
+    }
+    await opening
+    expect(p.tap).toHaveBeenCalledTimes(cancel ? 0 : 1)
+    expect(p.error).not.toHaveBeenCalled()
+    p.player.stop()
+    expect(p.track.onunmute).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each(['断开', '静音', '时间跳变', '丢帧', '超时'])(
     '出现%s时仅收口一次，迟到数据不改变可用片段',
     async (reason) => {
       const p = setup()
@@ -177,6 +209,7 @@ describe('分句慢练录音的授权与回收', () => {
       if (reason === '断开') ended()
       if (reason === '静音') p.track.onmute!()
       if (reason === '时间跳变') p.feed(0.8, 0.2, -1)
+      if (reason === '丢帧') p.tap.mock.calls[0][3]!()
       if (reason === '超时') vi.advanceTimersByTime(2100)
       expect(p.error).toHaveBeenCalledOnce()
       ended()
@@ -209,13 +242,13 @@ describe('跟练中独立控制录音', () => {
     p.player.pauseRecording()
     expect(p.track.stop).toHaveBeenCalledOnce()
     expect(p.ctx.close).not.toHaveBeenCalled()
-    p.advance(1.5)
+    p.advance(1.555)
     expect(p.move.mock.calls.at(-1)![0].lap).toBe(1)
     expect(p.recorder.elapsed).toBeCloseTo(0.5)
     expect(await p.player.startRecording(p.recorder, failed)).toBe(true)
     stale(new Float32Array(2048), 1)
     // The resumed input block overlaps the pause. Its prefix must not overwrite the first half.
-    p.feed(1.45, 0.55, -1)
+    p.feed(1.505, 0.55, -1)
     p.advance(2.2)
     const audio = p.recorder.audio!
     expect(audio).toHaveLength(rate)
@@ -281,8 +314,9 @@ describe('跟练中独立控制录音', () => {
     expect(failed).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/权限|授权/))
     p.advance(0.5)
     expect(p.move.mock.calls.at(-1)![0].position - before).toBeCloseTo(0.5)
+    p.advance(0.555)
     expect(await p.player.startRecording(p.recorder, failed)).toBe(true)
-    p.feed(0.5, 0.5, 1)
+    p.feed(0.555, 0.5, 1)
     p.advance(1.3)
     expect(p.recorder.elapsed).toBeCloseTo(0.5)
     expect(p.finish).toHaveBeenCalledOnce()
@@ -303,6 +337,59 @@ describe('跟练中独立控制录音', () => {
 })
 
 describe('跟练时钟与录音对齐', () => {
+  it('句中减速时按实际采样接续，变速前尚未送达的声音仍写回原位', async () => {
+    const p = setup()
+    await p.player.start()
+    p.feed(0.055, 0.4, 1)
+    p.advance(0.555)
+    p.player.update(60, false, readRhythm(null))
+    p.feed(0.455, 0.1, 1)
+    p.feed(0.555, 1, -1)
+    p.advance(1.8)
+    expect(p.finish).toHaveBeenCalledOnce()
+    const audio = p.recorder.audio!
+    expect(audio).toHaveLength(rate * 1.5)
+    expect(audio.subarray(0, rate / 2).every((s) => s === 32767)).toBe(true)
+    expect(audio.subarray(rate / 2).every((s) => s === -32767)).toBe(true)
+  })
+
+  it('尾包投递晚于画面终点时等待真实采样，收到后才完成', async () => {
+    const p = setup()
+    await p.player.start()
+    p.feed(0.055, 0.9, 1)
+    p.ctx.currentTime = 1.35
+    p.advance(1.4)
+    p.player.update(90, true, readRhythm(null))
+    expect(p.finish).not.toHaveBeenCalled()
+    expect(p.track.stop).not.toHaveBeenCalled()
+    p.feed(0.955, 0.1, -1)
+    p.advance(1.5)
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.recorder.audio).toHaveLength(rate)
+    expect(p.recorder.audio!.at(-1)).toBe(-32767)
+    expect(p.error).not.toHaveBeenCalled()
+  })
+
+  it('采样在最后半秒停发时只保留中断前的录音，不按完整练习结束', async () => {
+    const p = setup()
+    await p.player.start()
+    p.feed(0.055, 0.5, 1)
+    p.advance(3)
+    expect(p.finish).not.toHaveBeenCalled()
+    expect(p.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('末尾'))
+    expect(p.recorder.audio).toHaveLength(rate / 2)
+    expect(p.track.stop).toHaveBeenCalledOnce()
+  })
+
+  it('开头确实漏录时不把整段空白作为已录时长', async () => {
+    const p = setup()
+    await p.player.start()
+    p.feed(0.135, 0.5, 1)
+    expect(p.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('中断'))
+    expect(p.recorder.audio).toBeUndefined()
+    expect(p.track.stop).toHaveBeenCalledOnce()
+  })
+
   it('连接完成后才起拍，排除预备和设备延迟，收齐尾帧并裁掉多余样本', async () => {
     vi.stubGlobal('localStorage', { getItem: () => '100' })
     const p = setup({ lead: 2 })
@@ -313,6 +400,10 @@ describe('跟练时钟与录音对齐', () => {
     await opening
     expect(p.move.mock.calls[0][0]).toMatchObject({ lead: 2, position: 0 })
     // 3s permission delay, 55ms scheduling margin, 1s lead, 100ms calibrated latency.
+    const outside = p.tap.mock.calls[0][4]!
+    expect(outside(3.2, 4.1)).toBe(true)
+    expect(outside(4.1, 4.2)).toBe(false)
+    p.feed(3.2, 0.1, -1)
     p.feed(3.955, 0.2, -1)
     p.feed(4.155, 0.9, 1)
     p.advance(5.2)

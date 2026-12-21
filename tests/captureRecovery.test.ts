@@ -52,28 +52,33 @@ test('streaming input and offline analysis share the same filter, including afte
   }
 })
 
-function lateDisconnect(limit: number, cancel = false) {
-  const raw = sample(0)
+function nativeSession(
+  read: (offset: number, controller: AbortController) => number[] | Promise<number[]>,
+) {
   const controller = new AbortController()
   vi.mocked(invoke)
     .mockReset()
     .mockImplementation(async (cmd, args) => {
       if (cmd === 'capture_permission') return 1
-      if (cmd === 'capture_read') {
-        const offset = (args as { offset: number }).offset
-        if (offset >= limit) {
-          if (cancel) controller.abort()
-          throw Error('录制已结束。')
-        }
-        return [
-          Array.from(raw.subarray(offset, Math.min(offset + 3072, limit)), (v) =>
-            Math.round(v * 32768),
-          ),
-          false,
-        ]
-      }
+      if (cmd === 'capture_read')
+        return [await read((args as { offset: number }).offset, controller), false]
     })
   return nativeCapture(controller.signal, () => {}, 7, 'test', new Monitor(hz, 0, false, () => {}))
+}
+
+function pcm(raw: Float32Array, offset: number, size = 3072) {
+  return Array.from(raw.subarray(offset, offset + size), (v) => Math.round(v * 32768))
+}
+
+function lateDisconnect(limit: number, cancel = false) {
+  const raw = sample(0).subarray(0, limit)
+  return nativeSession((offset, controller) => {
+    if (offset >= limit) {
+      if (cancel) controller.abort()
+      throw Error('录制已结束。')
+    }
+    return pcm(raw, offset)
+  })
 }
 
 test('a rejected native read preserves only continuous samples, but never resurrects a cancellation', async () => {
@@ -84,6 +89,46 @@ test('a rejected native read preserves only continuous samples, but never resurr
   expect(vi.mocked(invoke).mock.calls.at(-1)?.[0]).toBe('capture_close')
   await expect(lateDisconnect(minimumFrames(rate) - 1)).rejects.toThrow('录制已结束')
   await expect(lateDisconnect(3 * rate, true)).rejects.toMatchObject({ name: 'AbortError' })
+})
+
+test.each([false, true])(
+  'a delayed empty native read must be confirmed before declaring a stall (stopped=%s)',
+  async (stopped) => {
+    vi.useFakeTimers()
+    try {
+      const raw = sample(0)
+      let stale = true
+      const result = nativeSession(async (offset) => {
+        if (offset === 16 * 3072 && (stale || stopped)) {
+          if (stale) await new Promise((resolve) => setTimeout(resolve, 2100))
+          stale = false
+          return []
+        }
+        return pcm(raw, offset)
+      })
+      const check = stopped
+        ? expect(result).rejects.toThrow(/停止传送数据/)
+        : expect(result).resolves.toMatchObject({ endReason: '' })
+      await Promise.all([check, vi.runAllTimersAsync()])
+      expect(vi.mocked(invoke).mock.calls.at(-1)?.[0]).toBe('capture_close')
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+
+test('batched native reads preserve short rests and wait for the same sustained note', async () => {
+  // Eight short bursts in the second half of successive 8192-frame reads,
+  // followed by a rest and the actual note at 3 s.
+  const raw = Float32Array.from({ length: 6 * rate }, (_, i) => {
+    const burst = i >= 6 * 8192 && i < 14 * 8192 && i % 8192 >= 4096
+    const held = i >= 3 * rate && i < 5 * rate
+    return burst || held ? 0.1 * Math.sin((2 * Math.PI * i * hz) / rate) : 0
+  })
+  const single = await nativeSession((offset) => pcm(raw, offset, 2048))
+  const batched = await nativeSession((offset) => pcm(raw, offset, 8192))
+  expect(batched.data.length).toBe(single.data.length)
+  expect(analyze(batched.data, rate, hz).take?.hz).toBeCloseTo(hz, 0)
 })
 
 test('batch confirmation accounts for existing variations and allows selecting the retained file', () => {

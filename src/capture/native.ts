@@ -31,8 +31,10 @@ export async function nativeCapture(
     signal.throwIfAborted()
     signal.addEventListener('abort', close, { once: true })
     let last = performance.now()
-    while (offset < data.length) {
+    let complete = false
+    while (!complete && offset < data.length) {
       signal.throwIfAborted()
+      const requestedAt = performance.now()
       let read: [number[], boolean]
       try {
         read = await invoke<[number[], boolean]>('capture_read', { token, offset })
@@ -47,7 +49,9 @@ export async function nativeCapture(
       const [chunk, gap] = read
       signal.throwIfAborted()
       if (chunk.length === 0) {
-        if (gap || performance.now() - last > (offset ? 1800 : 3500)) {
+        // An empty reply can wait in the WebView while the audio queue fills.
+        // Confirm a stall with a read requested after the timeout.
+        if (gap || requestedAt - last > (offset ? 1800 : 3500)) {
           endReason = gap ? '音频帧不连续' : 'Core Audio 停止传送数据'
           if (offset < minimumFrames(rate)) throw Error(endReason + '，请检查设备后重试。')
           break
@@ -56,16 +60,22 @@ export async function nativeCapture(
         continue
       }
       last = performance.now()
-      let peak = 0
-      const start = offset
-      for (const value of chunk) {
-        peak = Math.max(peak, Math.abs(value / 32768))
-        data[offset++] = value / 32768
+      // IPC can batch four audio buffers. Monitor measures the last 2048
+      // frames, so inspect each buffer before counting it as sound or silence.
+      const count = Math.min(chunk.length, data.length - offset)
+      for (let i = 0; i < count && !complete;) {
+        const start = offset
+        const end = Math.min(i + 2048, count)
+        let peak = 0
+        while (i < end) {
+          const value = chunk[i++] / 32768
+          peak = Math.max(peak, Math.abs(value))
+          data[offset++] = value
+        }
+        monitor.condition(data.subarray(start, offset), rate)
+        complete = monitor.inspect(data.subarray(0, offset), rate)
+        progress(offset / rate, peak, name)
       }
-      monitor.condition(data.subarray(start, offset), rate)
-      const complete = monitor.inspect(data.subarray(0, offset), rate)
-      progress(offset / rate, peak, name)
-      if (complete) break
     }
     return { rate, data: data.subarray(0, offset), endReason }
   } catch (e) {

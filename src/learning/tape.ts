@@ -1,6 +1,7 @@
 import type { Item } from './shelf'
 import { PitchDetector } from 'pitchy'
 import { clamp } from './studio'
+import { scriptInputClock } from '../inputClock'
 export const rate = 22050,
   limit = 600
 export type Tape = Item & {
@@ -142,6 +143,22 @@ export function measureDelay(actual: number[], expected: number[]) {
   const mid = diffs[Math.floor(diffs.length / 2)]
   return diffs.filter((v) => Math.abs(v - mid) <= 24).length >= 3 ? Math.round(mid) : null
 }
+// A newly granted device may still be warming up. Don't start the score
+// clock until the track is live. Cancellation must also release the waiter.
+export function waitForUnmute(track: MediaStreamTrack) {
+  let cancel!: () => void
+  const ready = new Promise<void>((resolve) => {
+    const timer = setTimeout(finish, 1800)
+    function finish() {
+      clearTimeout(timer)
+      track.onunmute = null
+      resolve()
+    }
+    track.onunmute = cancel = finish
+  })
+  return { ready, cancel }
+}
+
 // Load just the local processor, never a device. Reuse the result when a
 // running practice reconnects instead of waiting for the same module again.
 const inputModules = new WeakMap<AudioContext, Promise<boolean>>()
@@ -167,27 +184,58 @@ export async function tapInput(
   ctx: AudioContext,
   input: MediaStream,
   consume: (a: Float32Array, t: number) => void,
+  interrupted: () => void,
+  outsideTake?: (from: number, to: number) => boolean,
 ) {
   const src = ctx.createMediaStreamSource(input)
+  let next: number | undefined
+  let active = true
+  function fail() {
+    if (!active) return
+    active = false
+    interrupted()
+  }
+  function receive(block: Float32Array, frame: number) {
+    if (!active) return
+    if (!Number.isSafeInteger(frame) || frame < 0 || !block.length) return fail()
+    if (next !== undefined && frame !== next) {
+      // A discontinuity wholly in the count-in or after the recorded interval
+      // has no samples in the take. A gap crossing either boundary still fails.
+      const from = Math.min(frame, next) / ctx.sampleRate
+      const to = Math.max(frame, next) / ctx.sampleRate
+      if (!outsideTake?.(from, to)) return fail()
+    }
+    next = frame + block.length
+    consume(block, frame / ctx.sampleRate)
+  }
   try {
     if (!(await prepareInput(ctx))) throw Error('Worklet unavailable')
-    const w = new AudioWorkletNode(ctx, 'reed-input')
-    w.port.onmessage = (e) => consume(e.data.block, e.data.frame / ctx.sampleRate)
+    const w = new AudioWorkletNode(ctx, 'reed-input', {
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      outputChannelCount: [1],
+    })
+    w.onprocessorerror = fail
+    w.port.onmessage = (e) => receive(e.data.block, e.data.frame)
     src.connect(w).connect(ctx.destination)
     return () => {
+      active = false
+      w.onprocessorerror = null
+      w.port.onmessage = null
       w.port.close()
       w.disconnect()
       src.disconnect()
     }
   } catch {
     const fallback = ctx.createScriptProcessor(2048, 1, 1)
-    fallback.onaudioprocess = (e) =>
-      consume(
-        e.inputBuffer.getChannelData(0).slice(),
-        e.playbackTime > 0 ? e.playbackTime : ctx.currentTime - 2048 / ctx.sampleRate,
-      )
+    const position = scriptInputClock(ctx)
+    fallback.onaudioprocess = (e) => {
+      const block = e.inputBuffer.getChannelData(0).slice()
+      receive(block, position(e.playbackTime, block.length))
+    }
     src.connect(fallback).connect(ctx.destination)
     return () => {
+      active = false
       fallback.onaudioprocess = null
       fallback.disconnect()
       src.disconnect()

@@ -1,4 +1,4 @@
-import { copyInput, limit, rate, tapInput } from './tape'
+import { copyInput, limit, rate, tapInput, waitForUnmute } from './tape'
 import { latency } from './studio'
 
 // One take spans all passes. Pausing closes the input, but the same take
@@ -22,9 +22,10 @@ export class PhraseRecorder {
   ) {
     this.lag = latency(device) / 1000
   }
-  get tail() {
-    // Allow the final 2048-sample worklet block to reach the main thread.
-    return this.origin === undefined ? 0 : this.lag + 0.11
+  get pendingTail() {
+    // Rendering can reach the final beat before queued microphone blocks arrive.
+    if (this.origin === undefined || this.length >= this.lastSample) return 0
+    return this.lag + 1.7
   }
   get audio() {
     return this.length >= rate * 0.25 ? this.data?.subarray(0, this.length) : undefined
@@ -56,19 +57,32 @@ export class PhraseRecorder {
       track.onended = () => {
         if (current()) fail('录音设备已断开。')
       }
+      if (track.muted) {
+        const warmup = waitForUnmute(track)
+        this.detach = warmup.cancel
+        await warmup.ready
+        if (!current()) return
+        if (track.muted) return fail('麦克风已静音，请取消静音后重试。')
+      }
       track.onmute = () => {
         if (current()) fail('麦克风已静音，录音已停止。')
       }
       let expected = 0,
         last = performance.now()
-      const detach = await tapInput(context, stream, (block, time) => {
+      const interrupted = () => {
+        if (current()) fail('麦克风输入中断，录音已停止。')
+      }
+      const consume = (block: Float32Array, time: number) => {
         if (!current() || this.origin === undefined || !this.data) return
         last = performance.now()
-        if (expected && Math.abs(time - expected) > 0.12) return fail('麦克风输入中断，录音已停止。')
-        expected = time + block.length / context.sampleRate
         const from = time - this.origin
-        const end = Math.ceil((expected - this.origin) * rate)
-        if (end <= this.firstSample) return
+        const until = time + block.length / context.sampleRate
+        const end = Math.ceil((until - this.origin) * rate - 1e-7)
+        if (end <= this.firstSample || this.length >= this.lastSample) return
+        // Joining mid-phrase has no count-in. Allow one block for the input to start.
+        const lateStart = from - this.firstSample / rate > 2048 / context.sampleRate
+        if (expected ? Math.abs(time - expected) > 0.12 : lateStart) return interrupted()
+        expected = until
         copyInput(
           this.data.subarray(0, this.lastSample),
           block,
@@ -77,7 +91,12 @@ export class PhraseRecorder {
           this.firstSample,
         )
         this.length = Math.max(this.length, Math.min(end, this.lastSample))
-      })
+      }
+      const outsideTake = (from: number, to: number) =>
+        this.origin === undefined ||
+        to <= this.origin + this.firstSample / rate ||
+        from >= this.origin + this.lastSample / rate
+      const detach = await tapInput(context, stream, consume, interrupted, outsideTake)
       if (!current()) return detach()
       this.detach = detach
       last = performance.now()
@@ -89,17 +108,23 @@ export class PhraseRecorder {
       if (current()) fail('无法录音，请检查麦克风权限和输入设备。')
     }
   }
-  align(origin: number, offset: number, duration: number, join = false) {
-    // Once a take is started or resumed mid-phrase its clock no longer matches
-    // the score. Append at the last captured sample even across player restarts.
-    this.segmented ||= join
-    const at = this.segmented ? this.elapsed : offset
-    this.origin = origin + this.lag - at
-    // A block straddling the resumed downbeat must not overwrite the prior pass.
-    this.firstSample = Math.round(at * rate)
+  align(origin: number, offset: number, duration: number, mode: 'start' | 'running' | 'join') {
+    let at: number
+    if (mode === 'running' && this.origin !== undefined) {
+      // A tempo change moves future beats, but cannot move the microphone's
+      // start or discard input still in flight from before the change.
+      this.segmented = true
+      at = origin + this.lag - this.origin
+    } else {
+      this.segmented ||= mode === 'join'
+      at = this.segmented ? this.elapsed : offset
+      this.origin = origin + this.lag - at
+      // A block straddling the resumed downbeat must not overwrite the prior pass.
+      this.firstSample = Math.round(at * rate)
+    }
     const remaining = Math.max(0, duration - offset)
     this.limited = at + remaining > limit
-    this.lastSample = Math.ceil(Math.min(limit, at + remaining) * rate)
+    this.lastSample = Math.ceil(Math.min(limit, at + remaining) * rate - 1e-7)
     if (!this.data || this.data.length < this.lastSample) {
       const next = new Int16Array(this.lastSample)
       if (this.data) next.set(this.data)
