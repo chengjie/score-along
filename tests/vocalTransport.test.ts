@@ -12,13 +12,15 @@ vi.mock(import('../src/learning/tape'), async (original) => ({
   tapInput: vi.fn(),
 }))
 afterEach(() => {
+  vi.useRealTimers()
   invoke.mockReset()
   vi.unstubAllGlobals()
 })
 
-function setup(record = true, neural = false, action: VocalAction = 'sing') {
+function setup(record = true, neural = false, action: VocalAction = 'sing', duration = 1) {
   const track = {
     readyState: 'live',
+    muted: false,
     getSettings: () => ({ deviceId: 'mic' }),
     onended: null as null | (() => void),
     onmute: null as null | (() => void),
@@ -83,7 +85,7 @@ function setup(record = true, neural = false, action: VocalAction = 'sing') {
         },
       ],
       start: 0,
-      end: 1,
+      end: duration,
       left: 0,
       right: 0,
       bpm: 120,
@@ -182,6 +184,17 @@ describe('演唱麦克风启动与取消', () => {
     expect(tap).not.toHaveBeenCalled()
     expect(events.finish).not.toHaveBeenCalled()
   })
+  it('连接时已静音的设备不参与演唱评分', async () => {
+    vi.useFakeTimers()
+    const { track, transport, events, tap } = setup()
+    track.muted = true
+    const opening = transport.start()
+    await vi.advanceTimersByTimeAsync(1900)
+    await opening
+    expect(events.failure).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('静音'))
+    expect(track.stop).toHaveBeenCalledOnce()
+    expect(tap).not.toHaveBeenCalled()
+  })
   it('等待采集节点就绪时取消，迟到的节点仍会断开', async () => {
     const { tap, transport, detach, events, track, ctx } = setup()
     let ready!: (f: () => void) => void
@@ -231,14 +244,18 @@ describe('演唱采集生命周期', () => {
     ['断开', /断开/],
     ['静音', /静音/],
     ['时间跳变', /时间不连续/],
+    ['丢帧', /时间不连续/],
+    ['漏录开头', /时间不连续/],
     ['暂停', /计时中断/],
     ['输入超时', /计时中断/],
   ] as const)('采集中出现%s 时只提示一次，不提交残缺结果', async (reason, message) => {
-    const { transport, ctx, tick, track, detach, events, feed } = setup()
+    const { transport, ctx, tick, track, detach, events, feed, tap } = setup()
     await transport.start()
     tick(1)
     if (reason === '断开') track.onended!()
     if (reason === '静音') track.onmute!()
+    if (reason === '丢帧') tap.mock.calls[0][3]!()
+    if (reason === '漏录开头') feed(1.165)
     if (reason === '时间跳变') {
       feed(1.1)
       feed(1.5)
@@ -255,12 +272,16 @@ describe('演唱采集生命周期', () => {
     expect(detach).toHaveBeenCalledOnce()
     expect(ctx.close).toHaveBeenCalledOnce()
   })
-  it.each([true, false])('正常结束只提交一次，按录音开关返回音频 (%s)', async (record) => {
+  it.each([true, false])('等待晚到的连续尾包，按录音开关返回完整音频 (%s)', async (record) => {
     const { transport, tick, events, feed, track, detach } = setup(record)
     await transport.start()
     tick(1.1)
-    feed(1.1)
-    tick(2.25)
+    feed(1.085, new Float32Array(43200))
+    tick(2.4)
+    expect(events.finish).not.toHaveBeenCalled()
+    expect(track.stop).not.toHaveBeenCalled()
+    feed(1.985, new Float32Array(4800).fill(0.5))
+    tick(2.5)
     tick(3)
     expect(events.failure).not.toHaveBeenCalled()
     expect(events.finish).toHaveBeenCalledOnce()
@@ -268,9 +289,21 @@ describe('演唱采集生命周期', () => {
     if (record) {
       expect(clip).toBeInstanceOf(Int16Array)
       expect(clip).toHaveLength(rate)
+      expect(clip.at(-1)).toBe(16384)
     } else expect(clip).toBeUndefined()
     expect(track.stop).toHaveBeenCalledOnce()
     expect(detach).toHaveBeenCalledOnce()
+  })
+  it('末尾没有采样时不补静音交给评分', async () => {
+    const { transport, tick, feed, events, track } = setup()
+    await transport.start()
+    tick(1.1)
+    feed(1.085, new Float32Array(24000))
+    tick(2.25)
+    tick(3)
+    expect(events.failure).toHaveBeenCalledOnce()
+    expect(events.finish).not.toHaveBeenCalled()
+    expect(track.stop).toHaveBeenCalledOnce()
   })
 })
 
@@ -302,7 +335,7 @@ describe('演唱检测器接线', () => {
     invoke.mockResolvedValue([440, 0.99])
     await transport.start()
     expect(events.move).toHaveBeenCalledWith('listen', 0, 0)
-    feed(1.99, input)
+    feed(2.1 - input.length / 48000, input)
     expect(invoke).not.toHaveBeenCalled()
     feed(2.1, input)
     expect(detector).toHaveBeenCalledExactlyOnceWith('tiny')
@@ -314,17 +347,17 @@ describe('演唱检测器接线', () => {
     expect(events.failure).not.toHaveBeenCalled()
   })
   it('结束时先交付最后一包的两个原始时间点，再回调评分，后续推理不能改写结果', async () => {
-    const { transport, feed, events, tick } = setup(false, true)
+    const { transport, feed, events, tick } = setup(false, true, 'sing', input.length / 48000)
     invoke.mockResolvedValue([440, 0.99])
     await transport.start()
     tick(1.1)
-    feed(1.1, input)
+    feed(1.085, input)
     expect(events.frame).not.toHaveBeenCalled()
     tick(2.25)
     await Promise.resolve()
     expect(events.frame).toHaveBeenCalledTimes(2)
-    expect(events.frame.mock.calls[0][0].time).toBeCloseTo(0.015, 6)
-    expect(events.frame.mock.calls[1][0].time).toBeCloseTo(0.015 + 1024 / 48000, 6)
+    expect(events.frame.mock.calls[0][0].time).toBeCloseTo(0, 6)
+    expect(events.frame.mock.calls[1][0].time).toBeCloseTo(1024 / 48000, 6)
     expect(events.finish).toHaveBeenCalledOnce()
     expect(events.frame.mock.invocationCallOrder[1]).toBeLessThan(
       events.finish.mock.invocationCallOrder[0],

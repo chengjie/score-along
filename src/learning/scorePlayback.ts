@@ -258,7 +258,7 @@ export class ScorePlayer {
     const count = loop ? this.repeats : lap + 1
     this.finish = count * this.cycle - this.rest / this.period
     const recorder = this.options.recorder
-    if (recorder) this.alignRecording(recorder, this.origin)
+    if (recorder) this.alignRecording(recorder, this.origin, delay > 0 ? 'start' : 'running')
     this.leadTicks = lead > 0 && delay > 0 ? meter.countTicks(position, rhythm.division) : []
     this.resume = true
     this.disconnect()
@@ -273,9 +273,9 @@ export class ScorePlayer {
       this.levels()
     }
   }
-  private alignRecording(recorder: PhraseRecorder, start: number, join = false) {
+  private alignRecording(recorder: PhraseRecorder, start: number, mode: 'start' | 'running' | 'join') {
     const offset = this.anchor * this.period + (start - this.origin)
-    const end = recorder.align(start, offset, this.finish * this.period, join)
+    const end = recorder.align(start, offset, this.finish * this.period, mode)
     this.recordingEnd = recorder.limited ? end / this.period : Infinity
   }
   // Plug into the running clock without restarting the beat, even while the
@@ -298,7 +298,7 @@ export class ScorePlayer {
     }
     this.connecting = undefined
     this.options.recorder = recorder
-    this.alignRecording(recorder, start, true)
+    this.alignRecording(recorder, start, 'join')
     return true
   }
   pauseRecording() {
@@ -327,6 +327,15 @@ export class ScorePlayer {
       loop !== o.loop ||
       (loop && (repeatCount !== o.repeatCount || restSeconds !== o.restSeconds))
     const offset = (this.now() - this.origin) / this.period
+    // The last beat has passed. Leave the recording clock in place while
+    // queued input drains, even if the controls change for the next take.
+    if (
+      this.ready &&
+      rebase &&
+      o.recorder?.pendingTail &&
+      this.anchor + offset >= Math.min(this.finish, this.recordingEnd)
+    )
+      return
     const prior = this.ready && rebase ? this.cursor(offset) : undefined
     const oldRest = this.rest
     Object.assign(o, { bpm, loop, rhythm, repeatCount, restSeconds })
@@ -411,16 +420,24 @@ export class ScorePlayer {
     if (this.stopped) return
     try {
       const t = this.now()
-      if (t - this.last > 1 || (this.context && this.context.state !== 'running')) {
-        this.fail()
-        return
-      }
+      if (this.context && this.context.state !== 'running') return this.fail()
+      const late = t - this.last > 1
       this.last = t
       const elapsed = (t - this.origin) / this.period
       const current = this.anchor + elapsed
       const end = Math.min(this.finish, this.recordingEnd)
+      // A stalled output scheduler must not replay missed beats. A silent
+      // recording (or a take draining its tail) has its own input watchdog.
+      if (
+        late &&
+        (!this.options.recorder || (current < end && (this.options.rhythm.audible || this.voice)))
+      )
+        return this.fail()
       if (current >= end) {
-        if ((current - end) * this.period < (this.options.recorder?.tail ?? 0)) {
+        const pendingTail = this.options.recorder?.pendingTail
+        if (pendingTail) {
+          if ((current - end) * this.period >= pendingTail)
+            return this.fail('录音末尾未收完整，请检查麦克风。')
           this.frame = requestAnimationFrame(this.tick)
           return
         }

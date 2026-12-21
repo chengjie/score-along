@@ -1,7 +1,7 @@
 import type { Step } from './score'
 import { prepareDemo } from './demo'
 import { latency } from './studio'
-import { rate, limit, tapInput, copyInput } from './tape'
+import { rate, limit, tapInput, copyInput, waitForUnmute } from './tape'
 export { copyInput } from './tape'
 import { VocalLive, type VocalLiveEvents } from './vocalLive'
 
@@ -104,18 +104,26 @@ export class VocalTransport {
         )
           return this.fail('输入设备不可用，请检查麦克风。')
         track.onended = () => this.fail('设备已断开，本轮未计分。')
+        if (track.muted) {
+          const warmup = waitForUnmute(track)
+          this.detach = warmup.cancel
+          await warmup.ready
+          if (this.closed) return
+          if (track.muted) return this.fail('麦克风已静音，请取消静音后重试。')
+        }
         track.onmute = () => this.fail('麦克风已静音，本轮未计分。')
         const live = (this.live = new VocalLive(c.sampleRate, o.a4, o.neural === true, this.events))
         const size = live.size
         const window = new Float32Array(size)
         if (o.record) this.clip = new Int16Array(Math.ceil(length * rate))
-        const detach = await tapInput(c, stream, (x, at) => {
+        const interrupted = () => this.fail('输入时间不连续，本轮未计分，请重新演唱。')
+        const consume = (x: Float32Array, at: number) => {
           if (!ready || this.closed) return
           last = performance.now()
-          if (expected && Math.abs(expected - at) > 0.12)
-            return this.fail('输入时间不连续，本轮未计分，请重新演唱。')
-          expected = at + x.length / c.sampleRate
           const start = at - origin - lag
+          if (expected ? Math.abs(expected - at) > 0.12 : start > 2048 / c.sampleRate)
+            return interrupted()
+          expected = at + x.length / c.sampleRate
           if (start + x.length / c.sampleRate < 0) return
           if (this.clip) copyInput(this.clip, x, c.sampleRate, start)
           for (let i = 0; i < x.length; i += 1024) {
@@ -126,7 +134,8 @@ export class VocalTransport {
             if (centre < 0 || centre > length) continue
             live.push(window, o.start + centre)
           }
-        })
+        }
+        const detach = await tapInput(c, stream, consume, interrupted)
         if (this.closed) {
           detach()
           return
@@ -160,12 +169,20 @@ export class VocalTransport {
         if (this.closed) return
         try {
           const now = performance.now()
-          if (c.state !== 'running' || now - prior > 1200 || (input && now - last > 1700))
+          // During singing the input stream supplies timing. A delayed paint
+          // alone cannot invalidate an otherwise contiguous performance.
+          const playing = !input || (listen && c.currentTime - start < length)
+          if (c.state !== 'running' || (playing && now - prior > 1200) || (input && now - last > 1700))
             return this.fail('音频输入或计时中断，本轮已停止。')
           prior = now
           const t = c.currentTime - start,
             elapsed = c.currentTime - origin
-          if (elapsed >= length + (input ? lag + 0.11 : 0)) {
+          // Wait for the input clock, even when singing without saving a clip.
+          // A late block is recoverable. A missing tail must not count as silence.
+          const pending = input && expected + 1e-7 < origin + length + lag
+          if (pending && elapsed >= length + lag + 1.7)
+            return this.fail('演唱末尾未收完整，本轮未计分。')
+          if (!pending && elapsed >= length + (input ? lag + 0.11 : 0)) {
             this.live?.flush()
             if (this.closed) return
             const audio = this.clip
