@@ -1,6 +1,7 @@
 import { chromium } from 'playwright'
 import { serveBuild } from './smoke-server.mjs'
 import { vocalSmoke } from './vocal-smoke.mjs'
+import { phraseRecordingSmoke } from './phrase-recording-smoke.mjs'
 import { captureSmoke } from './capture-smoke.mjs'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
@@ -10,24 +11,33 @@ const browser = await chromium.launch({
 let server
 try {
   server = await serveBuild()
-  const page = await browser.newPage({ viewport: { width: 1220, height: 806 } })
-  page.setDefaultTimeout(5000)
   const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.addInitScript(() => {
-    AudioContext.prototype.createScriptProcessor = () => {
-      throw new Error('Worklet required')
-    }
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: {
-        getUserMedia: async () => {
-          throw new DOMException('blocked', 'NotAllowedError')
+  async function session() {
+    const page = await browser.newPage({ viewport: { width: 1220, height: 806 } })
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => {
+      AudioContext.prototype.createScriptProcessor = () => {
+        throw new Error('Worklet required')
+      }
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: {
+          getUserMedia: async () => {
+            throw new DOMException('blocked', 'NotAllowedError')
+          },
         },
-      },
+      })
     })
-  })
-  await server.open(page)
-  const click = (t) => page.getByRole('button', { name: t, exact: true }).click()
+    await server.open(page)
+    const click = (t) => page.getByRole('button', { name: t, exact: true }).click()
+    return { page, click }
+  }
+  // The phrase flow saves a take. Give it its own browser storage so the
+  // singing test can still verify nothing was saved before its first review.
+  const phrase = await session()
+  await phraseRecordingSmoke(phrase.page, phrase.click, async () => {}, true)
+  await phrase.page.close()
+  const { page, click } = await session()
   await captureSmoke(page, click, async () => {})
   // A late stream ending should still allow review, never an automatic save.
   await click('偏好设置')
