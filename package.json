@@ -1,6 +1,6 @@
 {
   "name": "score-along",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "ScoreAlong · 循谱 — Offline sheet music practice and performance feedback for macOS",
   "license": "MIT",
   "private": true,
