@@ -102,7 +102,7 @@ describe('演奏点评', () => {
     const opts = { ...live, instrument: 'voice', register: 'lower', transpose: 2 } as const
     const notes = compare(s, 0, 0, 60, 25, [hit(0, 200)], opts).notes
     const result = critique(s, notes, opts)
-    expect(result.observation).toMatch(/B3.*偏高约一个八度/)
+    expect(result.observation).toMatch(/B3.*听到的音接近 B4.*偏高约一个八度/)
     const free = { ...opts, register: 'free' } as const
     expect(critique(s, compare(s, 0, 0, 60, 25, [hit(0, 200)], free).notes, free).focus).toBeUndefined()
   })

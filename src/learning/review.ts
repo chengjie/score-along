@@ -1,6 +1,7 @@
 import { PitchDetector } from 'pitchy'
 import { compare, Follower, hasShortNotes, targets } from './follow'
 import { createDetector } from '../detector'
+import { scoreBreakdown } from './scoreFeedback'
 import { critique } from './critique'
 import { rate, samples, type Tape } from './tape'
 import type { Sheet } from './scoreFiles'
@@ -102,6 +103,12 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
     '目标音 ' + goals.length + ' 个 · 首音起音 ' + signed(onset) + ' · 末音收音 ' + signed(release),
     '相对电平跨度 ' + span + ' dB · 同一音内超过 100 ms 的检测间隔 ' + gaps.length + ' 处',
   ]
+  if (!commentary.check) {
+    const b = scoreBreakdown(s.steps, r.notes)
+    summary.push(
+      `音准 ${b.pitch}/${b.total} · 起音 ${b.timing}/${b.total} · 时值 ${b.duration}/${b.total} · 漏音 ${b.missed} 个 · 多奏 ${b.extra} 次`,
+    )
+  }
   const segment = (a: number, b: number) => ({
     from: Math.max(0, t.start + position(a) - 0.25),
     to: Math.min(

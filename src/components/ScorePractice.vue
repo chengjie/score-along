@@ -24,7 +24,6 @@ import {
   AudioLines,
   MicVocal,
   Mic,
-  MicOff,
   CassetteTape,
   ScanLine,
   ListMusic,
@@ -1260,6 +1259,20 @@ function standard() {
   mode.value = 'beat'
   mic.value = true
 }
+function toggleScoring() {
+  if (scoring.value) {
+    mic.value = false
+    return
+  }
+  // Keep the displayed phrase and tempo. Exiting
+  // via freeReading() would restore the selection from before slow practice.
+  const armed = guided.value ? recording.enabled : recordNext.value
+  if (recording.active) endTake()
+  guided.value = undefined
+  standard()
+  recordNext.value = armed
+  seek(left.value)
+}
 function gradingClock({ origin, audible }: { origin: number; audible: boolean }) {
   if (!judging.value) return
   startClock('grading', { origin, audible })
@@ -1448,7 +1461,7 @@ function endTake() {
   if (guided.value?.stage === 'practice') guided.value.stage = recording.seconds ? 'done' : 'ready'
 }
 watch(guided, (session) => {
-  recordNext.value = false
+  if (session) recordNext.value = false
   if (!session) {
     prepareLeave()
     recording.enabled = false
@@ -1665,16 +1678,19 @@ onBeforeUnmount(() => {
           <template v-if="customPractice">
             <button
               v-if="!currentBookmark"
+              aria-label="保存这段练习"
               :title="'将' + rangeTitle + '、' + bpm + ' BPM 和循环设置存为书签'"
               :disabled="savingMark || picking"
               @click="savePractice"
             >
-              <Bookmark :size="13" />保存这段练习
+              <Bookmark :size="13" /><span class="link-full">保存这段练习</span
+              ><span class="link-short">保存</span>
             </button>
             <span v-else class="saved-mark"><Bookmark :size="13" fill="currentColor" />已存为书签</span>
           </template>
-          <button v-if="sheet?.marks.length" @click="openPanel('restore')">
-            从书签恢复练习<ChevronDown :size="13" />
+          <button v-if="sheet?.marks.length" aria-label="从书签恢复练习" @click="openPanel('restore')">
+            <span class="link-full">从书签恢复练习</span><span class="link-short">恢复书签</span
+            ><ChevronDown :size="13" />
           </button>
         </div>
       </div>
@@ -1701,8 +1717,9 @@ onBeforeUnmount(() => {
         >
           <option v-for="(title, id) in instruments" :key="id" :value="id">{{ title }}</option>
         </select>
-        <div v-if="!guided" class="practice-mode" :inert="judgeState.pending || picking">
-          <select aria-label="曲谱练习模式" v-model="mode">
+        <div class="practice-mode" :inert="judgeState.pending || picking">
+          <span v-if="guided" class="mode-name"><Repeat2 :size="15" />分句慢练</span>
+          <select v-else aria-label="曲谱练习模式" v-model="mode">
             <optgroup label="自主练习">
               <option v-for="k in ['free', 'demo', 'beat'] as const" :value="k" :key="k">
                 {{ practiceModes[k] }}
@@ -1715,17 +1732,21 @@ onBeforeUnmount(() => {
             </optgroup>
           </select>
           <button
-            v-if="mode === 'beat'"
+            v-if="guided || (mode !== 'ramp' && mode !== 'wait')"
             class="mic-choice"
-            aria-label="开麦评分"
-            :aria-pressed="mic"
-            :title="mic ? '取消评分，返回自主练习' : '开启单遍评分与演奏点评，点击开始评分时才开麦'"
-            @click="mic = !mic"
+            :aria-label="guided ? '本句评分' : '开麦评分'"
+            :aria-pressed="scoring"
+            :disabled="recording.saving || recording.pending || (!!guided && (playing || preview))"
+            :title="
+              scoring
+                ? '关闭评分，返回节拍跟奏'
+                : '保留选段和速度，切换到节拍跟奏。点「开始评分」才会打开麦克风。'
+            "
+            @click="toggleScoring"
           >
-            <Mic v-if="mic" :size="15" /><MicOff v-else :size="15" />评分
+            <Mic :size="15" />{{ guided ? '本句评分' : scoring ? '评分已开' : '开麦评分' }}
           </button>
         </div>
-        <span v-else class="mode-name"><Repeat2 :size="15" />分句慢练</span>
         <button
           class="tool-button edit-note"
           aria-label="编辑曲谱"
@@ -2806,8 +2827,7 @@ onBeforeUnmount(() => {
   padding-left: 0;
 }
 
-.score-head .practice-mode,
-.mode-name {
+.score-head .practice-mode {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2816,6 +2836,10 @@ onBeforeUnmount(() => {
   border-right: 1px solid var(--line);
 }
 .mode-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 5px;
   white-space: nowrap;
   font-size: 13px;
   font-weight: 640;
@@ -2828,13 +2852,20 @@ onBeforeUnmount(() => {
   background: transparent;
   border-color: transparent;
 }
-.score .practice-mode button {
-  color: var(--muted);
+.score .practice-mode .mic-choice {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+  margin-left: 3px;
+  font-weight: 650;
 }
 .score .score-head button:enabled:hover,
-.score .practice-mode button[aria-pressed='true'] {
+.score .practice-mode .mic-choice:hover:enabled {
   color: var(--green);
   background: var(--sea);
+}
+.score .practice-mode .mic-choice[aria-pressed='true'] {
+  color: var(--panel);
+  background: var(--green);
 }
 .score .score-head .focus-toggle {
   background: var(--surface);
@@ -2899,6 +2930,7 @@ onBeforeUnmount(() => {
 .practice-links {
   gap: 12px;
   height: 22px;
+  container-type: inline-size;
 }
 .practice-links button {
   height: 100%;
@@ -2910,6 +2942,20 @@ onBeforeUnmount(() => {
 }
 .practice-links span {
   color: var(--muted);
+}
+.practice-links button span {
+  color: inherit;
+}
+.practice-links .link-short {
+  display: none;
+}
+@container (width < 200px) {
+  .practice-links button:not(:only-child) .link-full {
+    display: none;
+  }
+  .practice-links button:not(:only-child) .link-short {
+    display: inline;
+  }
 }
 .session {
   flex: 1 1 0;

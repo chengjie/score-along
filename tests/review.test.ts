@@ -53,6 +53,7 @@ it('高速十六分音符保存为 22050 Hz 录音后仍逐音评估，包括同
   const r = review(t, sheet(makeSteps(melody.map((m) => [m, 0.25]))), 440, 25)
   expect(r.notes.map((n) => n.issues)).toEqual(melody.map(() => []))
   expect(r.score).toBe(100)
+  expect(r.text).toContain('音准 8/8 · 起音 8/8 · 时值 8/8')
 })
 
 it('rebases recording time at the selected measure but preserves score positions and pickup labels', () => {

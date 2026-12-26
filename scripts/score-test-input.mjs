@@ -46,6 +46,8 @@ export function installToneSource() {
     const begin = clock()
     const onset = Math.round((mic.onset * rate) / 1000)
     const step = (2 * Math.PI * mic.hz) / rate
+    const sequence = mic.sequence
+    let phase = 0
     const size = 2048
     let offset = 0
     mic.maxBatch = 0
@@ -60,8 +62,19 @@ export function installToneSource() {
           continue
         }
         const block = new Float32Array(size)
-        for (let i = Math.max(0, onset - start); i < size; i++)
-          block[i] = 0.25 * Math.sin((start + i - onset) * step)
+        for (let i = Math.max(0, onset - start); i < size; i++) {
+          const index = start + i - onset
+          if (!sequence) {
+            block[i] = 0.25 * Math.sin(index * step)
+            continue
+          }
+          const time = (index * 1000) / rate
+          const midi = sequence.notes[Math.floor(time / sequence.ms)]
+          if (midi == null) continue
+          phase += (2 * Math.PI * 440 * 2 ** ((midi - 69) / 12)) / rate
+          const part = time % sequence.ms
+          block[i] = 0.25 * Math.sin(phase) * Math.min(1, part / 3, (sequence.ms - part) / 3)
+        }
         receive({ data: { block, frame: first + start } })
         sent++
       }
@@ -104,12 +117,12 @@ export async function installScoreInput(page) {
     }
   })
 
-  async function start(hz, { onset = 0, wait = false } = {}) {
+  async function start(hz, { onset = 0, wait = false, sequence } = {}) {
     await page.evaluate(
       (tone) => {
         Object.assign(window.scoreMic, tone)
       },
-      { hz, onset },
+      { hz, onset, sequence },
     )
     const action = wait ? '等音' : '评分'
     await page.getByRole('button', { name: '开始' + action, exact: true }).click()

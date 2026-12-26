@@ -2,6 +2,7 @@ import { fingerings, label } from '../music'
 import { targets, type NoteResult } from './follow'
 import type { Step } from './score'
 import { scoreMeter } from './scoreMeter'
+import { heardNote } from './scoreFeedback'
 import { barAt } from './scoreSession'
 import type { ScoreInstrument } from './scoreGuide'
 import type { VocalSettings } from './vocalShift'
@@ -255,7 +256,9 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
       title,
       observation:
         point +
-        ' 实测偏' +
+        '，听到的音接近 ' +
+        heardNote(g!.midi, cents, context.register === 'free') +
+        '，偏' +
         (cents > 0 ? '高' : '低') +
         (octave ? '约一个八度' : Math.abs(cents) + ' 音分') +
         '。' +

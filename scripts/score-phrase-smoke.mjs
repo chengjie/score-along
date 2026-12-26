@@ -288,4 +288,45 @@ export async function scorePhraseSmoke(page, click, shot) {
   await ready(5, 7, 90)
   assert.match(await guide.innerText(), plan)
   await expectSilent()
+
+  // Score the phrase on screen, not the bookmark that opened the guide.
+  await page.setViewportSize({ width: 940, height: 660 })
+  await switchPhrase(next, 3, 90, plan)
+  await action('速度设置').click()
+  await action('75% 慢练').click()
+  const mode = field('曲谱练习模式')
+  const record = field('录下本次练习')
+  const scoringReady = async (armed) => {
+    await page.getByRole('button', { name: '开始评分', exact: true }).waitFor()
+    assert(await guide.isHidden())
+    assert.equal(await mode.inputValue(), 'beat')
+    assert(await page.getByRole('button', { name: '开麦评分', pressed: true }).isVisible())
+    await range(14, 20)
+    assert.equal(await note(14).getAttribute('aria-current'), 'true')
+    assert.equal(await field('跟谱速度').inputValue(), '54')
+    assert.equal(await record.isChecked(), armed)
+    await fit()
+    await expectSilent()
+  }
+  await record.check()
+  await click('本句评分')
+  await scoringReady(true)
+  await shot('phrase-score-ready-compact')
+
+  // Free reading has no recording switch. Demo practice can explicitly arm it.
+  for (const source of ['free', 'demo']) {
+    await click('开麦评分')
+    await mode.selectOption(source)
+    await note(16).click()
+    if (source === 'demo') await record.check()
+    await click('开麦评分')
+    await scoringReady(source === 'demo')
+  }
+  await click('开始评分')
+  await page
+    .locator('.judge')
+    .getByText(/麦克风未获授权/)
+    .waitFor()
+  assert.equal(await page.evaluate(() => window.inputRequests), 1)
+  assert(await record.isChecked())
 }
