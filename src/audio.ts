@@ -279,7 +279,7 @@ export function useAudio(
     stream = undefined
     onStop?.()
   }
-  async function start() {
+  async function start(shortNotes = false) {
     if (mic.value) {
       problem.value = ''
       return true
@@ -347,6 +347,7 @@ export function useAudio(
           (now) => playing.value || now < muteUntil,
           beforeScoring,
           onSamples,
+          shortNotes,
         )
         if (ticket !== request) {
           release()

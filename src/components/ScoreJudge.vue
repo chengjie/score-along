@@ -12,7 +12,7 @@ import type { ScoreSamples } from '../learning/scoreInput'
 import { WaitCoach, practiceTempo, rampStart, sameScoringContext, rampStep } from '../learning/coach'
 import { latency } from '../learning/studio'
 import { label } from '../music'
-import { compare, Follower, targets } from '../learning/follow'
+import { compare, Follower, hasShortNotes, targets } from '../learning/follow'
 import { atBeat } from '../learning/score'
 import {
   registers,
@@ -303,13 +303,15 @@ async function begin() {
   clear()
   const ticket = generation
   const { sheet, left, right, bpm, a4 } = props
-  if (!targets(sheet.steps, left, right, bpm).length) {
+  const goals = targets(sheet.steps, left, right, bpm, vocal.value)
+  if (!goals.length) {
     message.value = '选段只有休止，请加入可演奏的音符。'
     return
   }
   capturing = true
   emit('active', true)
-  if (!(await start()) || ticket !== generation || !capturing) return
+  const shortNotes = mode.value !== '等音慢练' && hasShortNotes(goals)
+  if (!(await start(shortNotes)) || ticket !== generation || !capturing) return
   tracker = new Follower(sheet.steps, left, right, bpm, a4, vocal.value)
   if (voice.value) vocalTrace = new VocalTrace()
   located.value = null

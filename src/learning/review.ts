@@ -1,5 +1,6 @@
 import { PitchDetector } from 'pitchy'
-import { compare, Follower, targets } from './follow'
+import { compare, Follower, hasShortNotes, targets } from './follow'
+import { createDetector } from '../detector'
 import { critique } from './critique'
 import { rate, samples, type Tape } from './tape'
 import type { Sheet } from './scoreFiles'
@@ -39,16 +40,24 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   const goals = targets(s.steps, left, end, t.bpm)
   if (!goals.length) throw Error('录音覆盖的部分只有休止，请重新选择起始小节或调整首拍。')
   const follow = new Follower(s.steps, left, end, t.bpm, a4)
-  const frame = new Float32Array(1024),
-    detector = PitchDetector.forFloat32Array(1024)
+  const frame = new Float32Array(1024)
+  // At the recording rate the same short-note window spans 1024 samples.
+  // Include both ends of the saved take so the first and last attacks
+  // get as much evidence as those in the middle of a phrase.
+  const shortNotes = hasShortNotes(goals)
+  const hop = shortNotes ? 128 : 512
+  const detect = shortNotes
+    ? createDetector(frame.length, rate, { shortNotes })
+    : recordingDetector(frame.length)
+  const padding = shortNotes ? frame.length / 2 : 0
   const last = until(end),
     levels: number[] = []
   // Keep a brief lead-in so a genuinely early first attack is not clipped to zero.
   const lead = Math.min(0.28, beat * 0.48)
   for (
-    let i = Math.max(0, Math.floor((t.start - lead) * rate) - 512);
-    i + frame.length <= pcm.length;
-    i += 512
+    let i = Math.max(-padding, Math.floor((t.start - lead) * rate) - 512);
+    i + frame.length <= pcm.length + padding;
+    i += hop
   ) {
     const sec = (i + 512) / rate - t.start
     // At the end of a score, keep following the existing sound until its
@@ -58,10 +67,8 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
       if (end + 1 < s.steps.length || !tail || tail.begin >= last * 1000 || sec * 1000 - tail.end > 100)
         break
     }
-    for (let j = 0; j < frame.length; j++) frame[j] = pcm[i + j] / 32768
-    const level = db(rms(frame))
-    const [hz, clarity] = level > -55 ? detector.findPitch(frame, rate) : [0, 0]
-    const f = hz >= 70 && hz < 4000 && clarity >= 0.88 ? hz : null
+    for (let j = 0; j < frame.length; j++) frame[j] = (pcm[i + j] ?? 0) / 32768
+    const { hz: f, db: level } = detect(frame, sec * 1000)
     if (f && sec >= 0 && sec <= last) levels.push(level)
     follow.push(sec * 1000, f, level)
   }
@@ -141,6 +148,15 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
     .join('\n')
   return { ...r, commentary, excerpt, errors, text, summary, span, release, onset, gaps }
 }
+function recordingDetector(size: number) {
+  const detector = PitchDetector.forFloat32Array(size)
+  return (frame: Float32Array) => {
+    const level = db(rms(frame))
+    const [hz, clarity] = level > -55 ? detector.findPitch(frame, rate) : [0, 0]
+    return { hz: hz >= 70 && hz < 4000 && clarity >= 0.88 ? hz : null, db: level }
+  }
+}
+
 export function splice(pcm: Int16Array, a: number, b: number, cut: boolean) {
   const l = Math.max(0, Math.round(a * rate)),
     r = Math.min(pcm.length, Math.round(b * rate))

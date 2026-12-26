@@ -52,8 +52,46 @@ export function targets(
   }
   return out
 }
-// Match nearby attacks once. Prefer a slightly early correct pitch to a
-// transient wrong note, leaving unmatched onsets for the extra-note pass.
+type Match = { goal: number; sound: number; total: number; previous?: Match }
+function better(a?: Match, b?: Match) {
+  return !a || (b && b.total > a.total) ? b : a
+}
+
+// Fast notes can share several eligible attacks. Choose the best ordered
+// sequence before grading, so one missed note cannot steal the next onset.
+function matchAttacks(goals: Target[], sounds: Sound[], unit: number, free: boolean) {
+  const ending = new Array<Match | undefined>(sounds.length)
+  const maxWindow = unit * 0.7
+  let first = 0,
+    earlier: Match | undefined
+  for (const [k, g] of goals.entries()) {
+    const window = Math.min(maxWindow, Math.max(130, (g.end - g.begin) * 0.6))
+    // Only scan the overlapping time band, even for a whole score.
+    while (first < sounds.length && sounds[first].begin < g.begin - maxWindow)
+      earlier = better(earlier, ending[first++])
+    let prefix = earlier
+    for (let j = first; j < sounds.length && sounds[j].begin <= g.begin + window; j++) {
+      const a = sounds[j]
+      const prior = ending[j]
+      const delta = Math.abs(a.begin - g.begin)
+      if (delta <= window) {
+        // Pairing avoids both a missing note and a surplus attack. Compare
+        // timing on the same beat scale so a long note has no advantage
+        // over a shorter neighbour merely because its window is wider.
+        const distance = Math.abs(pitchDistance(a.midi, g.midi, free))
+        const total = (prefix?.total ?? 0) + 2 - delta / maxWindow - Math.min(0.8, distance * 0.55)
+        if (!prior || total > prior.total) ending[j] = { goal: k, sound: j, total, previous: prefix }
+      }
+      // Only earlier goals and earlier sounds may precede the next pair.
+      prefix = better(prefix, prior)
+    }
+  }
+  const hits = new Map<number, number>()
+  for (let link = ending.reduce(better, earlier); link; link = link.previous)
+    hits.set(link.goal, link.sound)
+  return hits
+}
+
 export function compare(
   steps: Step[],
   left: number,
@@ -68,29 +106,10 @@ export function compare(
   const unit = 60000 / bpm,
     used = new Set<number>(),
     results = new Map<number, NoteResult>()
-  let first = 0
+  const hits = matchAttacks(goals, sounds, unit, free)
   for (const [k, g] of goals.entries()) {
     const duration = g.end - g.begin
-    const window = Math.min(unit * 0.7, Math.max(130, duration * 0.6))
-    while (first < sounds.length && sounds[first].begin < g.begin - window) first++
-    let hit = -1,
-      cost = Infinity
-    for (let j = first; j < sounds.length && sounds[j].begin <= g.begin + window; j++) {
-      const a = sounds[j]
-      const delta = Math.abs(a.begin - g.begin)
-      const next = goals[k + 1]
-      if (
-        next &&
-        Math.abs(a.begin - next.begin) < delta &&
-        Math.abs(pitchDistance(a.midi, next.midi, free)) <= 0.5
-      )
-        continue
-      const value = delta / window + Math.min(0.8, Math.abs(pitchDistance(a.midi, g.midi, free)) * 0.55)
-      if (value < cost) {
-        cost = value
-        hit = j
-      }
-    }
+    const hit = hits.get(k) ?? -1
     const a = sounds[hit]
     const issues: string[] = []
     let score = 0,
@@ -98,7 +117,6 @@ export function compare(
       cents = null
     if (a) {
       used.add(hit)
-      first = hit + 1
       delay = Math.round(a.begin - g.begin)
       const offset = pitchDistance(a.midi, g.midi, free) * 100
       cents = Math.round(offset)
@@ -162,13 +180,22 @@ export function compare(
   }
   return { notes, bars, score: scoreRange(left, right) ?? 0 }
 }
+const shortNoteMs = 180
+const normalConfirmationMs = 65
+export function hasShortNotes(goals: Target[]) {
+  return goals.some((g) => g.end - g.begin < shortNoteMs)
+}
+
 export class Follower {
   readonly sounds: Sound[] = []
   private active?: Sound
+  private beforeJump?: Sound
   private last = -Infinity
   private previous: number | null = null
   private next = 0
   private goals: Target[]
+  private near = 0
+  private minimumSoundMs = normalConfirmationMs
   private readonly free: boolean
   position: number | null = null
   observed = 0
@@ -183,6 +210,20 @@ export class Follower {
     this.goals = targets(steps, left, right, bpm, vocal)
     this.free = vocal.register === 'free'
   }
+  // Only shorten confirmation close to a written short attack. In a mixed
+  // passage retain full protection against brief jumps inside longer notes.
+  private confirmationMs(ms: number) {
+    while (
+      this.near + 1 < this.goals.length &&
+      (this.goals[this.near].begin + this.goals[this.near + 1].begin) / 2 <= ms
+    )
+      this.near++
+    const goal = this.goals[this.near]
+    if (!goal) return normalConfirmationMs
+    const duration = goal.end - goal.begin
+    if (duration >= shortNoteMs || Math.abs(ms - goal.begin) > duration / 2) return normalConfirmationMs
+    return Math.max(36, Math.min(normalConfirmationMs, duration * 0.4))
+  }
   private peak = -100
   private dip = false
   push(ms: number, hz: number | null, db = -30) {
@@ -191,7 +232,13 @@ export class Follower {
     if (dt <= 120 && this.last >= 0) this.observed += dt
     const midi = hz && Number.isFinite(hz) && hz > 0 ? 69 + 12 * Math.log2(hz / this.a4) : null
     const a = this.active
-    if (a && a.ms > 75 && this.peak - db > 14) this.dip = true
+    const confirmed = a && this.sounds.at(-1) === a
+    // A pitch transition can produce unclear frames on either side. Keep
+    // the preceding sound across those frames, but never across a dip.
+    if (this.beforeJump && (ms - this.beforeJump.end > 100 || this.peak - db > 14))
+      this.beforeJump = undefined
+    if (confirmed && (a.ms > 75 || this.minimumSoundMs < normalConfirmationMs) && this.peak - db > 14)
+      this.dip = true
     const attack = this.dip && db > this.peak - 6
     this.peak = Math.max(db, this.peak - 0.18)
     if (
@@ -203,16 +250,27 @@ export class Follower {
       Math.abs(a.midi - midi) > 0.65
     ) {
       if (midi !== null) {
-        this.active = { midi, begin: ms, end: ms, ms: 0 }
+        // If an unconfirmed pitch jump immediately returns to the held
+        // note, resume it without counting the intervening frames as sound.
+        const held = this.beforeJump
+        if (held && Math.abs(held.midi - midi) <= 0.65) {
+          this.beforeJump = undefined
+          this.active = held
+          held.end = ms
+        } else {
+          if (confirmed && !this.dip) this.beforeJump = a
+          this.minimumSoundMs = this.confirmationMs(ms)
+          this.active = { midi, begin: ms, end: ms, ms: 0 }
+        }
         this.peak = db
         this.dip = false
       } else if (a && ms - a.end > 100) this.active = undefined
     } else if (this.previous !== null) {
-      const before = a.ms
       a.ms += dt
       a.midi += ((midi - a.midi) * dt) / a.ms
       a.end = ms
-      if (before < 65 && a.ms >= 65) {
+      if (!confirmed && a.ms >= this.minimumSoundMs) {
+        this.beforeJump = undefined
         this.sounds.push(a)
         let closest = Infinity,
           match = -1

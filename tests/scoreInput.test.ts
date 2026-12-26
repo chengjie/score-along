@@ -1,4 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { compare, Follower, hasShortNotes, targets } from '../src/learning/follow'
+import type { Step } from '../src/learning/score'
+import { makeSteps } from '../src/learning/phrasing'
 import { tapScoreInput } from '../src/learning/scoreInput'
 import { ScoreRecording } from '../src/learning/scoreRecording'
 import { limit, rate, tapInput } from '../src/learning/tape'
@@ -121,22 +124,34 @@ test('超过十分钟的评分只保留录音上限内的内容', () => {
   expect(take.complete).toBe(true)
 })
 
-test.each(['停发', '重复帧', '丢帧'])('输入%s时只中断一次，迟到的采样不参与评分', async (action) => {
-  const { ctx, stream, fail, node, send } = setup()
-  const read = vi.fn()
-  const stop = await tapScoreInput(ctx, stream, read, fail)
-  send(0)
-  const before = read.mock.calls.length
-  if (action === '停发') vi.advanceTimersByTime(1800)
-  else send(action === '重复帧' ? 0 : 2)
-  expect(fail).toHaveBeenCalledOnce()
-  send(1)
-  vi.advanceTimersByTime(2000)
-  expect(fail).toHaveBeenCalledOnce()
-  expect(read).toHaveBeenCalledTimes(before)
-  stop()
-  expect(node.port.close).toHaveBeenCalledOnce()
-})
+test.each(['停发', '重复帧', '丢帧', '短音丢帧'])(
+  '输入%s时只中断一次，迟到的采样不参与评分',
+  async (action) => {
+    const { ctx, stream, fail, node, send } = setup()
+    const read = vi.fn()
+    const stop = await tapScoreInput(
+      ctx,
+      stream,
+      read,
+      fail,
+      undefined,
+      undefined,
+      undefined,
+      action === '短音丢帧',
+    )
+    send(0)
+    const before = read.mock.calls.length
+    if (action === '停发') vi.advanceTimersByTime(1800)
+    else send(action === '重复帧' ? 0 : 2)
+    expect(fail).toHaveBeenCalledOnce()
+    send(1)
+    vi.advanceTimersByTime(2000)
+    expect(fail).toHaveBeenCalledOnce()
+    expect(read).toHaveBeenCalledTimes(before)
+    stop()
+    expect(node.port.close).toHaveBeenCalledOnce()
+  },
+)
 
 test('评分预备时允许重新预热，缺口跨入评分区间则拒绝', async () => {
   const { ctx, stream, fail, send } = setup()
@@ -181,3 +196,105 @@ test.each([2, 2.5, 3])('预备期跳帧，录音从第 %s 包开始时只检查�
   expect(fail).toHaveBeenCalledOnce()
   stop()
 })
+
+// Feed actual PCM through the worklet clock, pitch windows and follower,
+// including a lead-in that deliberately misses both block and hop boundaries.
+async function scoreTone(
+  sampleRate: number,
+  bpm: number,
+  steps: Step[],
+  tone: (time: number) => { pitch: number; gain: number } | null,
+) {
+  const { ctx, stream, fail, node } = setup(sampleRate)
+  const right = steps.length - 1
+  const follower = new Follower(steps, 0, right, bpm, 440)
+  const lead = 203
+  const end = lead + ((steps[right].start + steps[right].length) * 60000) / bpm
+  const stop = await tapScoreInput(
+    ctx,
+    stream,
+    (now, { hz, db }) => {
+      follower.push(now - lead, hz, db)
+      if (now >= end) stop()
+    },
+    fail,
+    undefined,
+    undefined,
+    undefined,
+    hasShortNotes(targets(steps, 0, right, bpm)),
+  )
+  let phase = 0
+  for (let offset = 0; offset < (sampleRate * (end + 100)) / 1000; offset += 2048) {
+    const block = Float32Array.from({ length: 2048 }, (_, i) => {
+      const time = ((offset + i) * 1000) / sampleRate - lead
+      const sample = time >= 0 && time < end - lead ? tone(time) : null
+      if (!sample) return 0
+      phase += (2 * Math.PI * 440 * 2 ** ((sample.pitch - 69) / 12)) / sampleRate
+      return 0.15 * sample.gain * Math.sin(phase)
+    })
+    node.port.onmessage?.({ data: { frame: 3 * sampleRate + offset, block } })
+  }
+  expect(fail).not.toHaveBeenCalled()
+  expect(node.port.close).toHaveBeenCalledOnce()
+  return compare(steps, 0, right, bpm, 25, follower.sounds)
+}
+
+function sixteenths(
+  sampleRate: number,
+  bpm: number,
+  notes: number[],
+  played: (number | null)[] = notes,
+  gap = 0,
+) {
+  const steps = makeSteps(notes.map((note) => [note, 0.25]))
+  const duration = 15000 / bpm
+  return scoreTone(sampleRate, bpm, steps, (time) => {
+    const pitch = played[Math.floor(time / duration)]
+    if (pitch == null || time % duration >= duration - gap) return null
+    const edge = Math.min(time % duration, duration - gap - (time % duration))
+    return { pitch, gain: Math.min(1, edge / 3) }
+  })
+}
+
+test.each([44100, 48000, 96000])(
+  '连续十六分音符在 %i Hz 下保留半音、低音和八度跳进',
+  async (sampleRate) => {
+    for (const bpm of [120, 150, 180]) {
+      for (const notes of [
+        [60, 62, 64, 65, 67, 69, 71, 72],
+        [40, 42, 44, 45, 47, 49, 51, 52],
+        [60, 72, 67, 72, 60, 72, 67, 72],
+      ]) {
+        const result = await sixteenths(sampleRate, bpm, notes)
+        expect(result.notes.map((note) => note.issues)).toEqual(notes.map(() => []))
+      }
+    }
+  },
+)
+
+test.each([44100, 48000, 96000])(
+  '快速同音在 %i Hz 下需要真实重新起音，错音和漏音仍扣分',
+  async (sampleRate) => {
+    const same = [60, 60, 60, 60]
+    expect((await sixteenths(sampleRate, 180, same, same, 18)).score).toBe(100)
+    const held = await sixteenths(sampleRate, 180, same)
+    expect(held.notes.filter((n) => n.issues.includes('漏音'))).toHaveLength(3)
+    const errors = await sixteenths(sampleRate, 180, [60, 62, 64, 65], [60, 61, null, 65])
+    expect(errors.notes.map((n) => n.issues)).toEqual([[], ['错音'], ['漏音'], []])
+  },
+)
+
+test.each([44100, 48000, 96000])(
+  '混合选段在 %i Hz 下的短暂跳频，两侧的模糊帧不应拆开长音',
+  async (sampleRate) => {
+    const s = makeSteps([
+      [60, 0.25],
+      [62, 2],
+    ])
+    const result = await scoreTone(sampleRate, 180, s, (time) => ({
+      pitch: time < 15000 / 180 ? 60 : time >= 400 && time < 450 ? 67 : 62,
+      gain: 1,
+    }))
+    expect(result.notes.map((note) => note.issues)).toEqual([[], []])
+  },
+)
