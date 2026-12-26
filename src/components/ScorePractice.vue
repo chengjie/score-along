@@ -24,7 +24,9 @@ import {
   AudioLines,
   MicVocal,
   Mic,
-  CassetteTape,
+  Ellipsis,
+  Play,
+  Pause,
   ScanLine,
   ListMusic,
   Repeat2,
@@ -40,7 +42,9 @@ const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 import ScoreEditor, { type EditorSource } from './ScoreEditor.vue'
 import { remapRange, remapSheet, type ScoreRevision } from '../learning/scoreRevision'
 const RevisionEditor = defineAsyncComponent(() => import('./RevisionEditor.vue'))
-import { inspect } from '../learning/analysis'
+import PracticeTools, { type DrillRequest, type ToolTab } from './PracticeTools.vue'
+import PracticeBacking from './PracticeBacking.vue'
+import { practicePlan as planDrill } from '../learning/practiceTools'
 import ScoreLibrary from './ScoreLibrary.vue'
 import { initialFilters } from '../learning/scoreLibrary'
 import { resolveTone } from '../tones'
@@ -83,7 +87,7 @@ import {
   type SessionMode,
 } from '../learning/scoreModes'
 import { practiceTempo } from '../learning/coach'
-import { catalog, segments, pitchRange, study, edition } from '../learning/repertoire'
+import { catalog, pitchRange, study, edition } from '../learning/repertoire'
 import ScoreJudge from './ScoreJudge.vue'
 const props = defineProps<{
   topD: boolean
@@ -104,12 +108,67 @@ const starterKey = 'studio.score.starter.v1'
 // A whole-score bookmark is still an explicit range, even at the original tempo.
 const rangeSource = ref<RangeSource>('cursor')
 type PracticePosition = Omit<Checkpoint, 'id'>
-const guided = ref<{
+type Guide = {
   stage: 'listen' | 'ready' | 'practice' | 'done'
   starter: boolean
   before: PracticePosition
   source: RangeSource
-}>()
+  drill?: DrillRequest & {
+    joined: boolean
+    previous?: Guide
+    localSettings: ReturnType<typeof selectedRange>
+  }
+}
+const guided = ref<Guide>()
+const drill = computed(() => guided.value?.drill)
+const tools = ref<{ tab: ToolTab; review: boolean; id: symbol }>()
+const toolsView = ref<InstanceType<typeof PracticeTools>>()
+const toolPreview = computed(() => {
+  const d = drill.value
+  return d
+    ? {
+        left: left.value,
+        right: right.value,
+        targetLeft: d.target.left,
+        targetRight: d.target.right,
+        active: true,
+      }
+    : toolsView.value?.preview
+})
+const toolsBlocked = computed(
+  () =>
+    !!drill.value ||
+    judging.value ||
+    judgeState.value.pending ||
+    recording.active ||
+    recording.pending ||
+    recording.saving,
+)
+watch(tools, (active) => {
+  if (!active) stopNote()
+})
+function openTools(tab: ToolTab = 'focus', review = false) {
+  if (toolsBlocked.value || !onStand.value) return
+  pause()
+  take.stopReplay()
+  cancelPick()
+  closePanel()
+  replayHint.value = ''
+  tools.value = { tab, review, id: Symbol() }
+  void nextTick(() => toolsView.value?.focusStart())
+}
+function closeTools() {
+  closePanel()
+  void nextTick(() =>
+    root.value
+      ?.querySelector<HTMLButtonElement>('[aria-label="练习工具"]')
+      ?.focus({ preventScroll: true }),
+  )
+}
+function paperRange(l: number, r: number) {
+  if (tools.value) return toolsView.value?.point(l, r)
+  if (!drill.value) retry(l, r)
+}
 const rhythm = ref(readRhythm(preferences.getItem(rhythmKey)))
 const preview = ref(false),
   loadingAudio = ref(false),
@@ -138,17 +197,32 @@ const repeatCount = ref(0),
   restSeconds = ref(0)
 let pausedRest = 0
 const resting = computed(() => Math.ceil(timing.value?.restRemaining ?? 0))
-type Panel = 'selection' | 'tools' | 'restore' | 'continue'
+type Panel = 'selection' | 'manage' | 'restore' | 'continue'
 const rangePanel = ref<Panel>()
 const panelTitles: Record<Panel, string> = {
   selection: '选段与书签',
-  tools: '练习工具',
+  manage: '曲谱选项',
   restore: '从书签恢复练习',
   continue: '选择要慢练的书签',
 }
 const choosingPractice = computed(() => rangePanel.value === 'continue')
 const tray = ref<HTMLDialogElement>()
 const { play: playNote, stop: stopNote, active: hearing, error: noteError } = useDemo()
+function listenToDrill(range: DrillRequest['local'], speed: number) {
+  if (toolsBlocked.value) return
+  take.stopReplay()
+  void playNote(
+    steps.value,
+    range.left,
+    range.right,
+    speed,
+    props.a4,
+    resolveTone(rhythm.value.voice, instrument.value),
+    undefined,
+    undefined,
+    recommended.value,
+  )
+}
 function hearNote() {
   if (hearing.value) return stopNote()
   const i = current.value
@@ -165,9 +239,9 @@ function hearNote() {
     [recommended.value[i]],
   )
 }
-function atlas() {
-  const s = active.value
-  if (s.midi === null) return
+function atlas(index = current.value) {
+  const s = steps.value[index]
+  if (s?.midi == null) return
   closePanel()
   const view = instrument.value === 'harmonica' ? 0 : instrument.value === 'guitar' ? 2 : 1
   emit('atlas', s.midi, view, (120 + 7 * (s.fifths ?? 0)) % 12, s)
@@ -183,7 +257,8 @@ function record() {
 }
 
 function openPanel(panel: Panel, bookmarks = false) {
-  if (judging.value) return
+  if (judging.value || drill.value) return
+  if (tools.value) closePanel()
   pause()
   cancelPick()
   rangePanel.value = panel
@@ -201,6 +276,7 @@ function openPanel(panel: Panel, bookmarks = false) {
   })
 }
 function closePanel() {
+  tools.value = undefined
   stopNote()
   noteError.value = ''
   tray.value?.close()
@@ -216,8 +292,6 @@ const lap = ref(0)
 let firstBar = 0,
   resumePlay = false
 const work = computed(() => catalog.find((c) => 'edition-' + c.id === sheet.value?.id))
-const size = ref(4)
-const phrases = computed(() => (sheet.value ? segments(sheet.value, size.value) : []))
 function chooseEdition(s: Sheet) {
   if (s.id === sheet.value?.id) return returnToScore()
   show(s, true)
@@ -229,10 +303,6 @@ function chooseEdition(s: Sheet) {
 function openBookmarks(s: Sheet) {
   chooseEdition(s)
   openPanel('restore')
-}
-function randomPart() {
-  const p = phrases.value[Math.floor(Math.random() * phrases.value.length)]
-  if (p) retry(p.left, p.right)
 }
 const onStand = computed(() => !!sheet.value && !drawer.value && !editing.value)
 function rangeLabel(start: number, end: number, score = steps.value) {
@@ -399,9 +469,6 @@ const countdown = computed(() => {
   if (!starting.value) return
   return { remaining: starting.value, total: starting.value + pulse.value.beat - 1 }
 })
-const outside = computed(
-  () => steps.value.filter((s, i) => s.midi !== null && !recommended.value[i]).length,
-)
 const rangeAdvice = computed(() => {
   const n = playableShift(steps.value, (midi) => fingerings(midi, props.topD).length > 0)
   if (n === undefined) return '在 ±24 个半音内找不到适合整首主旋律的移调量，可以分段调整音区。'
@@ -433,7 +500,6 @@ function detachTrack() {
 function attachTrack(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0]
   if (!f || !backing.value) return
-  guided.value = undefined
   pause()
   detachTrack()
   backing.value.src = localAudio = URL.createObjectURL(f)
@@ -547,7 +613,6 @@ function editMark(index?: number) {
   difficult.value = edited.value?.difficult ?? false
   if (index !== undefined) void nextTick(() => markInput.value?.focus())
 }
-const analysis = computed(() => inspect(steps.value))
 const habits = ref<Record<number, string>>({})
 watch(
   () => props.topD,
@@ -565,17 +630,25 @@ watch(
 // and estimate breath length. They never become sight-reading hints.
 const recommended = computed(() => suggested(steps.value, props.topD, sheet.value?.locks, habits.value))
 const span = ref(4)
-const advice = computed(() =>
-  phrase(steps.value, recommended.value, bpm.value, breaths.value, span.value),
-)
-const markedBreath = computed(() => sheet.value?.breaths?.includes(current.value))
-const breathBlocked = computed(() => !markedBreath.value && continues(current.value))
-function breath() {
-  if (breathBlocked.value) return
-  guided.value = undefined
+const currentAdvice = computed(() => {
+  const start = left.value,
+    end = right.value + 1
+  return phrase(
+    steps.value.slice(start, end),
+    recommended.value.slice(start, end),
+    bpm.value,
+    breaths.value.filter((i) => i >= start && i < end).map((i) => i - start),
+    span.value,
+  )
+})
+const advice = computed(() => currentAdvice.value[current.value - left.value])
+function breath(i: number) {
   const set = new Set(sheet.value?.breaths ?? [])
-  if (set.has(current.value)) set.delete(current.value)
-  else set.add(current.value)
+  if (set.has(i)) set.delete(i)
+  else {
+    if (continues(i) || steps.value[i]?.midi == null) return
+    set.add(i)
+  }
   void save({ breaths: [...set] }, '换气位置已保存。')
 }
 async function refresh() {
@@ -605,6 +678,7 @@ const paper = ref<InstanceType<typeof ScorePaper>>()
 const focused = defineModel<boolean>('focused', { required: true })
 const singleLine = ref(false)
 function toggleFocus() {
+  if (tools.value) closePanel()
   if (judging.value || !steps.value.length) return
   if (!focused.value) {
     editing.value = false
@@ -621,7 +695,9 @@ const picking = ref(false)
 const scoreSeconds = computed(() =>
   recording.scored && !recording.previousScore ? recording.seconds : 0,
 )
-const noteClip = computed(() => (picking.value ? undefined : judge.value?.noteClip))
+const noteClip = computed(() =>
+  picking.value || tools.value || drill.value ? undefined : judge.value?.noteClip,
+)
 const canReplay = (index: number) => !!noteClip.value?.(index)
 watch(noteClip, take.stopNote)
 const replayHint = ref('')
@@ -667,6 +743,7 @@ function cancelPick() {
   first.value = undefined
 }
 function prepareLeave() {
+  stopNote()
   revisionEditor.value?.stop()
   if (judging.value) judge.value?.stop()
   take.stopReplay()
@@ -703,7 +780,9 @@ function selectRange() {
   picking.value = true
 }
 function point(i: number) {
+  if (tools.value) return toolsView.value?.point(i)
   if (judging.value) return
+  if (drill.value) return seek(i)
   if (!picking.value) {
     // Only a direct activation on the main score should produce sound.
     // Keyboard navigation, bookmarks and moving the cursor still just seek.
@@ -732,6 +811,7 @@ function revealTransport() {
   void nextTick(() => paper.value?.focus())
 }
 function preparePlayer() {
+  tools.value = undefined
   cancelPick()
   editing.value = false
   drawer.value = false
@@ -804,6 +884,7 @@ async function openEditor(source?: EditorSource) {
   editor.value?.focusInput()
 }
 async function browseLibrary(catalog = graded.value) {
+  if (drill.value) returnDrill()
   revising.value = false
   if (judging.value) judge.value?.stop()
   closePanel()
@@ -944,8 +1025,8 @@ function leaveDesk() {
   }
   workspace = {
     preview: saved.value ? undefined : sheet.value,
-    mark: { id: sheet.value.id, ...practicePosition() },
-    source: rangeSource.value,
+    mark: { id: sheet.value.id, ...(drill.value ? guided.value!.before : practicePosition()) },
+    source: drill.value ? guided.value!.source : rangeSource.value,
   }
 }
 const ready = refresh().then(() => {
@@ -1002,6 +1083,7 @@ defineExpose({
       playing.value ||
       preview.value ||
       loadingAudio.value ||
+      hearing.value ||
       judging.value ||
       judgeState.value.pending ||
       judgeState.value.running ||
@@ -1227,6 +1309,8 @@ function switchPart(index: number) {
   const current = sheet.value
   const next = otherScores.value[index]
   if (!current || !next) return
+  const track = parts.value.findIndex((p) => p.steps === next.steps)
+  if (track >= 0) return protectTake(() => openPart(track))
   protectTake(() =>
     show({
       ...current,
@@ -1243,7 +1327,6 @@ function switchPart(index: number) {
     }),
   )
 }
-const parallel = ref(false)
 async function updateLibrary(changes: Sheet[]) {
   await saveGroup(changes)
   // Merge metadata only. A preview can have unsaved breath marks and an active loop.
@@ -1307,6 +1390,7 @@ function standard() {
   mic.value = true
 }
 function toggleScoring() {
+  tools.value = undefined
   if (scoring.value) {
     mic.value = false
     return
@@ -1337,6 +1421,7 @@ function saveTake() {
 }
 const showInput = computed(
   () =>
+    !drill.value &&
     !scoring.value &&
     !preview.value &&
     !recording.seconds &&
@@ -1374,11 +1459,13 @@ function startClock(
   const sound = kind === 'preview' || (kind === 'follow' && settings.mode === 'demo')
   if (kind === 'follow' && !resumePlay) firstBar = score.at(position, lap.value).bar
   if (kind === 'preview') settings.audible = false
-  const wantsMic = recording.active
-    ? !recording.paused
-    : guided.value
-      ? recording.enabled
-      : recordNext.value
+  const wantsMic = drill.value
+    ? false
+    : recording.active
+      ? !recording.paused
+      : guided.value
+        ? recording.enabled
+        : recordNext.value
   if (kind === 'follow') recordNext.value = false
   if (grading) {
     settings.audible = grading.audible
@@ -1441,7 +1528,7 @@ function startClock(
         pause()
         resumePlay = false
         lap.value = 0
-        if (!grading && (!guided.value || !recording.partial))
+        if (!grading && (!guided.value || drill.value || !recording.partial))
           beat.value = kind === 'preview' ? score.start : score.start + score.length
         if (guided.value) guided.value.stage = kind === 'preview' ? 'ready' : 'done'
       },
@@ -1470,6 +1557,128 @@ function demonstrate() {
   preparePlayer()
   reset()
   startClock('preview')
+}
+// A drill borrows the score player without replacing the take or starting a microphone.
+function startDrill(request: DrillRequest) {
+  if (toolsBlocked.value) return
+  const previous = guided.value
+  const before = practicePosition()
+  const source = rangeSource.value
+  playDrill(request, { before, source, stage: 'ready', starter: false }, previous)
+}
+function playDrill(request: DrillRequest, session: Guide, previous?: Guide) {
+  const settings = request.settings
+  const localSettings = {
+    left: request.local.left,
+    right: request.local.right,
+    bpm: request.bpm,
+    loop: settings.loop,
+    ...readLoopPrefs(settings),
+  }
+  restorePractice({ ...localSettings, position: localSettings.left }, 'selection')
+  notice.value = ''
+  guided.value = {
+    ...session,
+    stage: 'ready',
+    drill: { ...request, joined: false, previous, localSettings },
+  }
+  followPhrase()
+}
+// The original selection may be only a couple of notes. Confirm before
+// extending a temporary practice beyond it, including during a series.
+const extension = shallowRef<{ label: string; run: () => void }>()
+watch([drill, playing, preview], () => {
+  extension.value = undefined
+})
+function confirmRange(range: DrillRequest['local'], run: () => void) {
+  const session = guided.value
+  if (!session?.drill) return
+  if (range.left < session.before.left || range.right > session.before.right) {
+    extension.value = { label: rangeLabel(range.left, range.right), run }
+  } else run()
+}
+function joinDrill(useOriginal = false) {
+  const session = guided.value
+  const d = session?.drill
+  if (!session || !d) return
+  const localSettings = d.joined ? d.localSettings : selectedRange()
+  const range = d.joined
+    ? localSettings
+    : {
+        ...d.whole,
+        bpm: useOriginal ? session.before.bpm : bpm.value,
+        loop: false,
+        repeatCount: 0,
+        restSeconds: 0,
+      }
+  const begin = () => {
+    restorePractice({ ...range, position: range.left }, 'selection')
+    guided.value = { ...session, stage: 'ready', drill: { ...d, localSettings, joined: !d.joined } }
+    followPhrase()
+  }
+  if (d.joined) begin()
+  else confirmRange(range, begin)
+}
+function nextDrill() {
+  const session = guided.value
+  const d = session?.drill,
+    next = d?.next?.[0]
+  if (!session || !d || !next) return
+  const plan = planDrill(
+    steps.value,
+    next,
+    { left: 0, right: steps.value.length - 1 },
+    sections.value,
+    false,
+  )
+  if (!plan) return
+  const settings = 'name' in next ? next : undefined
+  const index = practicePhraseIndex(sections.value, next.left)
+  const title = settings?.name ?? (d.cumulative ? d.title : '第 ' + (index + 1) + ' 句')
+  confirmRange(plan.local, () =>
+    playDrill(
+      {
+        title,
+        local: plan.local,
+        target: plan.target,
+        whole: plan.whole,
+        bpm: settings?.bpm ?? bpm.value,
+        settings: settings ?? (d.joined ? d.localSettings : selectedRange()),
+        cumulative: d.cumulative,
+        next: d.next?.slice(1),
+      },
+      session,
+      d.previous,
+    ),
+  )
+}
+function returnDrill() {
+  const session = guided.value
+  if (!session?.drill) return
+  take.stopReplay()
+  pause()
+  restorePractice(session.before, session.source)
+  guided.value = session.drill.previous
+  notice.value = ''
+}
+const savedDrill = computed(() => {
+  const target = drill.value?.target
+  return (
+    target &&
+    sheet.value?.marks.some((m) => m.difficult && m.left === target.left && m.right === target.right)
+  )
+})
+function saveDrill() {
+  const d = drill.value
+  if (!d || savedDrill.value || savingMark.value) return
+  const settings = d.joined ? d.localSettings : selectedRange()
+  void storeBookmark({
+    ...settings,
+    left: d.target.left,
+    right: d.target.right,
+    name: d.title + ' · ' + rangeLabel(d.target.left, d.target.right),
+    difficult: true,
+  })
 }
 function beginPractice(starter = false) {
   if (!sheet.value || judging.value || picking.value) return
@@ -1524,10 +1733,11 @@ function followPhrase() {
   startClock('follow')
 }
 function toggle() {
+  tools.value = undefined
   if (guided.value) {
     if (preview.value || playing.value) return pause()
     if (guided.value.stage === 'listen' && guided.value.starter) return demonstrate()
-    if (guided.value.stage === 'done') return protectTake(followPhrase, true)
+    if (!drill.value && guided.value.stage === 'done') return protectTake(followPhrase, true)
     return followPhrase()
   }
   if (scoring.value) {
@@ -1611,6 +1821,7 @@ watch([loop, repeatCount, restSeconds], () => {
 })
 function hidden() {
   if (document.hidden) {
+    stopNote()
     if (judging.value) judge.value?.stop()
     pause()
   }
@@ -1619,10 +1830,12 @@ function readerKeys(e: KeyboardEvent) {
   if (revising.value || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]'))
     return
   if (e.key === 'Escape') {
-    if (picking.value) cancelPick()
+    if (tools.value) closeTools()
+    else if (picking.value) cancelPick()
     else if (take.stopReplay()) return
     else if (playing.value || preview.value) pause()
     else if (judging.value) return
+    else if (drill.value && !e.repeat) returnDrill()
     else if (focused.value && !e.repeat) toggleFocus()
     return
   }
@@ -1657,7 +1870,9 @@ function readerKeys(e: KeyboardEvent) {
   } else if (e.key.toLowerCase() === 'f' && !e.repeat) toggleFocus()
   else if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')
     paper.value?.changeZoom(e.key === '0' ? 0 : e.key === '-' ? -1 : 1)
-  else if (picking.value) return
+  else if (toolsView.value?.preparing && e.code === 'Space' && !target.closest?.('button,summary,a')) {
+    if (!e.repeat) toolsView.value.start()
+  } else if (picking.value || tools.value) return
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
     seek(current.value + (e.key === 'ArrowRight' ? 1 : -1))
   else if (e.code === 'Space' && !target.closest?.('button,summary,a')) {
@@ -1761,7 +1976,17 @@ onBeforeUnmount(() => {
         /></label>
       </template>
       <template v-if="onStand">
+        <button
+          class="tool-button"
+          aria-label="曲谱选项"
+          title="曲谱选项 · 导入、收藏、编辑与练唱"
+          :disabled="!!drill"
+          @click="openPanel('manage')"
+        >
+          <Ellipsis :size="17" />
+        </button>
         <select
+          :disabled="!!drill"
           v-model="instrument"
           class="object-picker"
           aria-label="跟谱对象"
@@ -1770,7 +1995,9 @@ onBeforeUnmount(() => {
           <option v-for="(title, id) in instruments" :key="id" :value="id">{{ title }}</option>
         </select>
         <div class="practice-mode" :inert="judgeState.pending || picking">
-          <span v-if="guided" class="mode-name"><Repeat2 :size="15" />分句慢练</span>
+          <span v-if="guided" class="mode-name"
+            ><Repeat2 :size="15" />{{ drill ? '专项练习' : '分句慢练' }}</span
+          >
           <select v-else aria-label="曲谱练习模式" v-model="mode">
             <optgroup label="自主练习">
               <option v-for="k in ['free', 'demo', 'beat'] as const" :value="k" :key="k">
@@ -1784,7 +2011,7 @@ onBeforeUnmount(() => {
             </optgroup>
           </select>
           <button
-            v-if="guided || (mode !== 'ramp' && mode !== 'wait')"
+            v-if="!drill && (guided || (mode !== 'ramp' && mode !== 'wait'))"
             class="mic-choice"
             :aria-label="guided ? '本句评分' : '开麦评分'"
             :aria-pressed="scoring"
@@ -1803,7 +2030,7 @@ onBeforeUnmount(() => {
           class="tool-button edit-note"
           aria-label="编辑曲谱"
           title="编辑曲谱 · 修改音高和时值"
-          :disabled="savingMark || picking"
+          :disabled="savingMark || picking || !!drill"
           @click="startRevision"
         >
           <PencilLine :size="16" /><span>编辑</span>
@@ -1812,15 +2039,18 @@ onBeforeUnmount(() => {
           class="tool-button"
           title="保存或恢复选段、速度和循环设置"
           aria-label="选段与书签"
+          :disabled="!!drill"
           @click="openPanel('selection', true)"
         >
           <Bookmark :size="16" /><span>书签</span>
         </button>
         <button
           class="tool-button"
-          title="练习工具、分析及曲谱管理"
+          title="练习工具 · 专项、分段、乐器和伴奏"
           aria-label="练习工具"
-          @click="openPanel('tools')"
+          :aria-expanded="!!tools"
+          :disabled="toolsBlocked"
+          @click="tools ? closeTools() : openTools()"
         >
           <SlidersHorizontal :size="16" /><span>工具</span>
         </button>
@@ -1895,7 +2125,11 @@ onBeforeUnmount(() => {
         </template>
         <span v-else>练完后可将选段、速度和循环存为书签</span>
       </div>
-      <div v-show="onStand && !revising" class="session">
+      <div
+        v-show="onStand && !revising"
+        class="session"
+        :class="{ 'with-tools': tools, 'with-drill': drill }"
+      >
         <div v-if="!revising" class="stand" :class="{ 'paper-mode': !singleLine }">
           <div v-if="(playerError || problem) && !rangePanel" class="player-alert" role="alert">
             {{ playerError || problem }}
@@ -1904,6 +2138,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <ScorePaper
+            :practice-preview="toolPreview"
             :can-replay="canReplay"
             :replaying-index="noteClip ? recording.replayIndex : null"
             :instrument="instrument"
@@ -1911,8 +2146,8 @@ onBeforeUnmount(() => {
             :free-octave="freeOctave"
             :breaths="breaths"
             :flags="flags"
-            :feedback="feedback"
-            @range="retry"
+            :feedback="drill ? {} : feedback"
+            @range="paperRange"
             v-if="!singleLine"
             ref="paper"
             :key="sheet?.id"
@@ -1921,7 +2156,7 @@ onBeforeUnmount(() => {
             :running="playing || preview || judging"
             :judging="judging"
             @legacy="singleLine = true"
-            :errors="issues"
+            :errors="drill ? {} : issues"
             :steps="steps"
             :current="current"
             :countdown="countdown"
@@ -1934,6 +2169,7 @@ onBeforeUnmount(() => {
             <div class="single-reader">
               <StaffView
                 single-reader
+                :practice-preview="toolPreview"
                 :can-replay="canReplay"
                 :replaying-index="noteClip ? recording.replayIndex : null"
                 @multi="singleLine = false"
@@ -1942,12 +2178,12 @@ onBeforeUnmount(() => {
                 :free-octave="freeOctave"
                 :breaths="breaths"
                 :flags="flags"
-                :feedback="feedback"
-                @range="retry"
+                :feedback="drill ? {} : feedback"
+                @range="paperRange"
                 :anchor="first"
                 :judging="judging"
                 :picking="picking"
-                :errors="issues"
+                :errors="drill ? {} : issues"
                 :steps="steps"
                 :current="current"
                 :countdown="countdown"
@@ -1964,10 +2200,69 @@ onBeforeUnmount(() => {
             aria-label="跟谱进度"
           ></progress>
         </div>
+        <PracticeTools
+          v-if="tools && sheet && onStand && !revising"
+          ref="toolsView"
+          :key="tools.id"
+          :initial="tools.tab"
+          :review="tools.review"
+          :sheet="sheet"
+          :original="tempoBase"
+          :bpm="bpm"
+          :current="current"
+          :left="left"
+          :right="right"
+          :explicit="rangeSource !== 'cursor'"
+          :bookmark="rangeSource === 'bookmark' ? currentSettings : undefined"
+          :hearing="hearing"
+          :audio-error="noteError"
+          @listen="listenToDrill"
+          @stop="stopNote"
+          :instrument="instrument"
+          :routes="recommended"
+          :sections="sections"
+          :breaths="breaths"
+          :assessment="judge?.assessment"
+          :warning="'当前音域为 C4–' + (topD ? 'D7' : 'C♯7') + '。' + rangeAdvice"
+          :shift="shift"
+          :free-octave="freeOctave"
+          v-model:span="span"
+          @close="closeTools"
+          @start="startDrill"
+          @breath="breath"
+          @record="record"
+          @atlas="atlas"
+        >
+          <PracticeBacking
+            :track-name="trackName"
+            v-model:track-tempo="trackTempo"
+            v-model:offset-seconds="offsetSeconds"
+            :parts="parts"
+            :part="part"
+            :other-scores="otherScores"
+            :steps="steps"
+            :beat="beat"
+            :bpm="bpm"
+            :instrument="instrument"
+            :can-sync="!guided && !scoring && rhythm.mode === 'beat'"
+            @attach="attachTrack"
+            @detach="
+              pause();
+              detachTrack()
+            "
+            @part="(i) => protectTake(() => openPart(i))"
+            @switch-part="switchPart"
+            @seek="seek"
+            @record="record"
+          />
+        </PracticeTools>
         <section
           class="practice-area"
+          v-show="!toolsView?.preparing || !toolPreview"
           :class="{ 'phrase-practice': guided }"
-          :aria-label="guided ? (guided.starter ? '入门练习' : '分句慢练') : '演奏控制'"
+          :aria-label="
+            drill ? '专项练习' : guided ? (guided.starter ? '入门练习' : '分句慢练') : '演奏控制'
+          "
         >
           <TakeControls
             v-if="recording.seconds && !judging"
@@ -2024,8 +2319,8 @@ onBeforeUnmount(() => {
               </div>
               <button
                 class="note-detail"
-                title="查看音符详情"
-                :disabled="judging"
+                :title="drill ? undefined : '查看音符详情'"
+                :disabled="judging || !!drill"
                 @click="openPanel('selection')"
               >
                 <b>{{ shortName(current) }}</b>
@@ -2036,9 +2331,9 @@ onBeforeUnmount(() => {
             <button
               v-if="rangeWarning"
               class="range-warning"
-              :disabled="judging"
               title="查看口琴音域与移调建议"
-              @click="openPanel('tools')"
+              :disabled="toolsBlocked"
+              @click="openTools('instrument')"
             >
               {{ rangeWarning }}
             </button>
@@ -2056,12 +2351,9 @@ onBeforeUnmount(() => {
                   '/2'
                 : '响两小节 · 停两小节'
             }}</span>
-            <span
-              v-else-if="instrument === 'harmonica' && advice[current]"
-              class="advice"
-              :title="advice[current]"
-              >{{ advice[current] }}</span
-            >
+            <span v-else-if="instrument === 'harmonica' && advice" class="advice" :title="advice">{{
+              advice
+            }}</span>
             <span v-else-if="instrument === 'voice' && breaths.includes(current)" class="advice"
               >换气</span
             >
@@ -2122,6 +2414,15 @@ onBeforeUnmount(() => {
               <ScanLine :size="15" /><span>选段</span>
             </button>
             <button
+              v-if="rangeSource !== 'cursor'"
+              :disabled="toolsBlocked"
+              class="here"
+              @click="openTools()"
+              title="预览选段与衔接，免麦练这一处"
+            >
+              练这一处
+            </button>
+            <button
               class="tool-button slow-practice"
               :disabled="picking"
               :title="
@@ -2148,6 +2449,8 @@ onBeforeUnmount(() => {
             @close-report="take.stopReplay"
             @clock="gradingClock"
             :enabled="scoring"
+            :drilling="!!drill"
+            @practice="openTools('focus', true)"
             :instrument="instrument"
             :mode="gradingMode(mode)"
             @state="judgeState = $event"
@@ -2182,8 +2485,94 @@ onBeforeUnmount(() => {
               <p v-if="recording.error" class="feedback" role="alert">{{ recording.error }}</p>
             </template>
           </ScoreJudge>
+          <template v-if="guided && drill">
+            <div class="phrase-context drill-context">
+              <b>{{ drill.joined ? '接回原句' : drill.title }}</b>
+              <span
+                >{{ rangeTitle }} ·
+                {{
+                  guided.stage === 'done'
+                    ? '已练 ' + (loop ? repeatCount : 1) + ' 遍'
+                    : drill.joined
+                      ? '只练一遍'
+                      : practicePlan(currentSettings)
+                }}</span
+              >
+              <button class="link" :disabled="savingMark || savedDrill" @click="saveDrill">
+                <Bookmark :size="14" />{{ savedDrill ? '已存难点' : '留作难点' }}
+              </button>
+              <button class="link" @click="returnDrill">回原位置</button>
+            </div>
+            <div class="transport guided-transport drill-bar">
+              <button class="primary start" @click="toggle">
+                <Pause v-if="playing || preview" :size="16" /><Play v-else :size="16" />
+                {{
+                  preview
+                    ? '停止示范'
+                    : playing
+                      ? '暂停练习'
+                      : guided.stage === 'done'
+                        ? '再练一次'
+                        : guided.stage === 'practice'
+                          ? '继续练习'
+                          : '开始练习'
+                }}
+              </button>
+              <div class="transport-aux" v-if="extension">
+                <span role="alert">{{ extension.label }} 含原选段外的音</span>
+                <button @click="extension.run()">确认练习</button>
+                <button @click="extension = undefined">取消</button>
+              </div>
+              <div class="transport-aux" v-else>
+                <button v-if="!preview" :disabled="playing" @click="demonstrate">
+                  <AudioLines :size="15" />听示范
+                </button>
+                <button :disabled="playing || preview" @click="joinDrill()">
+                  {{ drill.joined ? '再练局部' : '接回原句试一次' }}
+                </button>
+                <button
+                  v-if="!drill.joined && guided.before.bpm !== bpm && !playing && !preview"
+                  :title="'按进入前的 ' + guided.before.bpm + ' BPM 接回原句试一次'"
+                  aria-label="按进入前速度试"
+                  @click="joinDrill(true)"
+                >
+                  按 {{ guided.before.bpm }} BPM 试
+                </button>
+                <button v-if="drill.next?.length" :disabled="playing || preview" @click="nextDrill">
+                  {{ drill.cumulative ? '再加一句' : '下一段' }}<ChevronRight :size="14" />
+                </button>
+              </div>
+              <span
+                v-if="!extension && (playing || preview || drill.joined)"
+                class="drill-progress"
+                role="status"
+              >
+                {{
+                  starting
+                    ? '预备 ' + Math.ceil(starting)
+                    : resting
+                      ? '间隔 ' + resting + ' 秒'
+                      : preview
+                        ? '示范'
+                        : playing
+                          ? '第 ' + (lap + 1) + ' 遍'
+                          : '接回原句'
+                }}
+                · {{ bpm }} BPM
+              </span>
+              <PracticeSettings
+                v-else-if="!extension"
+                compact
+                :base="tempoBase"
+                v-model:bpm="bpm"
+                v-model:loop="loop"
+                v-model:count="repeatCount"
+                v-model:rest="restSeconds"
+              />
+            </div>
+          </template>
           <PhrasePractice
-            v-if="guided"
+            v-else-if="guided"
             v-model:record="recording.enabled"
             :recording="recording"
             :counting-in="!!starting"
@@ -2289,7 +2678,7 @@ onBeforeUnmount(() => {
               <X :size="20" />
             </button>
           </div>
-          <template v-if="rangePanel !== 'tools'">
+          <template v-if="rangePanel !== 'manage'">
             <template v-if="rangePanel === 'selection'">
               <div class="inspected">
                 <strong
@@ -2309,7 +2698,7 @@ onBeforeUnmount(() => {
                   <button class="link" @click="hearNote">
                     <AudioLines :size="15" />{{ hearing ? '停止试听' : '试听此音' }}
                   </button>
-                  <button class="link" @click="atlas"><BookOpen :size="15" />查这个音</button>
+                  <button class="link" @click="atlas()"><BookOpen :size="15" />查这个音</button>
                 </div>
                 <small v-if="noteError" role="alert">{{ noteError }}</small>
               </div>
@@ -2453,10 +2842,6 @@ onBeforeUnmount(() => {
           <template v-else>
             <div class="tools">
               <button @click="sing"><MicVocal :size="15" />用这首谱练唱</button>
-              <button @click="record"><CassetteTape :size="15" />录音回放</button>
-              <button v-if="active.midi !== null" @click="atlas">
-                <BookOpen :size="15" />查这个音
-              </button>
             </div>
             <div class="tools">
               <button class="link" @click="startRevision"><PencilLine :size="15" />编辑当前曲谱</button>
@@ -2478,52 +2863,7 @@ onBeforeUnmount(() => {
                   @change="(event) => protectTake(() => read(event))"
               /></label>
             </div>
-            <div
-              class="tools"
-              v-if="instrument === 'voice' || instrument === 'harmonica'"
-              :inert="judging"
-            >
-              <button :disabled="breathBlocked" @click="breath">
-                {{ markedBreath ? '取消换气点' : '在此音前换气' }}
-              </button>
-              <small v-if="continues(current)">请保持延音，换气点可标在起音前。</small>
-              <small>换气点会保存到曲谱库，也用于划分乐句。</small>
-            </div>
-            <details class="lab" v-if="instrument === 'harmonica'" :inert="judging">
-              <summary>换气提醒 · {{ advice.filter(Boolean).length }} 处提示</summary>
-              <div class="tools">
-                <label
-                  >连续用气时长<input type="range" min="2" max="10" v-model.number="span" />{{ span }}
-                  秒</label
-                >
-              </div>
-              <div class="tools">
-                <button
-                  v-for="p in advice
-                    .map((s, i) => ({ s, i }))
-                    .filter((p) => p.s && p.i >= left && p.i <= right)"
-                  :key="p.i"
-                  @click="seek(p.i)"
-                >
-                  第 {{ p.i + 1 }} 音 · {{ p.s }}
-                </button>
-              </div>
-            </details>
-            <p v-if="instrument === 'harmonica' && outside" role="status" class="range-advice">
-              {{ outside }} 个音超出口琴音域。当前音域为 C4–{{ topD ? 'D7' : 'C♯7' }}。{{ rangeAdvice }}
-            </p>
-            <div class="tools" :inert="judging" v-if="sheet">
-              <select
-                v-if="parts.length > 1"
-                aria-label="MIDI 音轨"
-                :value="part"
-                @change="
-                  (event) =>
-                    protectTake(() => openPart(Number((event.target as HTMLSelectElement).value)))
-                "
-              >
-                <option v-for="(t, i) in parts" :key="i" :value="i">{{ t.name }}</option>
-              </select>
+            <div class="tools" v-if="sheet">
               <input
                 aria-label="曲谱分类"
                 v-model="category"
@@ -2544,110 +2884,12 @@ onBeforeUnmount(() => {
               <button v-if="deleting" @click="deleting = false">取消</button>
             </div>
             <details class="lab" v-if="sheet" :inert="judging">
-              <summary>曲目与分段 · {{ pitchRange(sheet) }} · {{ tempoBase }} BPM</summary>
+              <summary>曲目信息 · {{ pitchRange(sheet) }} · {{ tempoBase }} BPM</summary>
               <template v-if="work"
                 ><p>{{ work.author }} · {{ work.source }} · {{ work.form }}</p>
                 <p>{{ study[work.id][3] }} {{ work.guide }} {{ work.harmony }}</p>
                 <p v-if="instrument === 'harmonica'"><b>难点与换气　</b>{{ study[work.id][2] }}</p>
               </template>
-              <div class="tools">
-                <select aria-label="分句长度" v-model="size">
-                  <option v-for="n in [1, 2, 4, 8, 16]" :key="n" :value="n">每段 {{ n }} 小节</option>
-                </select>
-                <button @click="retry(0, steps.length - 1, 'cursor')">整首练习</button
-                ><button @click="randomPart">随机起点</button>
-                <button v-for="(p, i) in phrases" :key="i" @click="retry(p.left, p.right)">
-                  第 {{ i + 1 }} 段 · 小节 {{ p.bar }}
-                </button>
-              </div>
-            </details>
-            <details class="lab" :inert="judging">
-              <summary>
-                谱面分析 · {{ analysis.notes }} 次起音 · {{ analysis.leaps.length }} 处大跳
-              </summary>
-              <small
-                >调号列出关系大小调候选，不能单凭旋律确定调性和和弦。点选分析结果，再用示范或等音练习。</small
-              >
-              <div class="tools">
-                <button
-                  v-for="s in analysis.signatures"
-                  :key="s.left"
-                  @click="retry(s.left, steps.length - 1)"
-                >
-                  第 {{ s.bar }} 小节 · {{ s.key }} · {{ s.meter }}
-                </button>
-              </div>
-              <div v-if="analysis.high >= 0" class="tools">
-                <button
-                  v-for="(i, j) in [analysis.high, analysis.low]"
-                  :key="j"
-                  @click="retry(Math.max(0, i - 1), Math.min(steps.length - 1, i + 1))"
-                >
-                  {{ j ? '最低' : '最高' }} {{ steps[i].name }} · 第 {{ steps[i].bar }} 小节
-                </button>
-                <small>{{ analysis.rests }} 处休止</small>
-              </div>
-              <p>重复动机 · 对照四次连续起音的音程与时值，包含移位重复。</p>
-              <small v-if="!analysis.motives.length">未发现不重叠的四音重复。</small>
-              <div class="tools" v-for="(group, i) in analysis.motives" :key="i">
-                <b>动机 {{ i + 1 }}</b>
-                <button v-for="r in group.slice(0, 8)" :key="r.left" @click="retry(r.left, r.right)">
-                  第 {{ r.bar }} 小节 · 音 {{ r.left + 1 }}
-                </button>
-              </div>
-              <div v-if="analysis.leaps.length" class="tools">
-                优先练大跳
-                <button
-                  v-for="r in analysis.leaps.slice(0, 6)"
-                  :key="r.left"
-                  @click="retry(r.left, r.right)"
-                >
-                  第 {{ r.bar }} 小节 · {{ r.interval }} 半音
-                </button>
-              </div>
-            </details>
-            <details
-              class="lab"
-              v-if="otherScores.length"
-              :inert="judging"
-              @toggle="parallel = ($event.target as HTMLDetailsElement).open"
-            >
-              <summary>其他声部 · {{ otherScores.length }} 轨</summary>
-              <p>各谱表随当前拍位滚动。麦克风只评当前声部的主音，点击下方按钮可切换主练声部。</p>
-              <template v-if="parallel"
-                ><div v-for="(p, i) in otherScores" :key="i">
-                  <button @click="switchPart(i)">改练 {{ p.name }}</button>
-                  <StaffView
-                    secondary
-                    :instrument="instrument"
-                    :steps="p.steps"
-                    :current="atBeat(p.steps, beat)"
-                    :left="0"
-                    :right="p.steps.length - 1"
-                    @seek="seek(atBeat(steps, p.steps[$event].start))"
-                  /></div
-              ></template>
-            </details>
-            <details class="lab" :inert="judging">
-              <summary>已有伴奏音频同步 {{ trackName }}</summary>
-              <p>
-                仅选取有权使用的音频。填入录音的原速度和首拍所在秒数，选择「节拍跟奏」关闭评分并点「开始练习」与选段同步。换曲时解除关联。
-              </p>
-              <div class="tools">
-                <input type="file" accept="audio/*" aria-label="选择伴奏音频" @change="attachTrack" />
-                <label>原速<input type="number" min="20" max="300" v-model="trackTempo" /></label>
-                <label
-                  >首拍秒数<input type="number" step="0.01" min="0" v-model="offsetSeconds"
-                /></label>
-                <button
-                  @click="
-                    pause();
-                    detachTrack()
-                  "
-                >
-                  移除伴奏
-                </button>
-              </div>
             </details>
           </template>
         </div>
@@ -3033,6 +3275,56 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
 }
+:global(.shell:has(.score.on-stand .session:is(.with-tools, .with-drill))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+:global(.shell:has(.score.on-stand .session:is(.with-tools, .with-drill)) > aside) {
+  display: none;
+}
+:global(.desktop:has(.session:is(.with-tools, .with-drill)) .score.on-stand .score-head) {
+  padding-left: 92px;
+}
+.session.with-tools {
+  grid-template-columns: minmax(0, 1fr) clamp(304px, 29vw, 360px);
+  column-gap: 12px;
+}
+.session.with-tools > .practice-area {
+  grid-column: 1/-1;
+}
+.score .score-head .tool-button[aria-expanded='true'] {
+  background: var(--sea);
+  color: var(--green);
+}
+.drill-context {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  justify-content: flex-end;
+}
+.drill-context b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drill-context > :not(b) {
+  flex: none;
+}
+.drill-progress {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@container stand (width < 850px) {
+  .drill-context span {
+    display: none;
+  }
+  .drill-context {
+    gap: 7px;
+  }
+}
 .stand {
   display: contents;
 }
@@ -3269,6 +3561,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   color: var(--green);
 }
+.range-row .here,
 .range-row .return-all {
   color: var(--green);
   font-size: 12px;

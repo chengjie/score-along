@@ -38,7 +38,9 @@ try {
     page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
   await page.locator('.score-library').waitFor()
   if (process.env.SCOREALONG_SLICE) {
-    if (process.env.SCOREALONG_SLICE === 'library')
+    if (process.env.SCOREALONG_SLICE === 'practiceTools')
+      await (await import('./practice-tools-smoke.mjs')).practiceToolsSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'library')
       await (await import('./score-library-smoke.mjs')).scoreLibrarySmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'encyclopedia')
       await (await import('./encyclopedia-smoke.mjs')).encyclopediaSmoke(page, click, shot)

@@ -35,6 +35,7 @@ import {
 import type { Sheet } from '../learning/scoreFiles'
 const props = defineProps<{
   enabled: boolean
+  drilling?: boolean
   topD: boolean
   mode: GradeMode
   instrument: ScoreInstrument
@@ -63,6 +64,7 @@ const emit = defineEmits<{
   shift: [semitones: number]
   freeOctave: [enabled: boolean]
   standard: []
+  practice: []
   closeReport: []
   excerpt: [part: ScoreExcerpt]
   retry: [left: number, right: number]
@@ -89,13 +91,28 @@ const duration = computed(() => {
   const end = props.sheet.steps[props.right]
   return (end.start + end.length - from.value) * period.value
 })
+// A drill temporarily borrows the transport. Compare the restored settings with
+// the ones we left, which may already include a smart tempo increase.
+const scoringSettings = computed<Pick<typeof props, 'mode' | 'enabled' | 'left' | 'right' | 'bpm'>>(
+  (prior) =>
+    props.drilling && prior
+      ? prior
+      : {
+          mode: props.mode,
+          enabled: props.enabled,
+          left: props.left,
+          right: props.right,
+          bpm: props.bpm,
+        },
+)
+const canScore = computed(() => props.enabled && !props.drilling)
 const context = computed(() => ({
   sheet: props.sheet.id,
   instrument: instrument.value,
   ...vocal.value,
-  left: props.left,
-  right: props.right,
-  bpm: props.bpm,
+  left: scoringSettings.value.left,
+  right: scoringSettings.value.right,
+  bpm: scoringSettings.value.bpm,
   a4: props.a4,
   tolerance: props.tolerance,
 }))
@@ -104,6 +121,11 @@ const commentary = computed(() => {
   const r = result.value
   return r && critique(props.sheet.steps, r.notes, { ...r, source: 'live', topD: props.topD })
 })
+const assessment = computed(() =>
+  result.value && commentary.value
+    ? { commentary: commentary.value, bpm: result.value.bpm }
+    : undefined,
+)
 const weak = computed(() => {
   const c = commentary.value
   if (!c?.focus || c.check) return
@@ -113,7 +135,7 @@ const measured = computed(() =>
   reading.value?.hz ? 69 + 12 * Math.log2(reading.value.hz / props.a4) : null,
 )
 const currentNote = computed(() => (measured.value === null ? '—' : label(Math.round(measured.value))))
-const mode = computed(() => props.mode),
+const mode = computed(() => scoringSettings.value.mode),
   goal = ref(practiceTempo(props.originalBpm ?? props.sheet.bpm)),
   startBpm = ref(rampStart(goal.value)),
   headphones = ref(false),
@@ -245,12 +267,20 @@ function openPanel(view: NonNullable<typeof panel.value>) {
   })
 }
 
-watch([mode, () => props.enabled], ([activeMode, enabled], [priorMode]) => {
+watch([mode, () => scoringSettings.value.enabled], ([activeMode, enabled], [priorMode]) => {
   dismiss()
   clear()
   streak.value = 0
   if (enabled && activeMode === '智能提速' && priorMode !== activeMode) emit('speed', startBpm.value)
 })
+watch(
+  () => props.drilling,
+  (drilling) => {
+    if (!drilling) return
+    dismiss()
+    stop()
+  },
+)
 watch(
   () => props.sheet.id,
   () => {
@@ -290,6 +320,10 @@ function correct() {
     hint.value = '放慢到 ' + r.bpm + ' BPM · ' + r.action
   })
 }
+function practice() {
+  dismiss()
+  emit('practice')
+}
 let capturing = false,
   disposed = false
 let tracker: Follower | undefined,
@@ -320,7 +354,7 @@ const { start, stop, reading, problem, pending } = useAudio(
 )
 const busy = computed(() => pending.value || running.value)
 const outside = computed(() => {
-  if (!props.enabled || instrument.value !== 'harmonica') return
+  if (!canScore.value || instrument.value !== 'harmonica') return
   const playable = new Set<number>()
   for (let i = props.left; i <= props.right; i++) {
     const step = props.sheet.steps[i]
@@ -331,7 +365,7 @@ const outside = computed(() => {
 })
 const ready = computed(
   () =>
-    props.enabled &&
+    canScore.value &&
     props.sheet.steps.some(
       (note, index) => index >= props.left && index <= props.right && note.midi !== null,
     ),
@@ -346,17 +380,17 @@ watch(
 
 function toggle() {
   if (capturing || pending.value || running.value) return stop()
-  if (!props.enabled || panel.value) return
+  if (!canScore.value || panel.value) return
   void begin()
 }
 const noteClip = computed(() => {
   const r = result.value
   const seconds = props.recordedSeconds
-  if (!props.enabled || panel.value || !r || seconds <= 0) return
+  if (!canScore.value || panel.value || !r || seconds <= 0) return
   return (index: number) => scoreNoteClip(props.sheet.steps, index, r, seconds)
 })
-const reviewing = computed(() => props.enabled && !!result.value && !panel.value)
-defineExpose({ toggle, stop, noteClip, reviewing, countdown })
+const reviewing = computed(() => canScore.value && !!result.value && !panel.value)
+defineExpose({ toggle, stop, noteClip, reviewing, assessment, countdown })
 
 function clear() {
   generation++
@@ -380,11 +414,11 @@ watch(context, (now, prior) => {
   if (!promoted) clear()
 })
 async function begin() {
-  if (!props.enabled || busy.value) return
+  if (!canScore.value || busy.value) return
   if (smart.value && props.bpm > goal.value) {
     emit('speed', goal.value)
     await nextTick()
-    if (disposed || !props.enabled || !smart.value || props.bpm !== goal.value || busy.value) return
+    if (disposed || !canScore.value || !smart.value || props.bpm !== goal.value || busy.value) return
   }
   clear()
   const ticket = generation
@@ -555,7 +589,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div
-    v-if="enabled"
+    v-if="canScore"
     class="judge"
     :class="{ scoring: running, reviewing: result, vocal: voice, smart }"
   >
@@ -794,6 +828,7 @@ onBeforeUnmount(() => {
               <button v-if="repair" @click="correct" class="compact">
                 纠错慢练 {{ repair.bpm }} BPM
               </button>
+              <button v-if="repair" @click="practice" class="compact">专项练习</button>
             </div>
           </PerformanceComment>
           <div

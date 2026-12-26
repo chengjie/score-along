@@ -352,7 +352,7 @@ export async function scoreReadingSmoke(page, click, shot) {
     '<measure><attributes><divisions>1</divisions></attributes>' +
     '<note><rest/><duration>1</duration></note>'.repeat(4) +
     '</measure>'
-  await click('练习工具')
+  await click('曲谱选项')
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '长谱翻行.musicxml',
     mimeType: 'application/xml',

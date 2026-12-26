@@ -104,7 +104,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await click('分级曲库')
   await local.getByText('小星星变奏曲 · 主题', { exact: true }).waitFor()
   await toy.click()
-  await click('练习工具')
+  await click('曲谱选项')
   await click('移除曲谱')
   await click('确认移除曲谱')
   await page.getByText('已从曲谱库移除，当前仍可预览。').first().waitFor()

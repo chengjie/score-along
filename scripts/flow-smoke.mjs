@@ -120,7 +120,7 @@ export async function flowSmoke(page, click, shot) {
   await savedScore.waitFor()
   await click('返回看谱')
   assert.equal(await current.getAttribute('data-note'), '4')
-  await click('练习工具')
+  await click('曲谱选项')
   await click('用这首谱练唱')
   await page.getByRole('button', { name: '打开演奏练习' }).waitFor()
   await tab(2)

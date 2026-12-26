@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { Minus, Plus, ChevronUp, ChevronDown, LocateFixed, Rows3 } from '@lucide/vue'
-import StaffView from './StaffView.vue'
+import StaffView, { type PracticePreview } from './StaffView.vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
 import type { CountIn } from './CountInSpotlight.vue'
 import type { Step } from '../learning/score'
@@ -22,6 +22,7 @@ const props = defineProps<{
   picking: boolean
   running: boolean
   judging: boolean
+  practicePreview?: PracticePreview
   instrument?: ScoreInstrument
   shift?: number
   freeOctave?: boolean
@@ -71,8 +72,14 @@ const systems = computed(() =>
     }
   }),
 )
-const active = computed(() =>
-  layout.value.findIndex((r) => props.current >= r.start && props.current <= r.end),
+const rowFor = (note: number) => layout.value.findIndex((r) => note >= r.start && note <= r.end)
+const active = computed(() => rowFor(props.current))
+// Looking at a suggested exercise must not move the performance cursor.
+const previewNote = computed(() =>
+  props.practicePreview?.active ? undefined : props.practicePreview?.targetLeft,
+)
+const readingLine = computed(() =>
+  previewNote.value === undefined ? active.value : rowFor(previewNote.value),
 )
 const rendered = ref({ from: 0, to: 11 })
 const estimated = computed(() =>
@@ -147,7 +154,18 @@ function measure() {
     el.scrollTop = boxes[target].top
     if (visible(target) && heights.has(target)) target = undefined
   } else if (!manual.value) {
-    el.scrollTop = readingOffset(boxes, active.value, el.scrollTop, el.clientHeight)
+    // Prefer the lead-in over the following line when the target begins a row.
+    const line = readingLine.value
+    const row = layout.value[line]
+    const span = props.practicePreview
+    const lead =
+      span &&
+      !span.active &&
+      line > 0 &&
+      span.left < row.start &&
+      span.targetRight <= row.end &&
+      boxes[line].bottom - boxes[line - 1].top <= el.clientHeight
+    el.scrollTop = readingOffset(boxes, lead ? line - 1 : line, el.scrollTop, el.clientHeight)
   } else if (before !== undefined && boxes[first]) el.scrollTop += boxes[first].top - before
   locate()
 }
@@ -175,7 +193,7 @@ function turn(direction: -1 | 1) {
   locate()
 }
 function point(i: number) {
-  if (!props.picking || props.anchor !== undefined) follow()
+  if (previewNote.value === undefined && (!props.picking || props.anchor !== undefined)) follow()
   focus()
   emit('seek', i)
 }
@@ -190,8 +208,19 @@ watch(
   },
   { deep: true },
 )
+// The tools panel can reflow every line. Remember a note, never a row number.
+let priorReading: number | undefined
+watch(previewNote, (note, previous) => {
+  if (note !== undefined && previous === undefined)
+    priorReading = manual.value ? layout.value[firstVisible.value]?.start : undefined
+  if (note === undefined && !props.practicePreview?.active && priorReading !== undefined) {
+    manual.value = true
+    target = rowFor(priorReading)
+    schedule()
+  } else follow()
+})
 watch(layout, (rows, old) => {
-  const reading = manual.value ? old[firstVisible.value]?.start : undefined
+  const reading = manual.value ? old[target ?? firstVisible.value]?.start : undefined
   target =
     reading === undefined
       ? undefined
@@ -201,7 +230,7 @@ watch(layout, (rows, old) => {
         )
   heights.clear()
   blocks.value = []
-  const index = target ?? Math.max(0, active.value)
+  const index = target ?? Math.max(0, readingLine.value)
   rendered.value =
     rows.length <= 16 ? { from: 0, to: 15 } : { from: Math.max(0, index - 4), to: index + 7 }
   // Place the edit target as soon as the new rows are mounted. Waiting
@@ -209,7 +238,7 @@ watch(layout, (rows, old) => {
   void nextTick(props.editedNotes ? measure : schedule)
 })
 watch(
-  active,
+  readingLine,
   () => {
     if (manual.value) return
     if (props.editedNotes) measure()
@@ -296,6 +325,7 @@ onBeforeUnmount(() => {
     </ScoreReaderBar>
     <div
       class="paper-scroll"
+      :class="{ 'with-practice': practicePreview }"
       tabindex="0"
       ref="viewport"
       role="region"
@@ -337,6 +367,7 @@ onBeforeUnmount(() => {
             :flags="flags"
             :edited-notes="editedNotes"
             :preview="preview"
+            :practice-preview="practicePreview"
             :row-width="width"
             :inert="judging"
             :steps="r.steps"
@@ -440,6 +471,9 @@ onBeforeUnmount(() => {
   }
 }
 @container sheetreader (max-width: 660px) {
+  .with-practice .paper-system {
+    padding-block: 2px;
+  }
   .notation .locate {
     font-size: 0;
     gap: 0;

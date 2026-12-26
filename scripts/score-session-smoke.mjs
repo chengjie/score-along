@@ -241,7 +241,7 @@ export async function scoreSessionSmoke(page, click, shot) {
   await search('小星星变奏曲 · 主题')
   await page.locator('.paper svg .vf-stavenote').first().waitFor()
   assert.equal(await page.getByLabel('跟谱速度').inputValue(), '72')
-  await click('练习工具')
+  await click('曲谱选项')
   await click('移除曲谱')
   await click('确认移除曲谱')
   await page.getByText('已从曲谱库移除，当前仍可预览。').first().waitFor()
@@ -265,7 +265,7 @@ export async function scoreSessionSmoke(page, click, shot) {
   await click('录音回放')
   await click('返回演奏')
   await preview.waitFor()
-  await click('练习工具')
+  await click('曲谱选项')
   await click('用这首谱练唱')
   await click('打开演奏练习')
   await preview.waitFor()
@@ -274,6 +274,7 @@ export async function scoreSessionSmoke(page, click, shot) {
   await waitForSavedCount(0)
   await click('返回看谱')
   await click('练习工具')
+  await click('乐器辅助')
   await click('在此音前换气')
   await page.getByRole('button', { name: '取消换气点' }).waitFor()
   await click('返回跟谱控制')
@@ -322,6 +323,7 @@ export async function scoreSessionSmoke(page, click, shot) {
   await click('打开全曲')
   await bounds(0)
   await click('练习工具')
+  await click('乐器辅助')
   await page.getByRole('button', { name: '取消换气点' }).waitFor()
   await click('返回跟谱控制')
   await click('选段与书签')
@@ -345,7 +347,7 @@ export async function scoreSessionSmoke(page, click, shot) {
 
   // A single silent calibration pitch, no playback. Changing the actual
   // last-hole layout must change playability without rewriting the source.
-  await click('练习工具')
+  await click('曲谱选项')
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '音域校验.musicxml',
     mimeType: 'application/xml',

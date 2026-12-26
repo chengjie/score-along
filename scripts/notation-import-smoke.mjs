@@ -11,7 +11,7 @@ export async function notationImportSmoke(page, click) {
   const attrs = (extra = '') => '<attributes><divisions>6</divisions>' + extra + '</attributes>'
   const bar = (n, body) => '<measure number="' + n + '">' + body + '</measure>'
   async function load(name, body, error) {
-    if (await page.locator('.score.on-stand').count()) await click('练习工具')
+    if (await page.locator('.score.on-stand').count()) await click('曲谱选项')
     await page.getByLabel('选择 MusicXML').setInputFiles({
       name: name + '.musicxml',
       mimeType: 'application/xml',
@@ -193,7 +193,7 @@ export async function notationImportSmoke(page, click) {
     copy.steps.slice(-4).map((n) => n.slur),
     ['连奏起', '连奏止起', '连奏', '连奏止'],
   )
-  await click('练习工具')
+  await click('曲谱选项')
   await click('简谱与五线谱编辑')
   await click('载入当前谱副本')
   const download = page.waitForEvent('download')
