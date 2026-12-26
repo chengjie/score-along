@@ -107,6 +107,9 @@ export function compare(
     used = new Set<number>(),
     results = new Map<number, NoteResult>()
   const hits = matchAttacks(goals, sounds, unit, free)
+  // Keep the actual sample-clock boundaries for this take. The graded
+  // duration excludes gaps and cannot be used to reconstruct the release.
+  const matched = new Map<number, Sound>()
   for (const [k, g] of goals.entries()) {
     const duration = g.end - g.begin
     const hit = hits.get(k) ?? -1
@@ -134,7 +137,8 @@ export function compare(
         score -= 30
       }
     } else issues.push('漏音')
-    for (let i = g.index; i <= g.last; i++)
+    for (let i = g.index; i <= g.last; i++) {
+      if (a) matched.set(i, a)
       results.set(i, {
         index: i,
         score: Math.max(0, score),
@@ -143,6 +147,7 @@ export function compare(
         cents,
         duration: Math.round(a?.ms ?? 0),
       })
+    }
   }
   for (let i = left; i <= right; i++)
     if (!results.has(i))
@@ -178,7 +183,7 @@ export function compare(
     if (score !== undefined) bars.push({ bar: steps[i].bar, left: i, right: j, score })
     i = j + 1
   }
-  return { notes, bars, score: scoreRange(left, right) ?? 0 }
+  return { notes, bars, score: scoreRange(left, right) ?? 0, matched }
 }
 const shortNoteMs = 180
 const normalConfirmationMs = 65

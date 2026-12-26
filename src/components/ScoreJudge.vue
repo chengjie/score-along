@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PerformanceComment from './PerformanceComment.vue'
 import { critique } from '../learning/critique'
-import { Gauge, AudioLines, X } from '@lucide/vue'
+import { Gauge, AudioLines, Play, Square, X } from '@lucide/vue'
 import type { NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
 import type { GradeMode } from '../learning/scoreModes'
 import {
@@ -14,6 +14,7 @@ import {
   scoreBreakdown,
   scoreFeedback,
 } from '../learning/scoreFeedback'
+import { scoreExcerpt, scoreNoteClip, type ScoreExcerpt } from '../learning/scoreRecording'
 import { VocalTrace, traceY } from '../learning/vocalTrace'
 import { useAudio, selectedInput } from '../audio'
 import type { ScoreSamples } from '../learning/scoreInput'
@@ -46,6 +47,8 @@ const props = defineProps<{
   meterLabel?: string
   leadBeats?: number
   record?: (originMs: number, durationMs: number) => ScoreSamples
+  recordedSeconds: number
+  playingIndex: number | null
   a4: number
   tolerance: number
 }>()
@@ -61,6 +64,7 @@ const emit = defineEmits<{
   freeOctave: [enabled: boolean]
   standard: []
   closeReport: []
+  excerpt: [part: ScoreExcerpt]
   retry: [left: number, right: number]
 }>()
 const instrument = computed(() => props.instrument),
@@ -166,10 +170,12 @@ const mistakes = computed(() => {
         played,
         issues: note.issues.join('、'),
         detail: noteComparison(steps, note, r.bpm, r.right, r.left),
+        clip: scoreExcerpt(steps, note, r, props.recordedSeconds),
       },
     ]
   })
 })
+const focusClip = computed(() => mistakes.value.find((n) => n.index === weak.value?.index)?.clip)
 const lag = computed(() => latency(selectedInput.value))
 const countUnit = computed(() => (mode.value === '等音慢练' ? 1 : props.sheet.steps[props.left].unit))
 const lead = computed(() => (mode.value === '等音慢练' ? 2 : (props.leadBeats ?? 2 * countUnit.value)))
@@ -336,7 +342,14 @@ function toggle() {
   if (!props.enabled || panel.value) return
   void begin()
 }
-defineExpose({ toggle, stop })
+const noteClip = computed(() => {
+  const r = result.value
+  const seconds = props.recordedSeconds
+  if (!props.enabled || panel.value || !r || seconds <= 0) return
+  return (index: number) => scoreNoteClip(props.sheet.steps, index, r, seconds)
+})
+const reviewing = computed(() => props.enabled && !!result.value && !panel.value)
+defineExpose({ toggle, stop, noteClip, reviewing })
 
 function clear() {
   generation++
@@ -521,7 +534,7 @@ const prompt = computed(() => {
     leadText.value +
     ' · ' +
     startCue.value +
-    (props.record ? ' · 结束后可看点评、回放录音' : ' · 结束后查看演奏点评 · 不录音')
+    (props.record ? ' · 结束后点音符回听' : ' · 开启录音可点谱回听')
   )
 })
 function cancel(e: KeyboardEvent) {
@@ -768,6 +781,10 @@ onBeforeUnmount(() => {
           <small v-if="hint">{{ hint }}</small>
           <PerformanceComment v-if="commentary" :commentary="commentary">
             <div class="controls" v-if="commentary.focus">
+              <button v-if="focusClip" class="compact" @click="emit('excerpt', focusClip)">
+                <Square v-if="playingIndex === focusClip.index" :size="13" /><Play v-else :size="13" />
+                {{ playingIndex === focusClip.index ? '停止回听' : '回听这一处' }}
+              </button>
               <button class="compact" @click="locate(commentary.focus.index)">回到谱面定位</button>
               <button v-if="repair" @click="correct" class="compact">
                 纠错慢练 {{ repair.bpm }} BPM
@@ -810,6 +827,21 @@ onBeforeUnmount(() => {
                       }}<template v-if="n.played"> → {{ n.played }}</template> · {{ n.issues }}</b
                     >
                     <span v-if="n.detail">{{ n.detail }}</span>
+                  </button>
+                  <button
+                    v-if="n.clip"
+                    class="compact"
+                    :aria-label="
+                      (playingIndex === n.index ? '停止回听' : '回听') +
+                      '第 ' +
+                      (n.index + 1) +
+                      ' 音附近'
+                    "
+                    @click="emit('excerpt', n.clip)"
+                  >
+                    <Square v-if="playingIndex === n.index" :size="14" />
+                    <Play v-else :size="14" />
+                    {{ playingIndex === n.index ? '停止' : '回听' }}
                   </button>
                 </div>
               </div>
@@ -1144,6 +1176,9 @@ onBeforeUnmount(() => {
 .locate span {
   color: var(--muted);
   line-height: 1.5;
+}
+.mistake .compact {
+  margin-right: 8px;
 }
 .mistakes button[aria-current='true'] {
   outline: 2px solid var(--green);

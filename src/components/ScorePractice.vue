@@ -607,6 +607,13 @@ function toggleFocus() {
   })
 }
 const picking = ref(false)
+const noteClip = computed(() => (picking.value ? undefined : judge.value?.noteClip))
+const canReplay = (index: number) => !!noteClip.value?.(index)
+watch(noteClip, take.stopNote)
+const replayHint = ref('')
+watch([() => judge.value?.reviewing, picking, recordNext, () => recording.seconds], () => {
+  replayHint.value = ''
+})
 const first = ref<number>()
 const tempoBase = ref(80)
 const full = computed(() => left.value === 0 && right.value === steps.value.length - 1)
@@ -683,7 +690,20 @@ function selectRange() {
 }
 function point(i: number) {
   if (judging.value) return
-  if (!picking.value) return seek(i)
+  if (!picking.value) {
+    // Only a direct activation on the main score should produce sound.
+    // Keyboard navigation, bookmarks and moving the cursor still just seek.
+    seek(i)
+    const clip = noteClip.value?.(i)
+    replayHint.value = ''
+    if (clip) take.cueNote(clip)
+    else if (judge.value?.reviewing && !recording.seconds) {
+      replayHint.value = recordNext.value
+        ? '本遍没有可回听的录音。下次评分已开启录音。'
+        : '本遍没有可回听的录音。下次评分前打开「录下本次练习」，就能点音符回听。'
+    } else if (noteClip.value) replayHint.value = '这个音符超出了本遍的录音范围。'
+    return
+  }
   if (first.value === undefined) {
     first.value = i
     return
@@ -1568,7 +1588,7 @@ function readerKeys(e: KeyboardEvent) {
     return
   if (e.key === 'Escape') {
     if (picking.value) cancelPick()
-    else if (recording.replaying) take.stopReplay()
+    else if (take.stopReplay()) return
     else if (playing.value || preview.value) pause()
     else if (judging.value) return
     else if (focused.value && !e.repeat) toggleFocus()
@@ -1852,6 +1872,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <ScorePaper
+            :can-replay="canReplay"
+            :replaying-index="noteClip ? recording.replayIndex : null"
             :instrument="instrument"
             :shift="shift"
             :free-octave="freeOctave"
@@ -1879,6 +1901,8 @@ onBeforeUnmount(() => {
             <div class="single-reader">
               <StaffView
                 single-reader
+                :can-replay="canReplay"
+                :replaying-index="noteClip ? recording.replayIndex : null"
                 @multi="singleLine = false"
                 :instrument="instrument"
                 :shift="shift"
@@ -1913,12 +1937,19 @@ onBeforeUnmount(() => {
         >
           <TakeControls
             v-if="recording.seconds"
+            :note-replay="!!noteClip"
             :recording="recording"
             :disabled="judging || playing || preview"
-            @replay="take.replay"
+            @replay="recording.replaying ? take.stopReplay() : take.replay()"
             @save="saveTake"
             @dismiss="dismissTake"
           />
+          <span v-if="replayHint" class="pick-hint" role="status">
+            {{ replayHint }}
+            <button class="link" aria-label="关闭回听提示" @click="replayHint = ''">
+              <X :size="16" />
+            </button>
+          </span>
           <span role="status" v-if="picking" class="pick-hint"
             >{{
               first === undefined
@@ -2077,6 +2108,9 @@ onBeforeUnmount(() => {
             :meter-label="meterLabel"
             :lead-beats="countIn"
             :record="recordNext ? startScoreTake : undefined"
+            :recorded-seconds="recording.scored && !preview ? recording.seconds : 0"
+            :playing-index="recording.replayIndex"
+            @excerpt="take.replay"
             @close-report="take.stopReplay"
             @clock="gradingClock"
             :enabled="scoring"

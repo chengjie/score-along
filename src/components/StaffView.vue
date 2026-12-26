@@ -62,6 +62,8 @@ const props = defineProps<{
   shift?: number
   freeOctave?: boolean
   feedback?: Record<number, NoteFeedback>
+  canReplay?: (index: number) => boolean
+  replayingIndex?: number | null
   breaths?: number[]
   flags?: BookmarkFlags
   editedNotes?: ReadonlySet<number>
@@ -199,6 +201,11 @@ function noteLabel(i: number) {
     props.flags?.[globalIndex(i)]?.text,
     outside(i) && selectable.value ? '当前选段外，双击可切换至本小节' : '',
     props.errors?.[i] || (grade ? gradeNames[grade] : ''),
+    props.replayingIndex === globalIndex(i)
+      ? '正在回听本次演奏，点击重新播放'
+      : props.canReplay?.(globalIndex(i))
+        ? '点击回听本次演奏'
+        : '',
   ]
     .filter(Boolean)
     .join('，')
@@ -748,6 +755,7 @@ onBeforeUnmount(() => observer.disconnect())
         :data-grade="feedback?.[globalIndex(i)]"
         :class="{
           selected: i === current,
+          listening: replayingIndex === globalIndex(i),
           revised: editedNotes?.has(globalIndex(i)),
           issue: errors?.[i],
           anchor: i === anchor,
@@ -1058,6 +1066,14 @@ onBeforeUnmount(() => observer.disconnect())
   outline: 2px solid #7451d7;
   outline-offset: -2px;
   box-shadow: inset 0 -6px var(--mark-color);
+}
+.paper button[data-note].selected.listening {
+  outline: 3px solid #6042d5;
+  outline-offset: -2px;
+  box-shadow:
+    inset 0 5px #6042d5,
+    inset 0 -6px var(--mark-color, #6042d5);
+  background-image: linear-gradient(#7954f333, transparent 55%);
 }
 .paper button[data-note].selecting,
 .paper button[data-note].anchor {

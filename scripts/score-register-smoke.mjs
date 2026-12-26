@@ -77,6 +77,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await shot('commentary-octave')
   assert.match(await dialog.locator('.mistakes').innerText(), /错音/)
   assert.match(await dialog.locator('.mistakes').innerText(), /A4 → A3/)
+  assert.equal(await dialog.getByRole('button', { name: /回听/ }).count(), 0)
   await dialog.locator('.mistakes button').first().click()
   assert.equal(await dialog.count(), 0)
   assert.equal(await note.getAttribute('aria-current'), 'true')

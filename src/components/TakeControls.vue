@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { AudioLines, Play, Square } from '@lucide/vue'
+import { computed } from 'vue'
 import type { PracticeRecordingState } from '../learning/usePracticeRecording'
 
-defineProps<{ recording: PracticeRecordingState; disabled: boolean; report?: boolean }>()
+const props = defineProps<{
+  recording: PracticeRecordingState
+  disabled: boolean
+  report?: boolean
+  noteReplay?: boolean
+}>()
+const playing = computed(
+  () => props.recording.replaying && (!props.report || props.recording.replayIndex === null),
+)
 defineEmits<{ replay: []; save: []; dismiss: [] }>()
 </script>
 <template>
@@ -17,9 +26,16 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
       }}
       · {{ recording.range }} · {{ recording.seconds.toFixed(1) }} 秒</span
     >
+    <strong v-if="noteReplay" class="note-replay" role="status">
+      {{
+        recording.replayIndex === null
+          ? '点音符回听原声'
+          : '正在回听第 ' + (recording.replayIndex + 1) + ' 音'
+      }}
+    </strong>
     <button class="replay-audio" :disabled="disabled || recording.active" @click="$emit('replay')">
-      <Square v-if="recording.replaying" :size="14" /><Play v-else :size="15" />{{
-        recording.replaying ? '停止回放' : '回放录音'
+      <Square v-if="playing" :size="14" /><Play v-else :size="15" />{{
+        playing ? '停止回放' : '回放录音'
       }}
     </button>
     <button
@@ -77,6 +93,13 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
 }
 .take-icon {
   color: var(--green);
+}
+.note-replay {
+  flex: none;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .take-controls.report {
   flex-wrap: wrap;

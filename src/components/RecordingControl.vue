@@ -22,7 +22,7 @@ const checked = computed(() =>
 const label = computed(() => (props.idle ? (props.label ?? '录下本次练习') : '继续时录音'))
 const armHint = computed(() => {
   if (props.disabled) return '示范不录音'
-  if (props.scoring) return checked.value ? '仅本轮 · 手动保存' : '在点评中回放'
+  if (props.scoring) return checked.value ? '仅本轮 · 手动保存' : '仅评分 · 不录音'
   return checked.value ? '建议佩戴耳机' : '中途按 R 录音'
 })
 const action = computed(() => {
@@ -69,7 +69,7 @@ const timer = computed(() => {
       :class="{ selected: checked }"
       :title="
         scoring
-          ? '评分时同步录音，点评里可回放，手动保存后才会入库'
+          ? '评分时同步录音，结束后点音符回听原声。只有点「保存到录音库」才会入库。'
           : checked
             ? '跟练时录音，建议戴耳机，结束后可手动保存'
             : '勾选后从跟练开始录音，也可以在跟练中按 R 开始录音'

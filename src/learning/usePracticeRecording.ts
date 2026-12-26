@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import { selectedInput } from '../audio'
 import { PhraseRecorder } from './phraseRecorder'
 import type { ScoreSamples } from './scoreInput'
-import { ScoreRecording } from './scoreRecording'
+import { ScoreRecording, type ScoreExcerpt } from './scoreRecording'
 import type { ScorePlayer } from './scorePlayback'
 import { put } from './shelf'
 import { makeTape, rate, tapeUrl } from './tape'
@@ -23,6 +23,7 @@ export function usePracticeRecording() {
     seconds: 0,
     range: '',
     replaying: false,
+    replayIndex: null as number | null,
     saving: false,
     saved: false,
     error: '',
@@ -111,17 +112,31 @@ export function usePracticeRecording() {
       state.error = state.scored ? '本次只录下前 10 分钟。' : '已达到 10 分钟录音上限，本轮已结束。'
   }
   function stopReplay() {
-    if (!player) return
+    if (!player) return false
     const audio = player
     player = undefined
     state.replaying = false
+    state.replayIndex = null
     audio.onended = audio.onerror = null
     audio.pause()
     URL.revokeObjectURL(audio.src)
     audio.removeAttribute('src')
+    return true
   }
-  async function replay() {
-    if (player) return stopReplay()
+  function cueNote(part: ScoreExcerpt) {
+    // Start playback in the click handler. A second click selecting a bar
+    // goes through the reader's normal pause/seek path.
+    void replay(part, true)
+  }
+  function stopNote() {
+    if (state.replayIndex !== null) stopReplay()
+  }
+  async function replay(part?: ScoreExcerpt, singleNote = false) {
+    if (player) {
+      const same = state.replayIndex === (part?.index ?? null)
+      stopReplay()
+      if (same && !singleNote) return
+    }
     if (!clip) return
     const audio = (player = new Audio())
     const failed = () => {
@@ -131,10 +146,23 @@ export function usePracticeRecording() {
     }
     state.error = ''
     try {
-      audio.src = tapeUrl(clip.audio)
+      let samples = part
+        ? clip.audio.subarray(Math.floor(part.from * rate), Math.ceil(part.to * rate))
+        : clip.audio
+      if (singleNote) {
+        // Cut edges need a brief fade. Never edit the underlying recording.
+        samples = samples.slice()
+        const fade = Math.min(Math.floor(samples.length / 2), Math.round(rate * 0.003))
+        for (let i = 0; i < fade; i++) {
+          samples[i] *= i / fade
+          samples[samples.length - 1 - i] *= i / fade
+        }
+      }
+      audio.src = tapeUrl(samples)
       audio.onended = stopReplay
       audio.onerror = failed
       state.replaying = true
+      state.replayIndex = part?.index ?? null
       await audio.play()
     } catch {
       failed()
@@ -189,6 +217,8 @@ export function usePracticeRecording() {
     hold,
     toggleInput,
     finish,
+    cueNote,
+    stopNote,
     stopReplay,
     replay,
     save,
