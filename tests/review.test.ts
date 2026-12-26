@@ -38,6 +38,24 @@ function sheet(steps: Sheet['steps']): Sheet {
   }
 }
 
+it('高速十六分音符保存为 22050 Hz 录音后仍逐音评估，包括同音重奏', () => {
+  const melody = [60, 62, 64, 65, 67, 67, 71, 72]
+  const bpm = 180
+  const duration = 15 / bpm
+  let phase = 0
+  const pcm = Int16Array.from({ length: Math.ceil(rate * melody.length * duration) }, (_, i) => {
+    const t = i / rate
+    const pitch = melody[Math.floor(t / duration)]
+    phase += (2 * Math.PI * 440 * 2 ** ((pitch - 69) / 12)) / rate
+    return t % duration < duration - 0.018 ? 6000 * Math.sin(phase) : 0
+  })
+  const t = { ...recording(1), bpm, audio: encodeAudio(pcm) }
+  const r = review(t, sheet(makeSteps(melody.map((m) => [m, 0.25]))), 440, 25)
+  expect(r.notes.map((n) => n.issues)).toEqual(melody.map(() => []))
+  expect(r.score).toBe(100)
+  expect(r.text).toContain('音准 8/8 · 起音 8/8 · 时值 8/8')
+})
+
 it('rebases recording time at the selected measure but preserves score positions and pickup labels', () => {
   const steps = makeSteps(
     [

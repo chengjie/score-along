@@ -1,8 +1,103 @@
 import { expect, it } from 'vitest'
-import { noteAdvice, noteDetails, noteSummary, scoreFeedback } from '../src/learning/scoreFeedback'
-import type { NoteResult } from '../src/learning/follow'
+import {
+  noteAdvice,
+  noteComparison,
+  noteDetails,
+  noteSummary,
+  scoreBreakdown,
+  scoreFeedback,
+} from '../src/learning/scoreFeedback'
+import { compare, type NoteResult } from '../src/learning/follow'
+import { makeSteps } from '../src/learning/phrasing'
 
 const hit: NoteResult = { index: 4, issues: [], cents: -3, delay: 5, score: 100, duration: 600 }
+
+it('按独立起音分项统计，漏音不达标，延音和休止上的多奏按次数单列', () => {
+  const steps = makeSteps([
+    [69, 1],
+    [69, 1],
+    [null, 1],
+    [69, 1],
+    [69, 1],
+  ])
+  steps[0].tieOut = steps[1].tieIn = true
+  const { notes } = compare(steps, 0, 4, 60, 25, [
+    { begin: 0, end: 1300, midi: 69, ms: 1300 },
+    { begin: 1500, end: 1900, midi: 69, ms: 400 },
+    { begin: 2000, end: 2100, midi: 69, ms: 100 },
+    { begin: 2200, end: 2310, midi: 69, ms: 110 },
+    { begin: 3150, end: 4150, midi: 70, ms: 1000 },
+  ])
+  expect(scoreBreakdown(steps, notes)).toEqual({
+    total: 3,
+    pitch: 1,
+    timing: 1,
+    duration: 1,
+    missed: 1,
+    extra: 3,
+  })
+  expect(noteComparison(steps, notes[2], 60, 4)).toBe('')
+  expect(noteComparison(steps, notes[4], 60, 4)).toBe('')
+  expect(scoreBreakdown(steps, [])).toEqual({
+    total: 0,
+    pitch: 0,
+    timing: 0,
+    duration: 0,
+    missed: 0,
+    extra: 0,
+  })
+})
+
+it('跨小节延音按选段截取，点到延音中途仍可对照完整时值', () => {
+  const steps = makeSteps([
+    [69, 1],
+    [69, 2],
+    [69, 1],
+    [69, 1],
+    [69, 1],
+  ])
+  for (let i = 1; i < steps.length; i++) steps[i - 1].tieOut = steps[i].tieIn = true
+  const { notes } = compare(steps, 1, 3, 120, 25, [{ begin: 0, end: 2000, midi: 69, ms: 2000 }])
+  expect(scoreBreakdown(steps, notes)).toEqual({
+    total: 1,
+    pitch: 1,
+    timing: 1,
+    duration: 1,
+    missed: 0,
+    extra: 0,
+  })
+  const detail = '音高准确 · 起音准时 · 实奏 2 秒 / 应奏 2 秒'
+  expect(noteComparison(steps, notes[0], 120, 3)).toBe(detail)
+  expect(noteComparison(steps, notes[2], 120, 3, 1)).toBe(detail)
+  expect(
+    noteComparison(steps, { ...notes[2], cents: null, delay: null, issues: ['多奏'] }, 120, 3),
+  ).toBe('')
+})
+
+it('分项采用判分前的原始精度，逐音列出音高、起音方向和时值对照', () => {
+  const steps = makeSteps([
+    [69, 1],
+    [69, 1],
+  ])
+  const { notes } = compare(steps, 0, 1, 120, 25, [
+    { begin: 150, end: 450, midi: 69.32, ms: 300 },
+    { begin: 490, end: 990, midi: 68.749, ms: 500 },
+  ])
+  expect(scoreBreakdown(steps, notes)).toEqual({
+    total: 2,
+    pitch: 0,
+    timing: 1,
+    duration: 1,
+    missed: 0,
+    extra: 0,
+  })
+  expect(noteComparison(steps, notes[0], 120, 1)).toBe(
+    '偏高 32 音分 · 晚 150 毫秒 · 实奏 0.3 秒 / 应奏 0.5 秒',
+  )
+  expect(noteComparison(steps, notes[1], 120, 1)).toBe(
+    '偏低 25 音分 · 早 10 毫秒 · 实奏 0.5 秒 / 应奏 0.5 秒',
+  )
+})
 
 it('marks only the played range, preserving the score indices and compound errors', () => {
   const marks = scoreFeedback([

@@ -1,6 +1,66 @@
 import type { NoteResult } from './follow'
+import type { Step } from './score'
+import { label } from '../music'
 
 export type NoteFeedback = 'good' | 'pitch' | 'timing' | 'miss'
+
+// The error is relative to the shifted target. In free-octave mode it
+// contains only the pitch-class difference, never an inferred octave.
+export function heardNote(target: number, cents: number, freeOctave: boolean) {
+  return label(target + Math.sign(cents) * Math.round(Math.abs(cents) / 100), !freeOctave)
+}
+
+// Use the judge's issue flags, not rounded cents or milliseconds, to decide
+// whether each dimension passed. One written tie can span several bars.
+export function scoreBreakdown(steps: Step[], notes: NoteResult[]) {
+  const counts = { total: 0, pitch: 0, timing: 0, duration: 0, missed: 0, extra: 0 }
+  const left = notes[0]?.index
+  for (const { index, issues, cents, delay, duration } of notes) {
+    const step = steps[index]
+    if (!step) continue
+    // Each extra attack is attached to the exact written note or rest it hit.
+    for (const issue of issues) if (issue === '多奏') counts.extra++
+    if (step.midi === null || (index > left && step.tieIn)) continue
+    counts.total++
+    if (issues.includes('漏音')) {
+      counts.missed++
+      continue
+    }
+    if (cents !== null && !issues.some((i) => i === '错音' || i === '偏高' || i === '偏低'))
+      counts.pitch++
+    if (delay !== null && !issues.includes('抢拍') && !issues.includes('拖拍')) counts.timing++
+    if (duration > 0 && !issues.includes('时值短') && !issues.includes('时值长')) counts.duration++
+  }
+  return counts
+}
+
+export function noteComparison(
+  steps: Step[],
+  note: NoteResult,
+  bpm: number,
+  right: number,
+  left = note.index,
+) {
+  const { index, cents, delay, duration } = note
+  if (index < left || index > right || steps[index]?.midi == null || note.issues.includes('漏音'))
+    return ''
+  const parts: string[] = []
+  if (cents !== null)
+    parts.push(cents === 0 ? '音高准确' : (cents > 0 ? '偏高 ' : '偏低 ') + Math.abs(cents) + ' 音分')
+  if (delay !== null) {
+    parts.push(delay === 0 ? '起音准时' : (delay > 0 ? '晚 ' : '早 ') + Math.abs(delay) + ' 毫秒')
+    if (duration > 0 && Number.isFinite(bpm) && bpm > 0) {
+      let first = index,
+        last = index
+      while (first > left && steps[first].tieIn) first--
+      while (last < right && steps[last + 1]?.tieIn) last++
+      const length = steps[last].start + steps[last].length - steps[first].start
+      const expected = Math.round((length * 60000) / bpm)
+      parts.push('实奏 ' + duration / 1000 + ' 秒 / 应奏 ' + expected / 1000 + ' 秒')
+    }
+  }
+  return parts.join(' · ')
+}
 
 // When a note has multiple problems, show the most consequential one on
 // the score. The detail and the accessible label retain every issue.

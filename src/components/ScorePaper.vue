@@ -24,6 +24,8 @@ const props = defineProps<{
   shift?: number
   freeOctave?: boolean
   feedback?: Record<number, NoteFeedback>
+  canReplay?: (index: number) => boolean
+  replayingIndex?: number | null
   breaths?: number[]
   flags?: BookmarkFlags
   editedNotes?: ReadonlySet<number>
@@ -327,6 +329,8 @@ onBeforeUnmount(() => {
             :shift="shift"
             :free-octave="freeOctave"
             :feedback="feedback"
+            :can-replay="canReplay"
+            :replaying-index="replayingIndex"
             :breaths="breaths"
             :flags="flags"
             :edited-notes="editedNotes"

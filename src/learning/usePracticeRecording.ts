@@ -1,6 +1,8 @@
 import { reactive } from 'vue'
 import { selectedInput } from '../audio'
 import { PhraseRecorder } from './phraseRecorder'
+import type { ScoreSamples } from './scoreInput'
+import { ScoreRecording, type ScoreExcerpt } from './scoreRecording'
 import type { ScorePlayer } from './scorePlayback'
 import { put } from './shelf'
 import { makeTape, rate, tapeUrl } from './tape'
@@ -15,19 +17,43 @@ export function usePracticeRecording() {
     paused: false,
     elapsed: 0,
     active: false,
+    scored: false,
+    previousScore: false,
+    capped: false,
     partial: false,
     seconds: 0,
     range: '',
     replaying: false,
+    replayIndex: null as number | null,
     saving: false,
     saved: false,
     error: '',
   })
   let recorder: PhraseRecorder | undefined
+  let scored: ScoreRecording | undefined
   let clip: { audio: Int16Array; source: Source; time: number } | undefined
   let source: Source
   let player: HTMLAudioElement | undefined
 
+  // Keep the last take until the replacement is playable. Its audio must
+  // never be paired with a later score, even when recording is turned off.
+  function beginScoreAttempt() {
+    state.previousScore = !!clip && state.scored
+    state.error = ''
+  }
+
+  function startScore(info: Source, originMs: number, durationMs: number): ScoreSamples {
+    const input = (scored = new ScoreRecording(originMs, durationMs))
+    source = info
+    state.scored = state.active = true
+    state.error = ''
+    return (block, startMs, sampleRate) => {
+      if (scored !== input) return
+      input.write(block, startMs, sampleRate)
+      state.elapsed = Math.floor(input.elapsed * 10) / 10
+      state.capped = input.limited && input.complete
+    }
+  }
   function start(info: Source, midPractice = false) {
     if (!recorder) {
       recorder = new PhraseRecorder(selectedInput.value, !info.guided)
@@ -67,36 +93,59 @@ export function usePracticeRecording() {
     if (connected && recorder === input) state.joining = false
   }
   function finish(early = false) {
-    if (!recorder) return
-    const { audio, limited } = recorder
-    recorder.stop()
+    const input = scored ?? recorder
+    if (!input) return
+    const { audio, limited } = input
+    const partial = scored ? !scored.complete : early
+    recorder?.stop()
     recorder = undefined
-    const skipped = !audio && (state.joining || state.paused)
+    const skipped = !audio && (!!scored || state.joining || state.paused)
+    scored = undefined
+    state.capped = false
     state.joining = state.paused = state.pending = state.active = false
     state.elapsed = 0
-    if (skipped) return
+    if (skipped) {
+      state.scored = state.previousScore
+      return
+    }
     if (!audio) {
       state.error = '可用录音不足 0.25 秒，请重新练习。'
       return
     }
-    state.partial = early || limited
+    state.previousScore = state.saved = false
+    state.partial = partial || limited
     clip = { audio, source, time: Date.now() }
     state.range = source.range
     state.seconds = audio.length / rate
-    if (limited && !early) state.error = '已达到 10 分钟录音上限，本轮已结束。'
+    if (limited && !partial)
+      state.error = state.scored ? '本次只录下前 10 分钟。' : '已达到 10 分钟录音上限，本轮已结束。'
   }
   function stopReplay() {
-    if (!player) return
+    if (!player) return false
     const audio = player
     player = undefined
     state.replaying = false
+    state.replayIndex = null
     audio.onended = audio.onerror = null
     audio.pause()
     URL.revokeObjectURL(audio.src)
     audio.removeAttribute('src')
+    return true
   }
-  async function replay() {
-    if (player) return stopReplay()
+  function cueNote(part: ScoreExcerpt) {
+    // Start playback in the click handler. A second click selecting a bar
+    // goes through the reader's normal pause/seek path.
+    void replay(part, true)
+  }
+  function stopNote() {
+    if (state.replayIndex !== null) stopReplay()
+  }
+  async function replay(part?: ScoreExcerpt, singleNote = false) {
+    if (player) {
+      const same = state.replayIndex === (part?.index ?? null)
+      stopReplay()
+      if (same && !singleNote) return
+    }
     if (!clip) return
     const audio = (player = new Audio())
     const failed = () => {
@@ -106,10 +155,23 @@ export function usePracticeRecording() {
     }
     state.error = ''
     try {
-      audio.src = tapeUrl(clip.audio)
+      let samples = part
+        ? clip.audio.subarray(Math.floor(part.from * rate), Math.ceil(part.to * rate))
+        : clip.audio
+      if (singleNote) {
+        // Cut edges need a brief fade. Never edit the underlying recording.
+        samples = samples.slice()
+        const fade = Math.min(Math.floor(samples.length / 2), Math.round(rate * 0.003))
+        for (let i = 0; i < fade; i++) {
+          samples[i] *= i / fade
+          samples[samples.length - 1 - i] *= i / fade
+        }
+      }
+      audio.src = tapeUrl(samples)
       audio.onended = stopReplay
       audio.onerror = failed
       state.replaying = true
+      state.replayIndex = part?.index ?? null
       await audio.play()
     } catch {
       failed()
@@ -129,7 +191,7 @@ export function usePracticeRecording() {
         title,
         info.bpm,
         info.id === sheetId ? sheetId : undefined,
-        info.guided ? '分句慢练' : '看谱练习',
+        info.guided ? '分句慢练' : state.scored ? '跟谱评分' : '看谱练习',
       )
       await put(tape)
       if (clip === take) state.saved = true
@@ -143,7 +205,9 @@ export function usePracticeRecording() {
     stopReplay()
     recorder?.stop()
     recorder = undefined
+    scored = undefined
     clip = undefined
+    state.previousScore = state.scored = state.capped = false
     state.pending = state.active = state.partial = state.saved = false
     state.joining = state.paused = false
     state.seconds = state.elapsed = 0
@@ -154,6 +218,22 @@ export function usePracticeRecording() {
     if ((state.seconds && !state.saved) || state.active) return '这段录音还没有保存，放弃后将无法回放。'
     return ''
   }
-  return { state, start, progress, hold, toggleInput, finish, stopReplay, replay, save, clear, warning }
+  return {
+    state,
+    start,
+    beginScoreAttempt,
+    startScore,
+    progress,
+    hold,
+    toggleInput,
+    finish,
+    cueNote,
+    stopNote,
+    stopReplay,
+    replay,
+    save,
+    clear,
+    warning,
+  }
 }
 export type PracticeRecordingState = ReturnType<typeof usePracticeRecording>['state']

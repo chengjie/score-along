@@ -7,6 +7,8 @@ const props = defineProps<{
   recording: PracticeRecordingState
   playing: boolean
   countingIn: boolean
+  scoring?: boolean
+  judging?: boolean
   idle?: boolean
   armed?: boolean
   disabled?: boolean
@@ -18,6 +20,11 @@ const checked = computed(() =>
   props.idle ? props.armed : props.recording.active ? !props.recording.paused : props.recording.enabled,
 )
 const label = computed(() => (props.idle ? (props.label ?? '录下本次练习') : '继续时录音'))
+const armHint = computed(() => {
+  if (props.disabled) return '示范不录音'
+  if (props.scoring) return checked.value ? '临时录音 · 手动入库' : '仅评分 · 不录音'
+  return checked.value ? '建议佩戴耳机' : '中途按 R 录音'
+})
 const action = computed(() => {
   if (props.recording.joining) return '取消连接'
   if (!props.recording.active) return '开始录音'
@@ -25,17 +32,20 @@ const action = computed(() => {
 })
 const live = computed(
   () =>
-    props.playing &&
+    (props.playing || props.judging) &&
     props.recording.active &&
+    !props.recording.capped &&
     !props.recording.paused &&
     !props.recording.pending &&
     !props.recording.joining &&
     !props.countingIn,
 )
 const status = computed(() => {
+  if (props.recording.capped) return '已录满 10 分钟'
+  if (props.judging && !props.recording.active) return props.armed ? '连接麦克风…' : '仅评分'
   if (props.recording.pending || props.recording.joining) return '连接麦克风…'
   if (!props.recording.active) return '未录音'
-  if (props.recording.paused || !props.playing) return '录音已暂停'
+  if (props.recording.paused || !(props.playing || props.judging)) return '录音已暂停'
   return props.countingIn ? '预备拍不录入' : '录音中'
 })
 const timer = computed(() => {
@@ -47,26 +57,28 @@ const timer = computed(() => {
 
 <template>
   <div class="recording-control" role="group" aria-label="练习录音" :class="{ live, idle }">
-    <div v-if="!idle" class="readout">
+    <div v-if="!idle || judging" class="readout">
       <span role="status">{{ status }}</span>
-      <strong role="timer" aria-label="已录时长">{{ timer }}</strong>
+      <strong v-if="!judging || recording.active" role="timer" aria-label="已录时长">{{
+        timer
+      }}</strong>
     </div>
     <label
-      v-if="idle || !playing"
+      v-if="!judging && (idle || !playing)"
       class="record-arm"
       :class="{ selected: checked }"
       :title="
-        checked
-          ? '跟练时录音，建议戴耳机，结束后可手动保存'
-          : '勾选后从跟练开始录音，也可以在跟练中按 R 开始录音'
+        scoring
+          ? '评分时同步录音，结束后点音符回听原声。只有点「保存到录音库」才会入库。此开关仅影响当前曲谱的后续评分。'
+          : checked
+            ? '跟练时录音，建议戴耳机，结束后可手动保存'
+            : '勾选后从跟练开始录音，也可以在跟练中按 R 开始录音'
       "
     >
       <Mic v-if="idle" :size="16" />
       <span class="arm-copy"
         >{{ label }}
-        <small v-if="idle">{{
-          disabled ? '示范不录音' : checked ? '建议佩戴耳机' : '中途按 R 录音'
-        }}</small>
+        <small v-if="idle">{{ armHint }}</small>
       </span>
       <input
         type="checkbox"
@@ -77,7 +89,7 @@ const timer = computed(() => {
       />
     </label>
     <button
-      v-else-if="!recording.pending"
+      v-else-if="!judging && !recording.pending"
       type="button"
       class="input-toggle"
       :aria-label="action"

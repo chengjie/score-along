@@ -59,6 +59,7 @@ export function copyInput(
     for (let k = j; k < n; k++) v += x[k]
     out[i] = Math.round(Math.max(-1, Math.min(1, v / (n - j))) * 32767)
   }
+  return Math.max(0, hi)
 }
 
 export function pcm(input: Float32Array, hz: number) {

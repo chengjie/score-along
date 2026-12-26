@@ -26,7 +26,7 @@ For a locally signed build, run `npm run mac:build` and then `npm run mac:run`. 
 
 1. Open **我的曲谱** and choose one of six graded examples or import a MusicXML, MXL or MIDI file. View staff notation and numbered notation together.
 2. Double-click a note to select a measure. Choose **分句慢练** to hear and repeat a phrase at a lower tempo.
-3. For single-note feedback, choose **节拍跟奏** and enable **评分**. The microphone is opt-in. Review pitch, onset and duration against the score, or use **录音回放** to review a recording you saved.
+3. For single-note feedback, choose **开麦评分** and then **开始评分**. Scoring records a temporary take by default. Click a notehead or the number below it to hear your performance of that note. Open **演奏点评** to replay a longer passage. Only **保存到录音库** saves the audio.
 
 The app also includes lyric-synced vocal practice, octave options, a metronome and virtual instruments for piano, guitar and 12-hole chromatic harmonica. The default build uses lightweight local analysis. Optional voice model weights are excluded. See [model setup](development.md#可选的歌唱分析模型).
 

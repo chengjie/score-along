@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest'
-import { Follower, compare, targets } from '../src/learning/follow'
+import { Follower, compare, hasShortNotes, targets } from '../src/learning/follow'
+import { makeSteps } from '../src/learning/phrasing'
 import type { Step } from '../src/learning/score'
 import { reference } from '../src/music'
 const steps = [60, 62, null, 64, 64, 67].map(
@@ -62,4 +63,87 @@ test('weights an attack once across a tie and excludes silent rests from the ave
   expect(compare(steps, 2, 5, 60, 25, [hit(67, 0), good]).score).toBe(33)
   expect(compare(steps, 2, 4, 60, 25, [good, hit(64, 2000)]).score).toBe(65)
   expect(compare(steps, 2, 2, 60, 25, []).bars).toEqual([])
+})
+
+test.each([120, 150, 180])('十六分音符在 %i BPM 下漏掉中间一音，后一音的错音仍应对齐原拍点', (bpm) => {
+  const s = makeSteps([
+    [60, 0.25],
+    [62, 0.25],
+    [64, 0.25],
+    [67, 0.25],
+  ])
+  const span = 15000 / bpm
+  const r = compare(s, 0, 3, bpm, 25, [
+    hit(60, 0, span),
+    hit(65, span * 2, span),
+    hit(67, span * 3, span),
+  ])
+  expect(r.notes.map((n) => n.issues)).toEqual([[], ['漏音'], ['错音'], []])
+  expect(r.notes[2]).toMatchObject({ cents: 100, delay: 0 })
+})
+
+test('相邻两个快速音按时奏反，保留两次起音和各自的音高错误', () => {
+  const s = makeSteps([
+    [60, 0.25],
+    [62, 0.25],
+  ])
+  const r = compare(s, 0, 1, 150, 25, [hit(62, 0, 100), hit(60, 100, 100)])
+  expect(r.notes.map((n) => n.issues)).toEqual([['错音'], ['错音']])
+  expect(r.notes.map((n) => n.cents)).toEqual([200, -200])
+})
+
+test('相邻同音时值不一，单次起音只匹配较近的目标，不因长音时间窗较宽而偏移', () => {
+  const s = makeSteps([
+    [60, 0.25],
+    [60, 1],
+  ])
+  const first = compare(s, 0, 1, 120, 25, [hit(60, 40, 85)])
+  expect(first.notes.map((n) => n.delay)).toEqual([40, null])
+  const last = compare(s, 0, 1, 120, 25, [hit(60, 90, 500)])
+  expect(last.notes.map((n) => n.delay)).toEqual([null, -35])
+})
+
+test('跨小节长音内一次短暂跳频不应被当成重新起音，跳频区间也不计入时值', () => {
+  const f = new Follower(steps, 3, 4, 60, 440)
+  for (let t = 0; t <= 2000; t += 20) f.push(t, reference(t === 1000 ? 76 : 64, 440))
+  expect(f.sounds).toHaveLength(1)
+  expect(f.sounds[0]).toMatchObject({ begin: 0, end: 2000, ms: 1960 })
+  expect(compare(steps, 3, 4, 60, 25, f.sounds).score).toBe(100)
+})
+
+test('稳定错音或清晰重新起音仍应在延音位置提示多奏', () => {
+  for (const stable of [true, false]) {
+    const f = new Follower(steps, 3, 4, 60, 440)
+    for (let t = 0; t <= 2000; t += 20) {
+      const changed = stable && t >= 1000 && t < 1100
+      f.push(t, reference(changed ? 67 : 64, 440), !stable && t === 980 ? -60 : -20)
+    }
+    expect(f.sounds).toHaveLength(stable ? 3 : 2)
+    expect(compare(steps, 3, 4, 60, 25, f.sounds).notes[1].issues).toContain('多奏')
+  }
+})
+
+test('短音判稳只在短音附近生效，混合选段的长音内仍过滤 50 ms 跳频', () => {
+  const s = makeSteps([
+    [60, 0.25],
+    [62, 2],
+  ])
+  expect(hasShortNotes(targets(s, 0, 1, 180))).toBe(true)
+  expect(hasShortNotes(targets(s, 0, 1, 60))).toBe(false)
+  expect(hasShortNotes(targets(s, 1, 1, 180))).toBe(false)
+  const f = new Follower(s, 0, 1, 180, 440)
+  for (let ms = 0; ms < 750; ms += 5) {
+    const pitch = ms < 85 ? 60 : ms >= 400 && ms <= 450 ? 74 : 62
+    f.push(ms, reference(pitch, 440))
+  }
+  expect(f.sounds).toHaveLength(2)
+  expect(compare(s, 0, 1, 180, 25, f.sounds).score).toBe(100)
+})
+
+test('极短音也需要持续音高，单帧及 30 ms 杂音无法单独确认', () => {
+  const s = makeSteps([[60, 0.125]])
+  const f = new Follower(s, 0, 0, 180, 440)
+  f.push(-5, reference(72, 440))
+  for (let t = 0; t <= 30; t += 5) f.push(t, reference(60, 440))
+  expect(f.sounds).toHaveLength(0)
 })

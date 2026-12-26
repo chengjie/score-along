@@ -1,34 +1,12 @@
 import assert from 'node:assert/strict'
-import { installToneSource } from './score-test-input.mjs'
+import { installToneSource, recordedTapes } from './score-test-input.mjs'
 
 export async function phraseRecordingSmoke(page, click, shot, live = false) {
   const guide = page.getByRole('region', { name: '分句慢练' })
   const action = (name) => guide.getByRole('button', { name, exact: true })
   const record = guide.getByLabel('录下本次练习')
   const requests = () => page.evaluate(() => window.inputRequests)
-  const tapes = () =>
-    page.evaluate(async () => {
-      const read = (r) =>
-        new Promise((resolve, reject) => {
-          r.onsuccess = () => resolve(r.result)
-          r.onerror = () => reject(r.error)
-        })
-      const db = await read(indexedDB.open('studio-learning'))
-      try {
-        const items = db.transaction('items').objectStore('items')
-        const rows = await read(items.index('kind').getAll('tape'))
-        return rows.map(({ id, time, title, bpm, sheet, audio }) => ({
-          id,
-          time,
-          title,
-          bpm,
-          sheet,
-          nonSilent: /[^\0]/.test(atob(audio)),
-        }))
-      } finally {
-        db.close()
-      }
-    })
+  const tapes = () => recordedTapes(page)
   const released = async () => {
     await page.waitForFunction(() => window.inputTrack.readyState === 'ended')
     return page.evaluate(async () => {
