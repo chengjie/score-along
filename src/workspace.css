@@ -12,12 +12,14 @@
     --surface: #efeff6;
     --accent: #7256dd;
     --panel: #fff;
+    --metro-on: #fff;
   }
   :root[data-theme='night'] {
     --desk: #101015;
     --glass: #101015f5;
     --sidebar: #17171f;
     --accent: #b9a3ff;
+    --metro-on: #251940;
   }
   .shell {
     --gutter: clamp(24px, 3vw, 58px);

@@ -990,6 +990,18 @@ watch(
   { immediate: true },
 )
 defineExpose({
+  audioBusy: computed(
+    () =>
+      playing.value ||
+      preview.value ||
+      loadingAudio.value ||
+      judging.value ||
+      judgeState.value.pending ||
+      judgeState.value.running ||
+      recording.pending ||
+      recording.active ||
+      recording.replaying,
+  ),
   prepareLeave,
   openEditor,
   openLibrary,

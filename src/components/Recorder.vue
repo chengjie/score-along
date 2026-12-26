@@ -251,7 +251,7 @@ function prepareLeave() {
   pause()
   if (busy.value) end(busy.value === '录音中', '已停止采集。请回听可用片段，确认后保存。')
 }
-defineExpose({ leaveWarning, prepareLeave })
+defineExpose({ leaveWarning, prepareLeave, audioBusy: computed(() => !!busy.value || live.value) })
 function open(t: Tape, fresh = false) {
   pause()
   current.value = { ...t }

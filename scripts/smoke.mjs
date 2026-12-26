@@ -50,6 +50,8 @@ try {
       await (await import('./vocal-smoke.mjs')).vocalSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'rhythm')
       await (await import('./score-rhythm-smoke.mjs')).scoreRhythmSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'metronome')
+      await (await import('./metronome-smoke.mjs')).metronomeSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'phrase')
       await (await import('./score-phrase-smoke.mjs')).scorePhraseSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'phraseRecording')

@@ -29,6 +29,7 @@ import {
   X,
   ArrowLeft,
   AudioWaveform,
+  Metronome,
 } from '@lucide/vue'
 import './studio.css'
 import { useAudio } from './audio'
@@ -56,6 +57,7 @@ const VocalStudio = defineAsyncComponent(() => import('./components/VocalStudio.
 const Encyclopedia = defineAsyncComponent(() => import('./components/Encyclopedia.vue'))
 const Recorder = defineAsyncComponent(() => import('./components/Recorder.vue'))
 const CaptureStudio = defineAsyncComponent(() => import('./components/CaptureStudio.vue'))
+const MetronomeTool = defineAsyncComponent(() => import('./components/MetronomeTool.vue'))
 
 const menus = [
   { id: 'library', name: '我的曲谱', icon: Library },
@@ -215,6 +217,21 @@ const recorder = ref<InstanceType<typeof Recorder>>()
 const capture = ref<InstanceType<typeof CaptureStudio>>()
 const scoreFocus = ref(false)
 const scoreView = ref<InstanceType<typeof ScorePractice>>()
+const metronome = ref<'panel' | 'mini' | 'pinned'>()
+const metronomeBlocked = computed(() =>
+  Boolean(
+    scoreView.value?.audioBusy ||
+    vocals.value?.audioBusy ||
+    recorder.value?.audioBusy ||
+    capture.value?.audioBusy ||
+    installing.value ||
+    (checking.value && autoInstall.value),
+  ),
+)
+function showMetronome() {
+  keys.reset()
+  metronome.value = 'panel'
+}
 
 const pendingLeave = ref<{ warning: string; run: () => void }>()
 watch([page, overlay, pendingLeave, installing], keys.reset, { flush: 'sync' })
@@ -315,6 +332,7 @@ watch(
 )
 function navigate(id: string) {
   overlay.value = undefined
+  if (id === 'metronome') return showMetronome()
   if (id === 'editor' || id === 'catalog') {
     guarded(() => {
       go('library')
@@ -476,6 +494,14 @@ onBeforeUnmount(() => {
           @click="visit(m.id)"
         >
           <component :is="m.icon" />{{ m.name }}
+        </button>
+        <button
+          aria-label="独立节拍器"
+          aria-haspopup="dialog"
+          :aria-expanded="metronome === 'panel'"
+          @click="showMetronome"
+        >
+          <Metronome />节拍器
         </button>
       </nav>
       <div class="spacer"></div>
@@ -691,6 +717,14 @@ onBeforeUnmount(() => {
         v-model:tolerance="tolerance"
       />
     </main>
+    <MetronomeTool
+      v-if="metronome"
+      :mode="metronome"
+      :night="night"
+      :blocked="metronomeBlocked"
+      @mode="metronome = $event"
+      @close="metronome = undefined"
+    />
   </div>
 </template>
 <style scoped>
@@ -703,6 +737,15 @@ onBeforeUnmount(() => {
 }
 .shell nav button:nth-child(4) {
   margin-top: 16px;
+}
+.shell:has(> .metro-dock) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.shell:has(> .metro-dock) aside {
+  grid-row: 1 / -1;
+}
+.shell.score-focus:has(> .metro-dock) main > :deep(.score) {
+  height: 100%;
 }
 .updating {
   position: fixed;
