@@ -2,6 +2,7 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ChevronLeft, ChevronRight, Rows3 } from '@lucide/vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
+import CountInSpotlight, { type CountIn } from './CountInSpotlight.vue'
 import {
   Accidental,
   Barline,
@@ -18,7 +19,7 @@ import {
   Tuplet,
 } from 'vexflow/bravura'
 import type { Step } from '../learning/score'
-import { noteSpace, paperColumns } from '../learning/paperRows'
+import { noteSpace, paperColumns, startsMeasure } from '../learning/paperRows'
 import {
   numberBeams,
   staffArcs,
@@ -73,6 +74,7 @@ const props = defineProps<{
   preview?: ScoreSpan
   steps: Step[]
   current: number
+  countdown?: CountIn
   left: number
   right: number
   errors?: Record<number, string>
@@ -141,6 +143,11 @@ type Anchor = {
   markScale?: number
 }
 const positions = ref<Anchor[]>([])
+type MeasureBox = { first: number; last: number; x: number; y: number; width: number; height: number }
+const measures = ref<MeasureBox[]>([])
+const startBar = computed(() =>
+  measures.value.find((box) => box.first <= props.current && props.current <= box.last),
+)
 // The first note of a system can stay the same when zoom or a resize moves
 // its last measure to the next line. Vue reuses that row until the post-flush
 // engraving pass, so its old hit targets must not index past the new slice.
@@ -309,8 +316,10 @@ function paint() {
   if (!draw.value) return
   draw.value.replaceChildren()
   positions.value = []
+  measures.value = []
   if (!visible.value.length) return
   const found: typeof positions.value = []
+  const boxes: MeasureBox[] = []
   const horizontal = props.rowMode || !pageMode.value
   const compact = props.rowMode || (props.singleReader && !horizontal)
   // Use the paper reader's spacing for a whole horizontal page. Unlike a
@@ -615,7 +624,24 @@ function paint() {
           ctx.stroke()
         }
       }
-      y += header + pad + captionHeight + (props.isolated ? 0 : compact ? 3 : 10)
+      const height = header + pad + captionHeight
+      if (props.rowMode || props.singleReader) {
+        // Use the engraved columns, including the clef and all visible notation layers.
+        let left = 0
+        for (const [j, group] of groups.entries()) {
+          const first = group[0]
+          const last = group[group.length - 1]
+          const width = sizes[horizontal ? j : row] * fit
+          const previous = boxes.at(-1)
+          if (j && previous && !startsMeasure(props.steps[first], props.steps[first - 1])) {
+            // A dense measure can be split into multiple chunks on the same line.
+            previous.last = last
+            previous.width += width
+          } else boxes.push({ first, last, x: left, y, width, height })
+          left += width
+        }
+      }
+      y += height + (props.isolated ? 0 : compact ? 3 : 10)
     }
     renderer.resize(w + 6, y)
     if (props.isolated) {
@@ -630,6 +656,7 @@ function paint() {
     warning.value = '此页含无法排版的符号，可关闭五线谱查看简谱。'
   }
   positions.value = found
+  measures.value = boxes
   if (!props.rowMode) void nextTick(center)
 }
 function center() {
@@ -735,6 +762,12 @@ onBeforeUnmount(() => observer.disconnect())
       @click.capture="beforeClick"
     >
       <div ref="draw" class="engraving"></div>
+      <CountInSpotlight
+        v-if="countdown && startBar && steps[current]"
+        :countdown="countdown"
+        :bar="steps[current].bar"
+        :box="startBar"
+      />
       <button
         v-for="{ x, top, pad, i, size, markScale, baseline, numbers, signsHeight } in targets"
         :key="i"

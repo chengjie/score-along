@@ -329,10 +329,14 @@ export async function scoreSmoke(page, click, shot) {
     await page.clock.runFor(120)
     const status = page.locator('.judge .status')
     assert.match(await status.innerText(), new RegExp('预备 ' + beats + ' · 首音 A4'))
+    const lit = page.locator('.count-in-bubble .lit')
+    assert.equal(await lit.innerText(), String(beats))
     await page.clock.runFor((500 * 4) / unit)
     assert.match(await status.innerText(), new RegExp('预备 ' + (beats - 1) + ' · 首音 A4'))
+    assert.equal(await lit.innerText(), String(beats - 1))
     await page.keyboard.press('Escape')
     await mic.released()
+    assert.equal(await lit.count(), 0)
     await click('开麦评分')
   }
   // Exercise the live short-note detector through the actual grading controls.

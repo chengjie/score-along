@@ -392,6 +392,13 @@ const challenge = computed(
   () => !guided.value && rhythm.value.mode === 'challenge' && !scoring.value && !preview.value,
 )
 const starting = computed(() => timing.value?.lead ?? 0)
+const countdown = computed(() => {
+  if (!onStand.value) return
+  // Keep the cue in sync with the judge, including wait mode without a playback clock.
+  if (judging.value) return judge.value?.countdown
+  if (!starting.value) return
+  return { remaining: starting.value, total: starting.value + pulse.value.beat - 1 }
+})
 const outside = computed(
   () => steps.value.filter((s, i) => s.midi !== null && !recommended.value[i]).length,
 )
@@ -1917,6 +1924,7 @@ onBeforeUnmount(() => {
             :errors="issues"
             :steps="steps"
             :current="current"
+            :countdown="countdown"
             :left="picking ? 0 : left"
             :right="picking ? steps.length - 1 : right"
             @seek="point"
@@ -1942,6 +1950,7 @@ onBeforeUnmount(() => {
                 :errors="issues"
                 :steps="steps"
                 :current="current"
+                :countdown="countdown"
                 :left="picking ? 0 : left"
                 :right="picking ? steps.length - 1 : right"
                 @seek="point"

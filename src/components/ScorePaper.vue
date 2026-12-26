@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch, nextTick 
 import { Minus, Plus, ChevronUp, ChevronDown, LocateFixed, Rows3 } from '@lucide/vue'
 import StaffView from './StaffView.vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
+import type { CountIn } from './CountInSpotlight.vue'
 import type { Step } from '../learning/score'
 import { paperRows } from '../learning/paperRows'
 import type { BookmarkFlags, NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
@@ -13,6 +14,7 @@ import { zoomLevels, readingOffset, pageOffset, type LineBox } from '../learning
 const props = defineProps<{
   steps: Step[]
   current: number
+  countdown?: CountIn
   left: number
   right: number
   errors: Record<number, string>
@@ -341,6 +343,7 @@ onBeforeUnmount(() => {
             :errors="r.issues"
             :anchor="anchor === undefined ? undefined : anchor - r.start"
             :current="active === i ? current - r.start : -1"
+            :countdown="active === i ? countdown : undefined"
             :left="left - r.start"
             :right="right - r.start"
             @seek="(j) => point(r.start + j)"

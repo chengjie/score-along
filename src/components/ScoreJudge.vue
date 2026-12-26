@@ -179,6 +179,13 @@ const focusClip = computed(() => mistakes.value.find((n) => n.index === weak.val
 const lag = computed(() => latency(selectedInput.value))
 const countUnit = computed(() => (mode.value === '等音慢练' ? 1 : props.sheet.steps[props.left].unit))
 const lead = computed(() => (mode.value === '等音慢练' ? 2 : (props.leadBeats ?? 2 * countUnit.value)))
+const countdown = computed(() => {
+  if (!running.value || elapsed.value >= 0) return
+  return {
+    remaining: Math.ceil(-elapsed.value / (period.value * countUnit.value)),
+    total: lead.value / countUnit.value,
+  }
+})
 const leadText = computed(() =>
   lead.value > 0 ? lead.value / countUnit.value + ' 拍预备' : '直接开始',
 )
@@ -349,7 +356,7 @@ const noteClip = computed(() => {
   return (index: number) => scoreNoteClip(props.sheet.steps, index, r, seconds)
 })
 const reviewing = computed(() => props.enabled && !!result.value && !panel.value)
-defineExpose({ toggle, stop, noteClip, reviewing })
+defineExpose({ toggle, stop, noteClip, reviewing, countdown })
 
 function clear() {
   generation++
@@ -501,10 +508,8 @@ function retry(left: number, right: number) {
   emit('retry', left, right)
 }
 const progress = computed(() => {
-  if (elapsed.value < 0) {
-    const remaining = Math.ceil(-elapsed.value / (period.value * countUnit.value))
-    return '预备 ' + remaining + (voice.value ? '' : ' · ' + startCue.value)
-  }
+  if (countdown.value)
+    return '预备 ' + countdown.value.remaining + (voice.value ? '' : ' · ' + startCue.value)
   if (voice.value) return inputHint.value
   if (targetMidi.value === null)
     return '休止' + (measured.value === null ? '' : ' · 听到 ' + currentNote.value)
