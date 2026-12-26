@@ -18,6 +18,7 @@ export function usePracticeRecording() {
     elapsed: 0,
     active: false,
     scored: false,
+    previousScore: false,
     capped: false,
     partial: false,
     seconds: 0,
@@ -33,6 +34,13 @@ export function usePracticeRecording() {
   let clip: { audio: Int16Array; source: Source; time: number } | undefined
   let source: Source
   let player: HTMLAudioElement | undefined
+
+  // Keep the last take until the replacement is playable. Its audio must
+  // never be paired with a later score, even when recording is turned off.
+  function beginScoreAttempt() {
+    state.previousScore = !!clip && state.scored
+    state.error = ''
+  }
 
   function startScore(info: Source, originMs: number, durationMs: number): ScoreSamples {
     const input = (scored = new ScoreRecording(originMs, durationMs))
@@ -97,13 +105,14 @@ export function usePracticeRecording() {
     state.joining = state.paused = state.pending = state.active = false
     state.elapsed = 0
     if (skipped) {
-      state.scored = false
+      state.scored = state.previousScore
       return
     }
     if (!audio) {
       state.error = '可用录音不足 0.25 秒，请重新练习。'
       return
     }
+    state.previousScore = state.saved = false
     state.partial = partial || limited
     clip = { audio, source, time: Date.now() }
     state.range = source.range
@@ -198,7 +207,7 @@ export function usePracticeRecording() {
     recorder = undefined
     scored = undefined
     clip = undefined
-    state.scored = state.capped = false
+    state.previousScore = state.scored = state.capped = false
     state.pending = state.active = state.partial = state.saved = false
     state.joining = state.paused = false
     state.seconds = state.elapsed = 0
@@ -212,6 +221,7 @@ export function usePracticeRecording() {
   return {
     state,
     start,
+    beginScoreAttempt,
     startScore,
     progress,
     hold,

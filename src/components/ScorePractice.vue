@@ -339,6 +339,7 @@ function retry(l: number, r: number, source: RangeSource = 'selection') {
 }
 function setJudging(on: boolean) {
   if (on) {
+    take.beginScoreAttempt()
     preparePlayer()
     pause()
     lap.value = 0
@@ -610,6 +611,9 @@ function toggleFocus() {
   })
 }
 const picking = ref(false)
+const scoreSeconds = computed(() =>
+  recording.scored && !recording.previousScore ? recording.seconds : 0,
+)
 const noteClip = computed(() => (picking.value ? undefined : judge.value?.noteClip))
 const canReplay = (index: number) => !!noteClip.value?.(index)
 watch(noteClip, take.stopNote)
@@ -700,7 +704,7 @@ function point(i: number) {
     const clip = noteClip.value?.(i)
     replayHint.value = ''
     if (clip) take.cueNote(clip)
-    else if (judge.value?.reviewing && !recording.seconds) {
+    else if (judge.value?.reviewing && !scoreSeconds.value) {
       replayHint.value = recordScores.value
         ? '本遍没有可回听的录音。下次评分已开启录音。'
         : '本遍没有可回听的录音。下次评分前打开「录下本次练习」，就能点音符回听。'
@@ -1509,7 +1513,10 @@ function toggle() {
   }
   if (scoring.value) {
     if (judging.value) return judge.value?.stop()
+    if (recording.saving) return
     pause()
+    // Only scoring takes are replaceable. Ordinary recordings still need confirmation.
+    if (recording.scored) return judge.value?.toggle()
     protectTake(() => judge.value?.toggle())
     return
   }
@@ -1942,7 +1949,7 @@ onBeforeUnmount(() => {
           :aria-label="guided ? (guided.starter ? '入门练习' : '分句慢练') : '演奏控制'"
         >
           <TakeControls
-            v-if="recording.seconds"
+            v-if="recording.seconds && !judging"
             :note-replay="!!noteClip"
             :recording="recording"
             :disabled="judging || playing || preview"
@@ -2114,7 +2121,7 @@ onBeforeUnmount(() => {
             :meter-label="meterLabel"
             :lead-beats="countIn"
             :record="scoring && mode !== 'wait' && recordScores ? startScoreTake : undefined"
-            :recorded-seconds="recording.scored && !preview ? recording.seconds : 0"
+            :recorded-seconds="preview ? 0 : scoreSeconds"
             :playing-index="recording.replayIndex"
             @excerpt="take.replay"
             @close-report="take.stopReplay"
@@ -2143,7 +2150,7 @@ onBeforeUnmount(() => {
             @retry="retry"
             @errors="issues = $event"
           >
-            <template #recording v-if="recording.scored && recording.seconds">
+            <template #recording v-if="scoreSeconds">
               <TakeControls
                 :recording="recording"
                 :disabled="playing || preview"
@@ -2213,7 +2220,7 @@ onBeforeUnmount(() => {
             :scoring="scoring"
             :pending="judgeState.pending || recording.pending"
             :busy="judging"
-            :ready="judgeState.ready"
+            :ready="judgeState.ready && !recording.saving"
             @toggle="toggle"
             @preview="demonstrate"
             @reset="reset"

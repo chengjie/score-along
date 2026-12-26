@@ -16,14 +16,13 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
 </script>
 <template>
   <div class="take-controls" :class="{ report }">
-    <AudioLines class="take-icon" :size="18" /><span role="status"
-      >{{
-        recording.saved
-          ? '已保存到录音库'
-          : recording.partial && recording.scored
-            ? '临时录音（片段）'
-            : '临时录音'
-      }}
+    <AudioLines class="take-icon" :size="18" /><span role="status">
+      <template v-if="recording.previousScore">上次录音 · </template>
+      <template v-if="recording.saved">已保存到录音库</template>
+      <template v-else>
+        {{ recording.previousScore ? '未保存' : '临时录音'
+        }}<template v-if="recording.partial && recording.scored">（片段）</template>
+      </template>
       · {{ recording.range }} · {{ recording.seconds.toFixed(1) }} 秒</span
     >
     <strong v-if="noteReplay" class="note-replay" role="status">

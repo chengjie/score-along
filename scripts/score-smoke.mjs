@@ -352,16 +352,16 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByText('短音.musicxml', { exact: true }).waitFor()
   await page.getByLabel('跟谱速度').fill('180')
   await click('开麦评分')
-  const fast = async (notes, replace = false) => {
+  const fast = async (notes) => {
     assert(await arm.isChecked())
-    await mic.start(0, { onset: (2 * 60000) / 180, sequence: { notes, ms: 15000 / 180 }, replace })
+    await mic.start(0, { onset: (2 * 60000) / 180, sequence: { notes, ms: 15000 / 180 } })
     const result = await mic.finish(1700)
     assert.match(await take.innerText(), /点音符回听原声/)
     assert.deepEqual(await recordedTapes(page), saved)
     return result
   }
   assert.equal(await fast([60, 62, 64, 65, 67, 69, 71, 72]), '本段 100 分')
-  assert.equal(await fast([60, null, 65, 66, 67, 69, 71, 72], true), '本段 71 分')
+  assert.equal(await fast([60, null, 65, 66, 67, 69, 71, 72]), '本段 71 分')
   await click('演奏点评')
   assert.match(
     (await summary.innerText()).replace(/\s/g, ''),
@@ -370,7 +370,7 @@ export async function scoreSmoke(page, click, shot) {
   await fits()
   await shot('judge-fast-notes')
   await click('关闭反馈')
-  assert.equal(await fast([60, 62, 64, 65, 67, 69, 71, 72], true), '本段 100 分')
+  assert.equal(await fast([60, 62, 64, 65, 67, 69, 71, 72]), '本段 100 分')
   const count = (await notePlays()).length
   await noteButton(1).dblclick()
   // The first click starts playback immediately. The second selects the bar and stops it.
@@ -436,6 +436,61 @@ export async function scoreSmoke(page, click, shot) {
     )
   }
   await shot('judge-note-column')
+  // A cancelled count-in keeps the previous full take, including the audio.
+  const replayFull = async () => {
+    await take.getByRole('button', { name: '回放录音', exact: true }).click()
+    const recorded = (await notePlays()).at(-1)
+    await click('停止回放')
+    return recorded
+  }
+  await page.keyboard.press('Escape')
+  const original = await replayFull()
+  assert(Math.abs(original.seconds - (8 * eighth) / 1000) < 0.001)
+  // A denied microphone request must leave the previous recording playable.
+  await page.evaluate(() => {
+    const devices = navigator.mediaDevices
+    const open = devices.getUserMedia
+    devices.getUserMedia = async () => {
+      devices.getUserMedia = open
+      throw new DOMException('blocked', 'NotAllowedError')
+    }
+  })
+  await click('开始评分')
+  await page
+    .locator('.judge')
+    .getByText(/麦克风未获授权/)
+    .waitFor()
+  assert.match(await take.innerText(), /上次录音/)
+  assert.deepEqual(await replayFull(), original)
+  await mic.start(220, { onset: 8 * eighth })
+  await page.clock.runFor(400)
+  assert.match(await page.locator('.judge .status').innerText(), /预备/)
+  await page.keyboard.press('Escape')
+  await mic.released()
+  assert.deepEqual(await replayFull(), original)
+  assert.deepEqual(await recordedTapes(page), saved)
+  // Completing the retry replaces the audio without modifying any saved take.
+  await mic.start(220, { onset: 8 * eighth })
+  await mic.finish(7300)
+  const replacement = await replayFull()
+  assert.equal(replacement.seconds, original.seconds)
+  assert(Math.abs(replacement.hz - 220) < 3, JSON.stringify(replacement))
+  assert.doesNotMatch(await take.innerText(), /上次录音/)
+  // An assessment without recording cannot play stale audio for a note.
+  await arm.uncheck()
+  await mic.start(440, { onset: 8 * eighth })
+  await mic.finish(7300)
+  assert.match(await take.innerText(), /上次录音/)
+  const playsBefore = (await notePlays()).length
+  await second.click()
+  assert.equal((await notePlays()).length, playsBefore)
+  assert.match(await page.locator('.practice-area .pick-hint').innerText(), /本遍没有可回听的录音/)
+  await click('关闭回听提示')
+  await click('演奏点评')
+  assert.equal(await feedbackAction('回放录音').count(), 0)
+  await click('关闭反馈')
+  assert.deepEqual(await replayFull(), replacement)
+  assert.deepEqual(await recordedTapes(page), saved)
   await click('放弃录音')
   await click('放弃录音并继续')
   assert.deepEqual(await recordedTapes(page), saved)

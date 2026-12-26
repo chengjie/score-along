@@ -399,7 +399,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
     const before = (await events()).length
     const audible = await field('耳机节拍').isChecked()
     assert(await field('录下本次练习').isChecked())
-    await mic.start(hz, { replace: await button('放弃录音').isVisible() })
+    await mic.start(hz)
     // Let the real output context schedule its first click before advancing input.
     if (audible) await page.waitForFunction((n) => window.onsets.length > n, before)
     const report = await mic.finish(1300)
@@ -433,7 +433,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   const [take] = await recordedTapes(page)
   assert.equal(take.bpm, 98, 'a tempo promotion only changes the next take')
   assert(Math.abs(take.seconds - 60 / 98) < 0.001)
-  await click('收起录音')
+  // Keep the saved take on screen. The next score must create a new
+  // temporary recording, leaving the manually saved copy untouched.
   await click('提速设置')
   await field('起始速度').fill('60')
   await field('起始速度').press('Enter')
