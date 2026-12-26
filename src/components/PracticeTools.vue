@@ -2,7 +2,7 @@
 import type { PracticeRange } from '../learning/practiceTools'
 import type { Mark } from '../learning/scoreFiles'
 
-export type ToolTab = 'focus' | 'sections' | 'instrument' | 'backing'
+export type ToolTab = 'focus' | 'sections' | 'instrument' | 'backing' | 'history'
 export type Repeats = Pick<Mark, 'loop' | 'repeatCount' | 'restSeconds'>
 export type DrillRequest = {
   title: string
@@ -43,9 +43,13 @@ import { noteGuide, type ScoreInstrument } from '../learning/scoreGuide'
 import type { Commentary } from '../learning/critique'
 import type { Sheet } from '../learning/scoreFiles'
 import type { Reed } from '../music'
+import type { ReviewBook } from '../learning/usePracticeHistory'
+import PracticeHistory from './PracticeHistory.vue'
 
 const props = defineProps<{
   initial: ToolTab
+  book: ReviewBook
+  topD: boolean
   sheet: Sheet
   original: number
   bpm: number
@@ -69,6 +73,8 @@ const props = defineProps<{
 const span = defineModel<number>('span', { required: true })
 const emit = defineEmits<{
   close: []
+  storeSheet: []
+  reviewPlaying: [value: boolean]
   listen: [target: PracticeRange, bpm: number]
   stop: []
   start: [request: DrillRequest]
@@ -82,6 +88,7 @@ type Choice = PracticeRange & {
   tip?: string
   exact?: boolean
   source?: 'score' | 'mark'
+  scoredBpm?: number
   mark?: Mark
   cumulative?: boolean
   next?: (PracticeRange | Mark)[]
@@ -91,8 +98,19 @@ const tabs = [
   ['sections', '分段', '分段练习'],
   ['instrument', '乐器', '乐器辅助'],
   ['backing', '伴奏', '伴奏与回听'],
+  ['history', '回顾', '练习回顾'],
 ] as const
 const tab = ref<ToolTab>(props.initial)
+const browsingHistory = computed(() => tab.value === 'history')
+const historyView = ref<InstanceType<typeof PracticeHistory>>()
+const historyFeedback = computed(() => historyView.value?.display)
+function stopHistory() {
+  historyView.value?.stop()
+}
+function pickReview(index: number, title: string, detail: string, bpm: number) {
+  stopHistory()
+  select({ left: index, right: index, title, tip: detail, source: 'score', scoredBpm: bpm })
+}
 const all = ref(false)
 const steps = computed(() => props.sheet.steps)
 const full = computed(() => props.left === 0 && props.right === steps.value.length - 1)
@@ -138,7 +156,9 @@ const reviewed = computed<Choice | undefined>(() => {
   }
 })
 const pick = shallowRef<Choice>()
-const preparing = computed(() => tab.value === 'focus' || tab.value === 'sections')
+const preparing = computed(
+  () => tab.value === 'focus' || tab.value === 'sections' || (browsingHistory.value && !!pick.value),
+)
 const anchor = ref(props.current)
 const context = ref(true)
 const speed = ref(props.bpm)
@@ -164,7 +184,7 @@ function select(c: Choice) {
       props.original,
       props.bpm,
       c.source === 'score' ? 'score' : markTempo.value ? 'bookmark' : 'manual',
-      props.assessment?.bpm,
+      c.scoredBpm ?? props.assessment?.bpm,
     )
 }
 function mine() {
@@ -185,7 +205,7 @@ function currentPhrase() {
 }
 function initialChoice() {
   anchor.value = props.current
-  if (tab.value === 'backing' || tab.value === 'instrument') {
+  if (browsingHistory.value || tab.value === 'backing' || tab.value === 'instrument') {
     pick.value = undefined
     return
   }
@@ -208,6 +228,7 @@ watch(
   },
 )
 function point(i: number, end = i) {
+  if (browsingHistory.value) return historyView.value?.point(i)
   if (tab.value === 'backing') return
   if (Math.min(i, end) < scope.value.left || Math.max(i, end) > scope.value.right) all.value = true
   anchor.value = i
@@ -329,6 +350,9 @@ defineExpose({
   focusStart,
   preparing,
   start,
+  browsingHistory,
+  historyFeedback,
+  stopHistory,
 })
 watch([practice, speed, tab], () => emit('stop'))
 const wider = computed(
@@ -339,6 +363,7 @@ function start() {
     p = plan.value,
     local = practice.value
   if (!p || !local || !c) return
+  stopHistory()
   emit('start', {
     title: c.title,
     local,
@@ -410,6 +435,21 @@ watch([all, tab, size], () => {
     </div>
     <div class="tool-scroll" :key="tab">
       <slot v-if="tab === 'backing'" />
+      <PracticeHistory
+        v-else-if="browsingHistory"
+        ref="historyView"
+        :book="book"
+        :steps="steps"
+        :instrument="instrument"
+        :top-d="topD"
+        :shift="shift"
+        :free-octave="freeOctave"
+        :index="pick?.left"
+        @pick="pickReview"
+        @clear="pick = undefined"
+        @store-sheet="emit('storeSheet')"
+        @playing="emit('reviewPlaying', $event)"
+      />
       <template v-else>
         <div class="tool-line limits">
           <span>查看范围</span>

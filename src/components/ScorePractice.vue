@@ -36,7 +36,8 @@ import {
 } from '@lucide/vue'
 import { phrase } from '../learning/phrasing'
 import { readScore, suggested, type Sheet, type Mark, type Part } from '../learning/scoreFiles'
-import { saveGroup, list, put, remove } from '../learning/shelf'
+import { saveGroup, list, put } from '../learning/shelf'
+import { usePracticeHistory } from '../learning/usePracticeHistory'
 const ScorePaper = defineAsyncComponent(() => import('./ScorePaper.vue'))
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 import ScoreEditor, { type EditorSource } from './ScoreEditor.vue'
@@ -210,6 +211,7 @@ const tray = ref<HTMLDialogElement>()
 const { play: playNote, stop: stopNote, active: hearing, error: noteError } = useDemo()
 function listenToDrill(range: DrillRequest['local'], speed: number) {
   if (toolsBlocked.value) return
+  toolsView.value?.stopHistory()
   take.stopReplay()
   void playNote(
     steps.value,
@@ -659,6 +661,19 @@ async function refresh() {
   }
 }
 const saved = computed(() => sheets.value.some((s) => s.id === sheet.value?.id))
+const book = usePracticeHistory(
+  sheet,
+  computed(() => saved.value || !!work.value),
+  take,
+)
+const reviewPlaying = ref(false)
+function reviewPlayback(active: boolean) {
+  reviewPlaying.value = active
+  if (active) {
+    stopNote()
+    take.stopReplay()
+  }
+}
 const editing = ref(false)
 const revising = ref(false)
 const revisionEditor = ref<InstanceType<typeof RevisionEditor>>()
@@ -698,6 +713,11 @@ const scoreSeconds = computed(() =>
 const noteClip = computed(() =>
   picking.value || tools.value || drill.value ? undefined : judge.value?.noteClip,
 )
+const paperMarks = computed(() => {
+  if (drill.value) return
+  if (toolsView.value?.browsingHistory) return toolsView.value.historyFeedback
+  return { feedback: feedback.value, errors: issues.value }
+})
 const canReplay = (index: number) => !!noteClip.value?.(index)
 watch(noteClip, take.stopNote)
 const replayHint = ref('')
@@ -743,6 +763,7 @@ function cancelPick() {
   first.value = undefined
 }
 function prepareLeave() {
+  toolsView.value?.stopHistory()
   stopNote()
   revisionEditor.value?.stop()
   if (judging.value) judge.value?.stop()
@@ -1084,6 +1105,7 @@ defineExpose({
       preview.value ||
       loadingAudio.value ||
       hearing.value ||
+      reviewPlaying.value ||
       judging.value ||
       judgeState.value.pending ||
       judgeState.value.running ||
@@ -1184,7 +1206,7 @@ async function erase() {
   if (!sheet.value) return
   try {
     const id = sheet.value.id
-    await remove(id)
+    if (!(await book.eraseSheet())) throw Error()
     if (workspace?.mark.id === id) workspace = undefined
     if (resumeMark.value?.data.id === id) resumeMark.value = undefined
     if (sheet.value?.id === id) {
@@ -2046,7 +2068,7 @@ onBeforeUnmount(() => {
         </button>
         <button
           class="tool-button"
-          title="练习工具 · 专项、分段、乐器和伴奏"
+          title="练习工具 · 专项、分段、乐器、伴奏和回顾"
           aria-label="练习工具"
           :aria-expanded="!!tools"
           :disabled="toolsBlocked"
@@ -2146,7 +2168,7 @@ onBeforeUnmount(() => {
             :free-octave="freeOctave"
             :breaths="breaths"
             :flags="flags"
-            :feedback="drill ? {} : feedback"
+            :feedback="paperMarks?.feedback ?? {}"
             @range="paperRange"
             v-if="!singleLine"
             ref="paper"
@@ -2156,7 +2178,7 @@ onBeforeUnmount(() => {
             :running="playing || preview || judging"
             :judging="judging"
             @legacy="singleLine = true"
-            :errors="drill ? {} : issues"
+            :errors="paperMarks?.errors ?? {}"
             :steps="steps"
             :current="current"
             :countdown="countdown"
@@ -2178,12 +2200,12 @@ onBeforeUnmount(() => {
                 :free-octave="freeOctave"
                 :breaths="breaths"
                 :flags="flags"
-                :feedback="drill ? {} : feedback"
+                :feedback="paperMarks?.feedback ?? {}"
                 @range="paperRange"
                 :anchor="first"
                 :judging="judging"
                 :picking="picking"
-                :errors="drill ? {} : issues"
+                :errors="paperMarks?.errors ?? {}"
                 :steps="steps"
                 :current="current"
                 :countdown="countdown"
@@ -2204,6 +2226,10 @@ onBeforeUnmount(() => {
           v-if="tools && sheet && onStand && !revising"
           ref="toolsView"
           :key="tools.id"
+          :book="book"
+          :top-d="topD"
+          @store-sheet="save()"
+          @review-playing="reviewPlayback"
           :initial="tools.tab"
           :review="tools.review"
           :sheet="sheet"
@@ -2258,7 +2284,7 @@ onBeforeUnmount(() => {
         </PracticeTools>
         <section
           class="practice-area"
-          v-show="!toolsView?.preparing || !toolPreview"
+          v-show="!toolsView?.browsingHistory && (!toolsView?.preparing || !toolPreview)"
           :class="{ 'phrase-practice': guided }"
           :aria-label="
             drill ? '专项练习' : guided ? (guided.starter ? '入门练习' : '分句慢练') : '演奏控制'
@@ -2438,6 +2464,9 @@ onBeforeUnmount(() => {
           </div>
           <ScoreJudge
             ref="judge"
+            :book="book"
+            @history="openTools('history')"
+            @store-sheet="save()"
             :top-d="topD"
             :original-bpm="tempoBase"
             :meter-label="meterLabel"
@@ -2878,7 +2907,15 @@ onBeforeUnmount(() => {
               >
                 {{ sheet.star ? '★ 已收藏' : '☆ 收藏' }}
               </button>
-              <button class="link" v-if="saved" @click="deleting ? erase() : (deleting = true)">
+              <small v-if="deleting && saved"
+                >移除曲谱时会清除本曲的评分记录，保留录音库中的录音。</small
+              >
+              <button
+                class="link"
+                v-if="saved"
+                :disabled="book.busy"
+                @click="deleting ? erase() : (deleting = true)"
+              >
                 {{ deleting ? '确认移除曲谱' : '移除曲谱' }}
               </button>
               <button v-if="deleting" @click="deleting = false">取消</button>

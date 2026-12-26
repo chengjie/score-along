@@ -13,6 +13,7 @@ import { listBanks, exportBank, mergeBanks } from '../capture/library'
 import { unpack } from '../capture/bank'
 import type { Tape } from './tape'
 import type { Sheet } from './scoreFiles'
+import { validPracticeReview, type PracticeReview } from './practiceReview'
 import { loopCounts, restTimes } from './scoreModes'
 import { validHarmony, validFinger } from './scoreMarks'
 import type { NewLog } from './path'
@@ -63,10 +64,11 @@ const keys = [
   'studio.todayTab',
 ]
 export const maxArchive = 256 * 1024 * 1024
+type ArchiveItem = NewLog | Sheet | Tape | SongSetup | PracticeReview
 type Contents = {
   core: { version: 1; preferences: Preferences; attempts: Attempt[] }
   local: Record<string, string>
-  items: (NewLog | Sheet | Tape | SongSetup)[]
+  items: ArchiveItem[]
   banks: { id: string; source: string }[]
 }
 function requireValid(test: unknown): asserts test {
@@ -77,13 +79,17 @@ const text = (s: string) => typeof s === 'string'
 const validId = (s: string) => text(s) && s.length > 0 && s.length <= 128
 const score = (n: number) => int(n, 100)
 type ValidateLegacy = typeof import('./legacyAssessment').validAssessment
-function valid(r: NewLog | Sheet | Tape | SongSetup, validateLegacy?: ValidateLegacy): boolean {
+function valid(r: ArchiveItem, validateLegacy?: ValidateLegacy): boolean {
+  // Reviews refer to their original score version. A later revision can
+  // legitimately have fewer notes, or a saved tape may have expired.
+  if (r.kind === 'practiceReview') return validPracticeReview(r)
   if (!int(r.time, 253402300799999)) return false
   // A derived setup key can be three characters longer than its sheet ID.
   if (r.kind === 'vocalSetup') return validSongSetup(r) && r.id === 'vs-' + r.sheet
   if (!validId(r.id)) return false
   if (r.kind === 'tape')
     return (
+      (r.reviewId === undefined || validId(r.reviewId)) &&
       text(r.title) &&
       text(r.note) &&
       text(r.audio) &&
@@ -316,7 +322,7 @@ export async function snapshot(preferences: Preferences, save?: (source: string)
   const source = encode({
     core: { version: 1, attempts, preferences },
     local,
-    items: (await list<NewLog | Sheet | Tape | SongSetup>()).filter(
+    items: (await list<ArchiveItem>()).filter(
       (r) => r.kind !== 'tape' || !r.expires || r.expires > Date.now(),
     ),
     banks,

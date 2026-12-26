@@ -33,7 +33,9 @@ import {
   type VocalSettings,
 } from '../learning/vocalShift'
 import type { Sheet } from '../learning/scoreFiles'
+import type { ReviewBook } from '../learning/usePracticeHistory'
 const props = defineProps<{
+  book: ReviewBook
   enabled: boolean
   drilling?: boolean
   topD: boolean
@@ -65,6 +67,8 @@ const emit = defineEmits<{
   freeOctave: [enabled: boolean]
   standard: []
   practice: []
+  history: []
+  storeSheet: []
   closeReport: []
   excerpt: [part: ScoreExcerpt]
   retry: [left: number, right: number]
@@ -320,6 +324,10 @@ function correct() {
     hint.value = '放慢到 ' + r.bpm + ' BPM · ' + r.action
   })
 }
+function openHistory() {
+  dismiss()
+  emit('history')
+}
 function practice() {
   dismiss()
   emit('practice')
@@ -397,11 +405,17 @@ function clear() {
   promotedTo = undefined
   stop()
   result.value = undefined
+  props.book.forget()
   emit('errors', {})
   emit('feedback', {})
   if (panel.value === 'report') dismiss()
   hint.value = message.value = problem.value = ''
 }
+// Revisions may keep the sheet ID, selection and tempo while changing the notes.
+watch([() => props.sheet.steps, () => instrument.value === 'harmonica' && props.topD], () => {
+  streak.value = 0
+  clear()
+})
 watch(context, (now, prior) => {
   if (sameScoringContext(prior, now)) return
   streak.value = 0
@@ -519,6 +533,14 @@ function frame(now: number, hz: number | null) {
     streak.value = 0
     return
   }
+  // Snapshot the actual scoring conditions before smart tempo changes the transport.
+  props.book.finish({
+    ...context.value,
+    topD: props.topD,
+    mode: smart.value ? '智能提速' : '标准跟谱',
+    score: output.score,
+    notes: output.notes,
+  })
   const { feedback, errors } = scoreFeedback(output.notes)
   emit('errors', errors)
   emit('feedback', feedback)
@@ -788,9 +810,25 @@ onBeforeUnmount(() => {
           <div class="controls">
             <strong v-if="!commentary?.check">本段 {{ result.score }} 分</strong>
             <span>{{ result.bpm }} BPM{{ voice ? ' · ' + vocalLabel(result) : '' }}</span>
-            <small>{{
+            <small v-if="book.recorded">本遍评分已留在本机，录音需单独保存。</small>
+            <small v-else-if="commentary?.check">待核对的结果不计入练习回顾。</small>
+            <small v-else>{{
               $slots.recording ? '保存录音不会保存点评。' : '仅显示本次反馈，关闭后不保存。'
             }}</small>
+          </div>
+          <div class="controls report-actions" v-if="!commentary?.check && book.latest">
+            <button
+              v-if="book.canStore"
+              class="compact"
+              :disabled="book.busy || book.recorded"
+              @click="book.save()"
+            >
+              {{ book.recorded ? '评分已保存' : '保存本次评分' }}
+            </button>
+            <button v-else class="compact" @click="emit('storeSheet')">先保存曲谱</button>
+            <button class="compact" @click="openHistory">练习回顾</button>
+            <small v-if="book.enabled">本曲已开启自动记录</small>
+            <small v-if="book.error" role="alert">{{ book.error }}</small>
           </div>
           <slot name="recording" />
           <div

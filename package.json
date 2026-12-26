@@ -21,7 +21,7 @@
     "check": "npm test && node --test scripts/*.test.mjs && npm run build && ./scripts/mac.sh test",
     "format": "oxfmt --write src tests scripts vite.config.ts",
     "test:ui": "npm run build && node scripts/smoke.mjs",
-    "test:features": "for s in flow platform library import scoreSession revision staff notationImport notationDisplay reading rhythm metronome practiceTools phrase phraseRecording register encyclopedia keys colors tools input sample tone capture vocalImport vocal; do SCOREALONG_SLICE=$s node scripts/smoke.mjs || exit 1; done"
+    "test:features": "for s in flow platform library import scoreSession revision staff notationImport notationDisplay reading rhythm metronome practiceTools practiceHistory phrase phraseRecording register encyclopedia keys colors tools input sample tone capture vocalImport vocal; do SCOREALONG_SLICE=$s node scripts/smoke.mjs || exit 1; done"
   },
   "dependencies": {
     "@lucide/vue": "^1.0.0",

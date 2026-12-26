@@ -27,22 +27,26 @@ export function usePracticeRecording() {
     replayIndex: null as number | null,
     saving: false,
     saved: false,
+    reviewId: '',
+    tapeId: '',
     error: '',
   })
   let recorder: PhraseRecorder | undefined
   let scored: ScoreRecording | undefined
-  let clip: { audio: Int16Array; source: Source; time: number } | undefined
+  let clip: { audio: Int16Array; source: Source; time: number; reviewId?: string } | undefined
   let source: Source
   let player: HTMLAudioElement | undefined
 
   // Keep the last take until the replacement is playable. Its audio must
   // never be paired with a later score, even when recording is turned off.
   function beginScoreAttempt() {
+    state.tapeId = state.reviewId = ''
     state.previousScore = !!clip && state.scored
     state.error = ''
   }
 
   function startScore(info: Source, originMs: number, durationMs: number): ScoreSamples {
+    state.tapeId = state.reviewId = ''
     const input = (scored = new ScoreRecording(originMs, durationMs))
     source = info
     state.scored = state.active = true
@@ -55,6 +59,7 @@ export function usePracticeRecording() {
     }
   }
   function start(info: Source, midPractice = false) {
+    state.tapeId = state.reviewId = ''
     if (!recorder) {
       recorder = new PhraseRecorder(selectedInput.value, !info.guided)
       source = info
@@ -113,12 +118,31 @@ export function usePracticeRecording() {
       return
     }
     state.previousScore = state.saved = false
+    state.tapeId = state.reviewId = ''
     state.partial = partial || limited
     clip = { audio, source, time: Date.now() }
     state.range = source.range
     state.seconds = audio.length / rate
     if (limited && !partial)
       state.error = state.scored ? '本次只录下前 10 分钟。' : '已达到 10 分钟录音上限，本轮已结束。'
+  }
+  // Attach an opaque identifier in memory only. The tape is still written
+  // exclusively by the explicit Save action, in either order with the review.
+  function linkReview(id: string) {
+    if (
+      !id ||
+      !clip ||
+      !state.scored ||
+      state.active ||
+      state.previousScore ||
+      state.partial ||
+      state.saved ||
+      state.saving ||
+      (clip.reviewId && clip.reviewId !== id)
+    )
+      return false
+    clip.reviewId = id
+    return true
   }
   function stopReplay() {
     if (!player) return false
@@ -193,8 +217,13 @@ export function usePracticeRecording() {
         info.id === sheetId ? sheetId : undefined,
         info.guided ? '分句慢练' : state.scored ? '跟谱评分' : '看谱练习',
       )
+      if (take.reviewId) tape.reviewId = take.reviewId
       await put(tape)
-      if (clip === take) state.saved = true
+      if (clip === take) {
+        state.saved = true
+        state.reviewId = tape.reviewId ?? ''
+        state.tapeId = tape.id
+      }
     } catch {
       if (clip === take) state.error = '未能保存录音。请检查剩余空间后重试，临时录音仍可回放。'
     } finally {
@@ -207,6 +236,7 @@ export function usePracticeRecording() {
     recorder = undefined
     scored = undefined
     clip = undefined
+    state.tapeId = state.reviewId = ''
     state.previousScore = state.scored = state.capped = false
     state.pending = state.active = state.partial = state.saved = false
     state.joining = state.paused = false
@@ -222,6 +252,7 @@ export function usePracticeRecording() {
     state,
     start,
     beginScoreAttempt,
+    linkReview,
     startScore,
     progress,
     hold,

@@ -1,9 +1,9 @@
 import { ref } from 'vue'
+import { validPracticeReview, type PracticeReview } from './practiceReview'
 export const revision = ref(0)
-// Only user documents and song settings are writable from the UI. Legacy
-// items can still be restored through mergeItems after archive validation.
+// Unversioned logs remain import-only. Reviews have a separate schema.
 export function canStore(kind: string) {
-  return kind === 'sheet' || kind === 'vocalSetup' || kind === 'tape'
+  return kind === 'sheet' || kind === 'vocalSetup' || kind === 'tape' || kind === 'practiceReview'
 }
 export type Item = { id: string; kind: string; time: number }
 let db: Promise<IDBDatabase> | undefined
@@ -49,12 +49,16 @@ export async function keysFor(kind: string) {
 export async function getItem<T extends Item>(id: string): Promise<T | undefined> {
   return tx('readonly', (s) => s.get(id))
 }
+function writable(item: Item) {
+  if (item.kind === 'practiceReview' && !validPracticeReview(item)) throw Error('评分记录无效')
+  return canStore(item.kind)
+}
 export async function put(item: Item) {
-  if (!canStore(item.kind)) return
+  if (!writable(item)) return
   await tx('readwrite', (s) => s.put(JSON.parse(JSON.stringify(item))))
 }
 export async function saveGroup(items: Item[]) {
-  items = items.filter((i) => canStore(i.kind))
+  items = items.filter(writable)
   if (!items.length) return
   await tx('readwrite', (s) => {
     let req = s.put(JSON.parse(JSON.stringify(items[0])))
@@ -64,6 +68,46 @@ export async function saveGroup(items: Item[]) {
 }
 export async function remove(id: string) {
   await tx('readwrite', (s) => s.delete(id))
+}
+
+// Traverse only the review index without loading the audio library or holding
+// the rest of the user's review history in memory. No new database version.
+function reviewsFor(
+  store: IDBObjectStore,
+  sheet: string,
+  visit: (cursor: IDBCursorWithValue) => void,
+  id?: string,
+) {
+  const request =
+    id === undefined ? store.index('kind').openCursor('practiceReview') : store.openCursor(id)
+  request.onsuccess = () => {
+    const cursor = request.result
+    if (!cursor) return
+    if (cursor.value.kind === 'practiceReview' && cursor.value.sheet === sheet) visit(cursor)
+    cursor.continue()
+  }
+  return request
+}
+export async function listPracticeReviews(sheet: string): Promise<PracticeReview[]> {
+  const results: PracticeReview[] = []
+  await tx('readonly', (store) =>
+    reviewsFor(store, sheet, (cursor) => {
+      if (validPracticeReview(cursor.value)) results.push(cursor.value)
+    }),
+  )
+  return results.sort((a, b) => b.time - a.time)
+}
+export async function removePracticeReviews(sheet: string, id?: string) {
+  await tx('readwrite', (store) => reviewsFor(store, sheet, (cursor) => cursor.delete(), id))
+}
+export async function removeScoreWithReviews(sheet: string) {
+  await tx('readwrite', (store) => {
+    const current = store.get(sheet)
+    current.onsuccess = () => {
+      if (current.result?.kind === 'sheet') store.delete(sheet)
+    }
+    return reviewsFor(store, sheet, (cursor) => cursor.delete())
+  })
 }
 
 export async function mergeItems(items: Item[]) {

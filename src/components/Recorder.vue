@@ -13,6 +13,7 @@ import {
   encodeAudio,
   measureDelay,
   makeTape,
+  retainedReview,
   tapeUrl,
   type Tape,
 } from '../learning/tape'
@@ -450,8 +451,14 @@ async function save() {
   t.start = clamp(t.start, 0, duration.value)
   try {
     const snapshot = details()
-    await put(t)
+    const reviewId = retainedReview(
+      tapes.value.find((item) => item.id === t.id),
+      t,
+    )
+    const saved: Tape = { ...t, reviewId }
+    await put(saved)
     if (t !== current.value) return
+    t.reviewId = reviewId
     savedDetails.value = snapshot
     draft.value = false
     await refresh()
