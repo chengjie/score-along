@@ -161,7 +161,9 @@ export async function scoreSmoke(page, click, shot) {
     assert.deepEqual(overflow, [])
   }
   await click('开麦评分')
-  assert(!(await arm.isChecked()))
+  assert(await arm.isChecked())
+  assert.equal(await mic.requests(), 0)
+  await arm.uncheck()
   // At 200 BPM the four-beat count-in lasts 1200 ms. First attack early,
   // then exactly on the note after the written one-beat rest.
   await mic.start(440, { onset: 900 })
@@ -183,6 +185,7 @@ export async function scoreSmoke(page, click, shot) {
   assert.equal(await dialog.locator('.mistakes').count(), 0)
   await shot('judge-small')
   await click('关闭反馈')
+  assert(!(await arm.isChecked()))
   await arm.check()
   assert.equal(await mic.requests(), 1)
   await mic.start(440, { onset: 1500 })
@@ -199,6 +202,7 @@ export async function scoreSmoke(page, click, shot) {
   assert.equal(await level.count(), 0)
   assert.equal(await mic.requests(), 2, 'scoring and recording must share one stream')
   assert.match(await take.innerText(), /临时录音.*1\.5 秒/)
+  assert(await arm.isChecked())
   await fits()
   await shot('judge-take-compact')
   assert.match(await take.innerText(), /点音符回听原声/)
@@ -294,13 +298,14 @@ export async function scoreSmoke(page, click, shot) {
   assert.equal(await page.getByLabel('循环', { exact: true }).count(), 0)
   await click('开麦评分')
   assert.equal(await page.getByLabel('循环', { exact: true }).isChecked(), true)
-  await arm.check()
+  assert(!(await arm.isChecked()))
   await click('开麦评分')
   assert(await arm.isChecked())
   await mic.start(440, { onset: 1500 })
   await page.keyboard.press('Escape')
   await mic.released()
   assert.equal(await take.count(), 0)
+  assert(await arm.isChecked())
   assert.deepEqual(await recordedTapes(page), saved)
   // Count-in follows the written beat, while tempo remains quarter notes/minute.
   await click('开麦评分')
@@ -347,12 +352,16 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByText('短音.musicxml', { exact: true }).waitFor()
   await page.getByLabel('跟谱速度').fill('180')
   await click('开麦评分')
-  const fast = async (notes) => {
-    await mic.start(0, { onset: (2 * 60000) / 180, sequence: { notes, ms: 15000 / 180 } })
-    return mic.finish(1700)
+  const fast = async (notes, replace = false) => {
+    assert(await arm.isChecked())
+    await mic.start(0, { onset: (2 * 60000) / 180, sequence: { notes, ms: 15000 / 180 }, replace })
+    const result = await mic.finish(1700)
+    assert.match(await take.innerText(), /点音符回听原声/)
+    assert.deepEqual(await recordedTapes(page), saved)
+    return result
   }
   assert.equal(await fast([60, 62, 64, 65, 67, 69, 71, 72]), '本段 100 分')
-  assert.equal(await fast([60, null, 65, 66, 67, 69, 71, 72]), '本段 71 分')
+  assert.equal(await fast([60, null, 65, 66, 67, 69, 71, 72], true), '本段 71 分')
   await click('演奏点评')
   assert.match(
     (await summary.innerText()).replace(/\s/g, ''),
@@ -361,8 +370,7 @@ export async function scoreSmoke(page, click, shot) {
   await fits()
   await shot('judge-fast-notes')
   await click('关闭反馈')
-  await arm.check()
-  assert.equal(await fast([60, 62, 64, 65, 67, 69, 71, 72]), '本段 100 分')
+  assert.equal(await fast([60, 62, 64, 65, 67, 69, 71, 72], true), '本段 100 分')
   const count = (await notePlays()).length
   await noteButton(1).dblclick()
   // The first click starts playback immediately. The second selects the bar and stops it.
@@ -398,7 +406,7 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByText('校准.musicxml', { exact: true }).waitFor()
   await page.getByLabel('跟谱速度').fill('70')
   await click('开麦评分')
-  await arm.check()
+  assert(await arm.isChecked())
   const eighth = 30000 / 70
   await mic.start(0, {
     onset: 8 * eighth,

@@ -308,20 +308,29 @@ export async function scorePhraseSmoke(page, click, shot) {
     await fit()
     await expectSilent()
   }
-  await record.check()
+  assert.equal(await record.isChecked(), false)
   await click('本句评分')
   await scoringReady(true)
   await shot('phrase-score-ready-compact')
 
-  // Free reading has no recording switch. Demo practice can explicitly arm it.
-  for (const source of ['free', 'demo']) {
-    await click('开麦评分')
-    await mode.selectOption(source)
-    await note(16).click()
-    if (source === 'demo') await record.check()
-    await click('开麦评分')
-    await scoringReady(source === 'demo')
-  }
+  // Leaving scoring must not enable recording in ordinary practice.
+  await click('开麦评分')
+  assert.equal(await record.isChecked(), false)
+  await mode.selectOption('free')
+  assert.equal(await record.count(), 0)
+  await note(16).click()
+  await click('开麦评分')
+  await scoringReady(true)
+
+  // A practice recording choice must not override an explicit scoring opt-out.
+  await record.uncheck()
+  await click('开麦评分')
+  await mode.selectOption('demo')
+  await note(16).click()
+  await record.check()
+  await click('开麦评分')
+  await scoringReady(false)
+  await record.check()
   await click('开始评分')
   await page
     .locator('.judge')

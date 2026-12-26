@@ -117,7 +117,7 @@ export async function installScoreInput(page) {
     }
   })
 
-  async function start(hz, { onset = 0, wait = false, sequence } = {}) {
+  async function start(hz, { onset = 0, wait = false, sequence, replace = false } = {}) {
     await page.evaluate(
       (tone) => {
         Object.assign(window.scoreMic, tone)
@@ -125,9 +125,17 @@ export async function installScoreInput(page) {
       { hz, onset, sequence },
     )
     const action = wait ? '等音' : '评分'
+    const before = await requests()
     await page.getByRole('button', { name: '开始' + action, exact: true }).click()
+    if (replace) {
+      const confirm = page.getByRole('button', { name: '放弃录音并继续', exact: true })
+      await confirm.waitFor()
+      assert.equal(await requests(), before, 'the previous take is protected until confirmed')
+      await confirm.click()
+    }
     // AudioContext.resume and the simulated permission grant are asynchronous.
     await page.getByRole('button', { name: '停止' + action, exact: true }).waitFor()
+    assert.equal(await requests(), before + 1, 'one microphone stream per take')
   }
 
   async function dropNext(count = 1) {

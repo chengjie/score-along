@@ -189,7 +189,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await button('开始评分').waitFor()
   assert.equal(await speed(), baseTempo)
   assert.equal(await field('循环').count(), 0)
-  await field('录下本次练习').check()
+  assert(await field('录下本次练习').isChecked())
   await click('开始评分')
   await page
     .locator('.judge')
@@ -398,10 +398,12 @@ export async function scoreRhythmSmoke(page, click, shot) {
   async function grade(hz = 440) {
     const before = (await events()).length
     const audible = await field('耳机节拍').isChecked()
-    await mic.start(hz)
+    assert(await field('录下本次练习').isChecked())
+    await mic.start(hz, { replace: await button('放弃录音').isVisible() })
     // Let the real output context schedule its first click before advancing input.
     if (audible) await page.waitForFunction((n) => window.onsets.length > n, before)
     const report = await mic.finish(1300)
+    assert(await button('放弃录音').isVisible())
     assert.equal(
       report,
       hz === 440 ? '本段 100 分' : '本段 35 分',
@@ -415,7 +417,6 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await page.getByText(/连续达标 0\/3/).waitFor()
   await field('耳机节拍').check()
   for (let i = 1; i <= 3; i++) {
-    if (i === 3) await field('录下本次练习').check()
     await grade()
     if (i < 3) {
       assert.equal(await speed(), 98)
@@ -426,6 +427,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert((await events()).some((seconds) => seconds < 0.08))
   await page.getByText(/连续 3 次达标，下一轮 100 BPM/).waitFor()
   await shot('beat-ramp')
+  assert.deepEqual(await recordedTapes(page), [])
   await click('保存到录音库')
   await page.getByText(/已保存到录音库/).waitFor()
   const [take] = await recordedTapes(page)
@@ -448,6 +450,9 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert.equal(await speed(), 65)
   await grade()
   await page.getByText(/连续达标 1\/3/).waitFor()
+  await click('放弃录音')
+  await click('放弃录音并继续')
+  assert.deepEqual(await recordedTapes(page), [take])
   await mic.restore()
   await mode.selectOption('beat')
   await mode.selectOption('ramp')

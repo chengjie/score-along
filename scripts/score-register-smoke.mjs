@@ -5,6 +5,8 @@ export async function scoreRegisterSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
   const actor = field('跟谱对象')
   const mode = field('曲谱练习模式')
+  const record = field('录下本次练习')
+  const take = page.locator('.practice-area > .take-controls')
   const note = page.locator('.paper [data-note="0"]')
   const register = field('演唱八度')
   const transpose = field('人声移调')
@@ -30,12 +32,16 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await register.count(), 0)
   await actor.selectOption('voice')
   await click('开麦评分')
+  assert(await record.isChecked())
+  await record.uncheck()
   assert.equal(await field('跟谱速度').inputValue(), '120')
   assert.equal(await register.inputValue(), 'original')
   await register.selectOption('lower')
   await line.getByText('A3', { exact: true }).waitFor()
   const mic = await installScoreInput(page)
   async function testTake(wantLabel, hz, pass) {
+    // The opt-out applies to subsequent takes, including automatic tempo mode.
+    assert.equal(await record.isChecked(), false)
     await mic.start(hz)
     await page.clock.runFor(400)
     await line.getByText(new RegExp('实唱\\s*' + wantLabel)).waitFor()
@@ -55,6 +61,8 @@ export async function scoreRegisterSmoke(page, click, shot) {
       await shot('voice-live-trace')
     }
     const report = await mic.finish(1600)
+    assert.equal(await record.isChecked(), false)
+    assert.equal(await take.count(), 0)
     assert.equal(await trace.count(), 0)
     assert.equal(report, pass ? '本段 100 分' : '本段 35 分', await grade.innerText())
   }
@@ -126,6 +134,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await field('跟谱速度').inputValue(), '60')
   assert.equal(await dialog.count(), 0)
   assert.equal(await note.getAttribute('data-grade'), null)
+  assert.equal(await record.isChecked(), false)
   // A delayed batch of contiguous samples is still one sustained note.
   await mic.start(220)
   await page.clock.runFor(320)
@@ -140,7 +149,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.equal(await grade.locator('.report').count(), 0)
   await mic.released()
   // Losing even one 2048-sample block must abort grading and release the track.
-  await field('录下本次练习').check()
+  await record.check()
   await mic.start(220)
   await page.clock.runFor(520)
   await mic.dropNext()
@@ -148,7 +157,6 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.match(await grade.innerText(), /采集不连续，本次未计分/)
   assert.equal(await grade.locator('.report').count(), 0)
   await mic.released()
-  const take = page.locator('.practice-area > .take-controls')
   assert.match(await take.innerText(), /临时录音（片段）/)
   const requests = await mic.requests()
   await click('开始评分')
@@ -158,16 +166,19 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.deepEqual(await recordedTapes(page), [])
   await click('放弃录音')
   await click('放弃录音并继续')
+  assert(await record.isChecked())
+  assert.deepEqual(await recordedTapes(page), [])
   // A missing attack before the first delivered block cannot count as a late note.
   await mic.start(220)
   await mic.dropNext(4)
   await page.clock.runFor(512)
   assert.match(await grade.innerText(), /采集不连续，本次未计分/)
   await mic.released()
+  assert.equal(await take.count(), 0)
   // Switching away from a running take must release the input and must
   // not promote an incomplete take to an assessment or save it.
   assert.equal(await mode.locator('option[value=memory]').count(), 0)
-  await field('录下本次练习').check()
+  assert(await record.isChecked())
   await mic.start(440)
   await page.clock.runFor(520)
   await trace.locator('circle').waitFor()
@@ -188,6 +199,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await actor.selectOption('voice')
   assert.equal(await grade.count(), 0)
   await click('开麦评分')
+  assert(await record.isChecked())
   assert.equal(await register.inputValue(), 'original')
   assert.equal(await transpose.inputValue(), '0')
   assert.equal(await grade.locator('.report').count(), 0)

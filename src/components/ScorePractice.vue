@@ -123,7 +123,10 @@ const mode = ref<SessionMode>(sessionMode(rhythm.value.mode))
 const mic = ref(false)
 const take = usePracticeRecording()
 const recording = take.state
+// Ordinary practice is armed for one take. A scoring choice lasts until
+// the next score is opened and must never arm ordinary practice.
 const recordNext = ref(false)
+const recordScores = ref(true)
 const pendingDiscard = shallowRef<() => void>()
 const scoring = computed(() => !guided.value && needsMic(mode.value, mic.value))
 const free = computed(() => !guided.value && mode.value === 'free')
@@ -611,7 +614,7 @@ const noteClip = computed(() => (picking.value ? undefined : judge.value?.noteCl
 const canReplay = (index: number) => !!noteClip.value?.(index)
 watch(noteClip, take.stopNote)
 const replayHint = ref('')
-watch([() => judge.value?.reviewing, picking, recordNext, () => recording.seconds], () => {
+watch([() => judge.value?.reviewing, picking, recordScores, () => recording.seconds], () => {
   replayHint.value = ''
 })
 const first = ref<number>()
@@ -698,7 +701,7 @@ function point(i: number) {
     replayHint.value = ''
     if (clip) take.cueNote(clip)
     else if (judge.value?.reviewing && !recording.seconds) {
-      replayHint.value = recordNext.value
+      replayHint.value = recordScores.value
         ? '本遍没有可回听的录音。下次评分已开启录音。'
         : '本遍没有可回听的录音。下次评分前打开「录下本次练习」，就能点音符回听。'
     } else if (noteClip.value) replayHint.value = '这个音符超出了本遍的录音范围。'
@@ -994,6 +997,7 @@ defineExpose({
 })
 function show(data: Sheet, saved = false) {
   recordNext.value = false
+  recordScores.value = true
   take.clear()
   recording.enabled = false
   guided.value = undefined
@@ -1286,11 +1290,9 @@ function toggleScoring() {
   }
   // Keep the displayed phrase and tempo. Exiting
   // via freeReading() would restore the selection from before slow practice.
-  const armed = guided.value ? recording.enabled : recordNext.value
   if (recording.active) endTake()
   guided.value = undefined
   standard()
-  recordNext.value = armed
   seek(left.value)
 }
 function gradingClock({ origin, audible }: { origin: number; audible: boolean }) {
@@ -1305,7 +1307,6 @@ const recordingSource = computed(() => ({
   guided: !!guided.value,
 }))
 function startScoreTake(originMs: number, durationMs: number) {
-  recordNext.value = false
   return take.startScore(recordingSource.value, originMs, durationMs)
 }
 function saveTake() {
@@ -1321,7 +1322,12 @@ const showInput = computed(
       : (playing.value && !!timing.value) || recording.active),
 )
 function toggleInput() {
-  if (!showInput.value || !sheet.value || recording.pending) return
+  if (!sheet.value || recording.pending || judging.value) return
+  if (!showInput.value) {
+    if (scoring.value) recordScores.value = !recordScores.value
+    else recordNext.value = !recordNext.value
+    return
+  }
   if (!playing.value) {
     if (recording.active) recording.paused = !recording.paused
     else recording.enabled = !recording.enabled
@@ -2107,7 +2113,7 @@ onBeforeUnmount(() => {
             :original-bpm="tempoBase"
             :meter-label="meterLabel"
             :lead-beats="countIn"
-            :record="recordNext ? startScoreTake : undefined"
+            :record="scoring && mode !== 'wait' && recordScores ? startScoreTake : undefined"
             :recorded-seconds="recording.scored && !preview ? recording.seconds : 0"
             :playing-index="recording.replayIndex"
             @excerpt="take.replay"
@@ -2220,10 +2226,10 @@ onBeforeUnmount(() => {
               :scoring="scoring"
               :judging="judging"
               :counting-in="scoring ? !recording.elapsed : !!starting"
-              :armed="recordNext"
+              :armed="scoring ? recordScores : recordNext"
               :idle="!showInput"
               :disabled="preview || loadingAudio"
-              @toggle="showInput ? toggleInput() : (recordNext = !recordNext)"
+              @toggle="toggleInput"
             />
           </ScoreTransport>
           <p v-if="recording.error" class="feedback" role="alert">{{ recording.error }}</p>
