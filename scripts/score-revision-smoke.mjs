@@ -161,7 +161,7 @@ export async function scoreRevisionSmoke(page, click, shot) {
   await page.evaluate(() => window.restorePut())
   await click('另存副本')
   await guide.getByRole('button', { name: '直接跟练' }).waitFor()
-  assert.match(await guide.innerText(), /2\s*遍.*2\s*秒/s)
+  assert.match(await guide.locator('.practice-summary').getAttribute('title'), /2\s*遍.*2\s*秒/s)
   await click('自由练习')
   await checkPractice()
   assert.match(await note(5).getAttribute('title'), /C♯4|D♭4/)

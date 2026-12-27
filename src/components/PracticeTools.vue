@@ -27,16 +27,16 @@ import {
   Check,
   ChevronRight,
   ListMusic,
-  Play,
+  Minus,
+  PanelLeft,
+  PanelRight,
   ScanLine,
   Shuffle,
-  SlidersHorizontal,
   Wind,
   X,
 } from '@lucide/vue'
 import { practicePlan, breathHints, drillTempo, practiceHints } from '../learning/practiceTools'
 import { inspect } from '../learning/analysis'
-import { practicePlan as repeatLabel } from '../learning/scoreModes'
 import { scoreMeter } from '../learning/scoreMeter'
 import { segments } from '../learning/repertoire'
 import { noteGuide, type ScoreInstrument } from '../learning/scoreGuide'
@@ -73,6 +73,7 @@ const props = defineProps<{
 const span = defineModel<number>('span', { required: true })
 const emit = defineEmits<{
   close: []
+  collapse: []
   storeSheet: []
   reviewPlaying: [value: boolean]
   listen: [target: PracticeRange, bpm: number]
@@ -334,21 +335,34 @@ const preview = computed(() => {
   return { ...r, targetLeft: p.target.left, targetRight: p.target.right }
 })
 const dock = ref<HTMLElement>()
+const dockLeft = ref(false)
 function focusTab() {
   dock.value
     ?.querySelector<HTMLButtonElement>('.tool-tabs [aria-pressed=true]')
     ?.focus({ preventScroll: true })
 }
-const launch = ref<HTMLButtonElement>()
 function focusStart() {
-  if (launch.value) launch.value.focus({ preventScroll: true })
+  const launch =
+    practice.value &&
+    dock.value?.closest('.session')?.querySelector<HTMLButtonElement>('.practice-area .start:enabled')
+  if (launch) launch.focus({ preventScroll: true })
   else focusTab()
+}
+function listen() {
+  if (props.hearing) emit('stop')
+  else if (practice.value) emit('listen', practice.value, speed.value)
 }
 defineExpose({
   preview,
   point,
   focusStart,
   preparing,
+  speed,
+  repeats,
+  savedRepeat,
+  settings,
+  practice,
+  listen,
   start,
   browsingHistory,
   historyFeedback,
@@ -414,9 +428,22 @@ watch([all, tab, size], () => {
 })
 </script>
 <template>
-  <section class="tool-dock" ref="dock" aria-label="练习工具">
+  <section class="tool-dock" :class="{ 'dock-left': dockLeft }" ref="dock" aria-label="练习工具">
     <div class="tool-heading">
       <h3>练习工具</h3>
+      <button @click="dockLeft = !dockLeft">
+        <PanelRight v-if="dockLeft" :size="15" />
+        <PanelLeft v-else :size="15" />
+        {{ dockLeft ? '移到右侧' : '移到左侧' }}
+      </button>
+      <button
+        v-if="preparing && practice"
+        aria-label="收起工具"
+        title="暂时收起，保留当前预览"
+        @click="emit('collapse')"
+      >
+        <Minus :size="17" />
+      </button>
       <button aria-label="返回跟谱控制" title="关闭工具 · Esc" @click="emit('close')">
         <X :size="17" />
       </button>
@@ -691,17 +718,21 @@ watch([all, tab, size], () => {
     <div class="tool-bottom" v-if="preparing">
       <template v-if="plan && practice && pick">
         <div class="tool-line">
-          <strong>{{ pick.title }}</strong><small>{{ bars(practice) }}</small>
+          <strong :title="pick.title">{{ pick.title }}</strong><small>{{ bars(practice) }}</small>
         </div>
+        <div class="beats" aria-live="polite">
+          <span v-for="[key, value] in positions" :key="key"><b>{{ key }}</b>{{ value }}</span>
+        </div>
+        <small v-if="audioError" class="warn" role="alert">{{ audioError }}</small>
         <small v-if="pick.tip">{{ pick.tip }}</small>
-        <label class="tool-line lead" v-if="adjustable">
-          <span><input type="checkbox" v-model="context" />带上前后拍</span>
-          <small>{{ describe(practice).split(' · ').at(-1) }}</small>
-        </label>
         <small v-if="wider" class="warn">本次练习将包含原选段外的音。</small>
         <small v-if="peak" class="warn"
           >预计连续用气 {{ Number(peak.toFixed(1)) }} 秒，可调速或缩短选段。</small
         >
+        <label class="tool-line lead" v-if="adjustable">
+          <span><input type="checkbox" v-model="context" />带上前后拍</span>
+          <small>{{ describe(practice).split(' · ').at(-1) }}</small>
+        </label>
       </template>
       <p v-else>请在谱面选择包含起音的片段。</p>
       <div class="tool-actions shortcuts" v-if="tab === 'focus'">
@@ -712,49 +743,20 @@ watch([all, tab, size], () => {
       </div>
     </div>
   </section>
-  <section v-if="preparing && plan && practice && pick" class="drill-setup" aria-label="准备专项练习">
-    <div class="beats" aria-live="polite">
-      <span v-for="[key, value] in positions" :key="key"><b>{{ key }}</b>{{ value }}</span>
-      <small v-if="audioError" role="alert">{{ audioError }}</small>
-      <small v-else class="silent">免麦跟练 · 预备一小节</small>
-    </div>
-    <div class="setup-controls">
-      <button
-        ref="launch"
-        class="primary drill"
-        aria-keyshortcuts="Space"
-        aria-label="开始局部练"
-        @click="start"
-      >
-        <Play :size="16" />开始局部练
-      </button>
-      <button @click="hearing ? emit('stop') : emit('listen', practice, speed)">
-        <AudioLines :size="16" />{{ hearing ? '停止试听' : '试听片段' }}
-      </button>
-      <label class="tempo">
-        <SlidersHorizontal :size="15" />
-        <input aria-label="专项练习速度" type="range" v-model.number="speed" min="30" max="200" />
-        <b>{{ speed }} BPM</b>
-      </label>
-      <select aria-label="专项遍数" v-model="repeats">
-        <option v-if="savedRepeat" value="saved">书签 · {{ repeatLabel(savedRepeat) }}</option>
-        <option value="once">只练一遍</option>
-        <option value="twice">两遍，间隔 2 秒</option>
-      </select>
-      <button class="link cancel" @click="emit('close')">取消</button>
-    </div>
-  </section>
 </template>
 <style scoped>
 .tool-dock {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  min-height: 0;
-  min-width: 0;
-  margin: 0 0 9px;
+  position: absolute;
+  inset: 0 0 111px auto;
+  z-index: 4;
+  width: clamp(300px, 30%, 360px);
+  max-width: 100%;
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 14px;
+  box-shadow:
+    0 8px 32px #17152b26,
+    0 2px 6px #17152b0a;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -763,6 +765,10 @@ watch([all, tab, size], () => {
   line-height: 1.45;
   --inset: 15px;
   font-variant-numeric: tabular-nums;
+}
+.tool-dock.dock-left {
+  left: 0;
+  right: auto;
 }
 .tool-dock :is(button, select) {
   font-size: 13px;
@@ -828,7 +834,7 @@ watch([all, tab, size], () => {
 }
 .tool-heading h3 {
   font-size: 17px;
-  margin: 0;
+  margin: 0 auto 0 0;
   font-weight: 650;
 }
 .tool-heading button {
@@ -857,13 +863,16 @@ watch([all, tab, size], () => {
   box-shadow: 0 1px 3px #22194c12;
   font-weight: 650;
 }
+.tool-scroll,
+.tool-bottom {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
 .tool-scroll {
   min-height: 0;
   flex: 1;
   padding: 0 var(--inset) 12px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .limits {
   color: var(--muted);
@@ -961,8 +970,10 @@ watch([all, tab, size], () => {
   display: flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
 }
 .tool-bottom {
+  max-height: 48%;
   padding: 11px var(--inset);
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
@@ -974,118 +985,28 @@ watch([all, tab, size], () => {
   text-overflow: ellipsis;
   font-size: 14px;
 }
-.tool-bottom .tool-line small {
+.tool-bottom .tool-line:not(.lead) small {
   white-space: nowrap;
 }
 .tool-bottom > small {
   margin: 4px 0;
 }
-.drill-setup {
-  grid-column: 1/-1;
-  grid-row: 3;
-  min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 0 12px;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.beats,
-.setup-controls,
-.setup-controls button,
-.setup-controls .tempo,
-.beats span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .beats {
-  min-height: 42px;
-  gap: clamp(10px, 2vw, 30px);
+  display: grid;
+  gap: 2px;
+  margin-top: 5px;
   color: var(--muted);
-  flex-wrap: wrap;
-  padding: 6px 0;
+  font-size: 12px;
+}
+.beats span {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+  text-wrap: pretty;
 }
 .beats b {
   color: var(--green);
   font-weight: 600;
-}
-.beats small {
-  margin-left: auto;
-  font-size: 12px;
-}
-.setup-controls {
-  border-top: 1px solid var(--line);
-  min-height: 58px;
-  gap: 12px;
-}
-.setup-controls button,
-.setup-controls select {
-  height: 36px;
-  padding: 0 12px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 13px;
-  border-radius: 9px;
-  font-weight: 560;
-  max-width: 230px;
-  white-space: nowrap;
-}
-.setup-controls button:hover:enabled {
-  color: var(--green);
-  background: var(--sea);
-}
-.setup-controls button.drill {
-  height: 40px;
-  font-size: 14px;
-  background: var(--green);
-  color: white;
-  font-weight: 650;
-  padding-inline: 16px;
-}
-.setup-controls button.drill:hover:enabled {
-  background: var(--green);
-  color: white;
-  filter: brightness(1.08);
-}
-:root[data-theme='night'] .setup-controls button.drill,
-:root[data-theme='night'] .setup-controls button.drill:hover:enabled {
-  color: #1c1534;
-}
-.setup-controls .tempo {
-  flex: 1;
-  max-width: 340px;
-  min-width: 130px;
-  color: var(--muted);
-  margin: 0 3px;
-}
-.tempo input {
-  flex: 1;
-  width: 0;
-  accent-color: var(--accent);
-}
-.tempo b {
-  color: var(--ink);
-  min-width: 62px;
-  font-weight: 600;
-  text-align: right;
-}
-.setup-controls button.cancel {
-  margin-left: auto;
-  color: var(--muted);
-  background: none;
-}
-@media (max-width: 1000px) {
-  .setup-controls {
-    gap: 8px;
-  }
-  .beats {
-    font-size: 12px;
-  }
-  .setup-controls select {
-    max-width: 176px;
-  }
 }
 .shortcuts {
   margin-top: 7px;
@@ -1107,10 +1028,6 @@ watch([all, tab, size], () => {
   }
   .tool-bottom {
     padding-block: 7px;
-  }
-  .tool-bottom > small {
-    max-height: 36px;
-    overflow: auto;
   }
   .shortcuts {
     margin-top: 4px;

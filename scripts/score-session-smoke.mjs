@@ -251,7 +251,7 @@ export async function scoreSessionSmoke(page, click, shot) {
   await waitForSavedCount(0)
   await click('打开入门谱例')
   const preview = page.locator('.score .preview-notice')
-  await preview.getByText(/临时预览/).waitFor()
+  await preview.filter({ hasText: '临时预览' }).waitFor()
   await page.locator('.paper svg .vf-stavenote').first().waitFor()
   assert.equal(await page.locator('nav [aria-current=page]').innerText(), '演奏练习')
   await click('曲谱库')

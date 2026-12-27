@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readTake } from './score-smoke.mjs'
 import { installScoreInput, recordedTapes } from './score-test-input.mjs'
 
 export async function scoreRhythmSmoke(page, click, shot) {
@@ -84,14 +85,13 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await click('停止示范')
   await page.setViewportSize({ width: 940, height: 660 })
   await click('开始慢练')
-  await page.locator('.beat-label[data-phase=lead]').waitFor()
   const spotlight = page.locator('.count-in-spotlight')
   await spotlight.waitFor()
   await click('暂停跟练')
   await button('继续慢练').waitFor()
   assert.equal(await spotlight.count(), 0)
-  assert(await button('上一句').isHidden())
-  assert(await button('下一句').isHidden())
+  assert(await button('上一句').isDisabled())
+  assert(await button('下一句').isDisabled())
   await resetEvents()
   // Exercise the entire resumed schedule without depending on 22 seconds
   // of uninterrupted hardware time on a headless runner. Advance less than
@@ -130,7 +130,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await fit()
   await shot('starter-complete-compact')
   await click('保存这段练习')
-  await guide.getByText('已保存', { exact: true }).waitFor()
+  await button('已存为书签').waitFor()
   await click('下一句')
   assert.match(await guide.innerText(), /3–4 小节/)
   await click('听本句示范')
@@ -188,10 +188,15 @@ export async function scoreRhythmSmoke(page, click, shot) {
     'ramp',
   ])
   const baseTempo = await speed()
+  await click('加速')
+  assert.equal(await speed(), baseTempo + 1)
+  await click('减速')
+  assert.equal(await speed(), baseTempo)
   await click('开麦评分')
   await button('开始评分').waitFor()
   assert.equal(await speed(), baseTempo)
-  assert.equal(await field('循环').count(), 0)
+  assert(await field('循环').isDisabled())
+  assert(await button('循环设置').isDisabled())
   assert(await field('录下本次练习').isChecked())
   await click('开始评分')
   await page
@@ -204,7 +209,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await mode.selectOption('wait')
   assert.equal(await field('录下本次练习').count(), 0)
   await button('开始等音').waitFor()
-  assert.equal(await button('节拍器').count(), 0)
+  assert(await button('节拍器').isDisabled())
+  assert(await button('节拍器设置').isDisabled())
   assert.equal(await page.getByText(/考核/).count(), 0)
   await mode.selectOption('beat')
   await button('开始练习').waitFor()
@@ -212,10 +218,32 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert.equal(await mode.inputValue(), 'beat')
   // Check both sides of the breakpoints where text labels reappear.
   for (const width of [940, 1051, 1151, 1201, 1728, 1220]) {
-    await page.setViewportSize({ width, height: 806 })
+    const height = width === 940 ? 660 : 806
+    await page.setViewportSize({ width, height })
     await fit()
     const dock = await page.locator('.transport').boundingBox()
-    assert(dock && dock.height <= 60 && dock.y + dock.height <= 806, 'transport visible at ' + width)
+    assert(
+      dock && dock.height === 58 && dock.y + dock.height <= height,
+      'transport visible at ' + width,
+    )
+    const rows = await page
+      .locator('.transport button, .transport .record-arm, .transport .repeat')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect()
+          return { x, y, width, height }
+        }),
+      )
+    assert.equal(rows[0].width, 110)
+    assert(
+      rows.every(
+        (box, i) =>
+          box.y === rows[0].y &&
+          box.height === 40 &&
+          (!i || box.x >= rows[i - 1].x + rows[i - 1].width),
+      ),
+      JSON.stringify(rows),
+    )
   }
   // Start at bar 3 without changing the practice range. The count-in must
   // follow the chosen start, then disappear on cancellation or the downbeat.
@@ -263,7 +291,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   for (let i = 1; i < 5; i++) assert(Math.abs(lead[i].time - lead[0].time - i * 0.3) < 0.002)
   await page.waitForFunction(() => document.querySelector('progress[aria-label=跟谱进度]').value > 0.15)
   await click('暂停')
-  await click('开始练习')
+  await click('继续练习')
   await page.waitForFunction(() => document.querySelector('progress[aria-label=跟谱进度]').value > 0.45)
   assert.equal(await page.locator('.beat-label[data-phase=lead]').count(), 0)
   assert.equal(await spotlight.count(), 0)
@@ -274,7 +302,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await click('下一音')
   await page.keyboard.press('Space')
   assert.equal(await position(), '2')
-  assert.equal(await button('节拍器').count(), 0)
+  assert(await button('节拍器').isDisabled())
+  assert(await button('节拍器设置').isDisabled())
   assert.deepEqual(await events(), [])
   await mode.selectOption('demo')
   await click('回到起点')
@@ -321,7 +350,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   // 8 clicks, then skip 8 quarter notes, even across one-bar loop boundaries.
   assert(Math.abs(challenge[8].time - challenge[0].time - 4.8) < 0.002)
   await page.keyboard.press('Escape')
-  await button('开始练习').waitFor()
+  await button('继续练习').waitFor()
   // Count exactly two passes with a silent break. The click grid is still
   // phase-locked to the score, including the first downbeat after the break.
   await click('回到起点')
@@ -406,7 +435,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
       '<score-partwise><part><measure><attributes><divisions>1</divisions></attributes><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration></note></measure></part></score-partwise>',
     ),
   })
-  await page.getByText('起速校验.musicxml', { exact: true }).waitFor()
+  await page.getByTitle('起速校验.musicxml', { exact: true }).waitFor()
   await mode.selectOption('ramp')
   await click('提速设置')
   await field('起始速度').waitFor()
@@ -438,7 +467,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
     // Let the real output context schedule its first click before advancing input.
     if (audible) await page.waitForFunction((n) => window.onsets.length > n, before)
     const report = await mic.finish(1300)
-    assert(await button('放弃录音').isVisible())
+    assert.match(await readTake(page), /临时录音/)
     assert.equal(
       report,
       hz === 440 ? '本段 100 分' : '本段 35 分',

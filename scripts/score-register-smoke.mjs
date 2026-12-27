@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { installScoreInput, recordedTapes } from './score-test-input.mjs'
+import { practiceLayout, readTake } from './score-smoke.mjs'
 
 export async function scoreRegisterSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
   const actor = field('跟谱对象')
   const mode = field('曲谱练习模式')
   const record = field('录下本次练习')
-  const take = page.locator('.practice-area > .take-controls')
   const note = page.locator('.paper [data-note="0"]')
   const register = field('演唱八度')
   const transpose = field('人声移调')
@@ -31,7 +31,9 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await field('跟谱速度').fill('120')
   assert.equal(await register.count(), 0)
   await actor.selectOption('voice')
+  const layout = await practiceLayout(page)
   await click('开麦评分')
+  assert.deepEqual(await practiceLayout(page), layout)
   assert(await record.isChecked())
   await record.uncheck()
   assert.equal(await field('跟谱速度').inputValue(), '120')
@@ -41,10 +43,12 @@ export async function scoreRegisterSmoke(page, click, shot) {
   const mic = await installScoreInput(page)
   async function testTake(wantLabel, hz, pass) {
     // The opt-out applies to subsequent takes, including automatic tempo mode.
+    const before = await practiceLayout(page)
     assert.equal(await record.isChecked(), false)
     await mic.start(hz)
     await page.clock.runFor(400)
     await line.getByText(new RegExp('实唱\\s*' + wantLabel)).waitFor()
+    assert.deepEqual(await practiceLayout(page), before)
     assert(await register.isDisabled())
     const marker = trace.locator('circle')
     await marker.waitFor()
@@ -61,8 +65,24 @@ export async function scoreRegisterSmoke(page, click, shot) {
       await shot('voice-live-trace')
     }
     const report = await mic.finish(1600)
+    assert.deepEqual(await practiceLayout(page), before)
+    assert(
+      await grade.evaluate((row) => {
+        const frame = row.getBoundingClientRect()
+        return [...row.querySelectorAll('.choice, .ramp, .icon')].every((el) => {
+          const box = el.getBoundingClientRect()
+          return (
+            !box.width ||
+            (box.top >= frame.top &&
+              box.bottom <= frame.bottom &&
+              Math.abs(box.top + box.bottom - frame.top - frame.bottom) < 2)
+          )
+        })
+      }),
+      'the voice controls must fit and stay vertically centered in the status row',
+    )
     assert.equal(await record.isChecked(), false)
-    assert.equal(await take.count(), 0)
+    assert.equal(await readTake(page), '')
     assert.equal(await trace.count(), 0)
     assert.equal(report, pass ? '本段 100 分' : '本段 35 分', await grade.innerText())
   }
@@ -76,6 +96,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await testTake('A3', 220, false)
   assert.equal(await note.getAttribute('data-grade'), 'miss')
   await note.click()
+  await click('关闭回听提示')
   const selectedError = grade.locator('.status.issue')
   assert.match(await selectedError.innerText(), /错音/)
   await selectedError.click()
@@ -146,6 +167,10 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.match(await grade.innerText(), /等待声音/)
   await page.clock.runFor(1750)
   assert.match(await grade.innerText(), /未计分 · 未收到声音/)
+  await grade.locator('.status.notice').click()
+  const notice = page.getByRole('dialog', { name: '评分提示' })
+  assert.match(await notice.innerText(), /检查输入设备和静音开关/)
+  await click('关闭评分提示')
   assert.equal(await grade.locator('.report').count(), 0)
   await mic.released()
   // Losing even one 2048-sample block must abort grading and release the track.
@@ -157,12 +182,13 @@ export async function scoreRegisterSmoke(page, click, shot) {
   assert.match(await grade.innerText(), /采集不连续，本次未计分/)
   assert.equal(await grade.locator('.report').count(), 0)
   await mic.released()
-  assert.match(await take.innerText(), /临时录音（片段）/)
+  assert.match(await readTake(page), /临时录音（片段）/)
   // Even an interrupted scoring clip can be replaced without a discard dialog.
   await mic.start(220)
   assert.equal(await mic.finish(2400), '本段 100 分')
-  assert.match(await take.innerText(), /临时录音.*2\.0 秒/)
-  assert.doesNotMatch(await take.innerText(), /片段/)
+  const take = await readTake(page)
+  assert.match(take, /临时录音.*2\.0 秒/)
+  assert.doesNotMatch(take, /片段/)
   assert.deepEqual(await recordedTapes(page), [])
   await click('放弃录音')
   await click('放弃录音并继续')
@@ -174,7 +200,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await page.clock.runFor(512)
   assert.match(await grade.innerText(), /采集不连续，本次未计分/)
   await mic.released()
-  assert.equal(await take.count(), 0)
+  assert.equal(await readTake(page), '')
   // Switching away from a running take must release the input and must
   // not promote an incomplete take to an assessment or save it.
   assert.equal(await mode.locator('option[value=memory]').count(), 0)

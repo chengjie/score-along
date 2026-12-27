@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ChevronDown, Repeat2 } from '@lucide/vue'
+import { ChevronDown, Minus, Plus, Repeat2 } from '@lucide/vue'
 import { loopCounts, restTimes, type SessionMode } from '../learning/scoreModes'
 import { practiceTempo } from '../learning/coach'
 
@@ -8,8 +8,8 @@ const props = withDefaults(
   defineProps<{
     base: number
     mode?: SessionMode
-    compact?: boolean
     scoring?: boolean
+    disabled?: boolean
     playing?: boolean
     lap?: number
   }>(),
@@ -30,6 +30,7 @@ function dismiss(e: Event) {
 function esc(e: KeyboardEvent) {
   if (panel.value && e.key === 'Escape') {
     e.preventDefault()
+    e.stopPropagation()
     const target = dock.value?.querySelector<HTMLElement>('.adjust button[aria-expanded=true]')
     panel.value = undefined
     target?.focus({ preventScroll: true })
@@ -46,16 +47,13 @@ watch(panel, (on) => {
   document.addEventListener('focusin', dismiss, true)
   window.addEventListener('keydown', esc, true)
 })
-watch(
-  () => props.mode,
-  () => (panel.value = undefined),
-)
+watch([() => props.mode, () => props.disabled, () => props.scoring], () => (panel.value = undefined))
 onBeforeUnmount(remove)
 </script>
 <template>
-  <div class="play-options" ref="dock" :class="{ compact }">
+  <div class="play-options" ref="dock">
     <input
-      v-if="!compact && mode !== 'wait'"
+      :disabled="disabled"
       class="speed-slider"
       title="拖动调整练习速度"
       type="range"
@@ -64,31 +62,40 @@ onBeforeUnmount(remove)
       max="200"
       v-model.number="bpm"
     />
-    <div class="adjust speed" v-show="mode !== 'wait'">
+    <div class="adjust speed">
+      <button
+        class="step"
+        title="减慢 1 BPM"
+        aria-label="减速"
+        @click="bpm = practiceTempo(bpm - 1)"
+        :disabled="disabled || bpm <= 30"
+      >
+        <Minus :size="15" />
+      </button>
       <button
         class="value"
         aria-label="速度设置"
         :aria-expanded="panel === 'tempo'"
-        title="统一练习速度，点击调整慢练与原速"
+        :disabled="disabled"
+        :title="bpm + ' BPM，点击调整慢练与原速'"
         @click="panel = panel === 'tempo' ? undefined : 'tempo'"
       >
-        <template v-if="compact">速度</template><template v-else>{{ bpm }} <small>BPM</small></template
-        ><ChevronDown :size="13" />
+        {{ bpm }} <small>BPM</small>
+      </button>
+      <button
+        class="step"
+        title="加快 1 BPM"
+        aria-label="加速"
+        @click="bpm = practiceTempo(bpm + 1)"
+        :disabled="disabled || bpm >= 200"
+      >
+        <Plus :size="15" />
       </button>
       <div v-if="panel === 'tempo'" class="controls-pop tempo-pop">
         <div class="split"><strong>练习速度</strong> <span>原速 {{ base }} BPM</span></div>
-        <input
-          v-if="compact"
-          type="range"
-          aria-label="跟谱速度"
-          min="30"
-          max="200"
-          v-model.number="bpm"
-        />
-        <div class="split">
-          <button aria-label="减速" @click="bpm = practiceTempo(bpm - 1)" :disabled="bpm <= 30">
-            −
-          </button>
+        <input type="range" aria-label="拖动调速" min="30" max="200" v-model.number="bpm" />
+        <label class="split">
+          精确速度
           <input
             aria-label="精确速度"
             type="number"
@@ -100,11 +107,8 @@ onBeforeUnmount(remove)
               ($event.target as HTMLInputElement).value = String(bpm)
             "
           />
-          <button aria-label="加速" @click="bpm = practiceTempo(bpm + 1)" :disabled="bpm >= 200">
-            +
-          </button>
-        </div>
-
+          <span>BPM</span>
+        </label>
         <div class="split">
           <button
             :aria-pressed="bpm === slow"
@@ -128,47 +132,53 @@ onBeforeUnmount(remove)
       </div>
     </div>
     <slot />
-    <div class="adjust repetition" v-if="!scoring">
-      <label
-        class="repeat"
-        :class="{ on: loop }"
-        :title="free ? '读到结尾后回到选段开头' : '重复当前选段'"
-        ><input v-model="loop" type="checkbox" aria-label="循环" /><Repeat2 :size="16" /><span>{{
-          loop && !free && count
-            ? playing
-              ? lap + 1 + '/' + count
-              : count + ' 遍'
-            : compact && loop
-              ? '不限'
+    <div class="adjust repetition">
+      <slot name="repeats">
+        <label
+          class="repeat"
+          :class="{ on: loop && !scoring }"
+          :title="scoring ? '评分只练一遍' : free ? '读到结尾后回到选段开头' : '重复当前选段'"
+          ><input
+            :checked="loop && !scoring"
+            :disabled="disabled || scoring"
+            type="checkbox"
+            aria-label="循环"
+            @change="loop = !loop"
+          /><Repeat2 :size="16" /><span>{{
+            loop && !free && !scoring && count
+              ? playing
+                ? lap + 1 + '/' + count
+                : count + ' 遍'
               : '循环'
-        }}</span></label
-      >
-      <button
-        v-if="!free"
-        :aria-expanded="panel === 'repeat'"
-        aria-label="循环设置"
-        class="repeat-config"
-        @click="panel = panel === 'repeat' ? undefined : 'repeat'"
-      >
-        <ChevronDown :size="14" />
-      </button>
-      <div v-if="panel === 'repeat'" class="controls-pop repeat-pop">
-        <strong>循环练习</strong>
-        <label
-          >总遍数<select v-model.number="count" @change="loop = true" aria-label="循环遍数">
-            <option v-for="n in loopCounts" :value="n" :key="n">{{ n ? n + ' 遍' : '不限' }}</option>
-          </select></label
+          }}</span></label
         >
-        <label
-          >每遍间隔<select v-model.number="rest" @change="loop = true" aria-label="每遍间隔">
-            <option v-for="n in restTimes" :value="n" :key="n">
-              {{ n ? '休息 ' + n + ' 秒' : '连续练习' }}
-            </option>
-          </select></label
+        <button
+          :disabled="disabled || scoring || free"
+          :aria-expanded="panel === 'repeat'"
+          aria-label="循环设置"
+          title="循环遍数与每遍间隔"
+          class="repeat-config"
+          @click="panel = panel === 'repeat' ? undefined : 'repeat'"
         >
-      </div>
+          <ChevronDown :size="14" />
+        </button>
+        <div v-if="panel === 'repeat'" class="controls-pop repeat-pop">
+          <strong>循环练习</strong>
+          <label
+            >总遍数<select v-model.number="count" @change="loop = true" aria-label="循环遍数">
+              <option v-for="n in loopCounts" :value="n" :key="n">{{ n ? n + ' 遍' : '不限' }}</option>
+            </select></label
+          >
+          <label
+            >每遍间隔<select v-model.number="rest" @change="loop = true" aria-label="每遍间隔">
+              <option v-for="n in restTimes" :value="n" :key="n">
+                {{ n ? '休息 ' + n + ' 秒' : '连续练习' }}
+              </option>
+            </select></label
+          >
+        </div>
+      </slot>
     </div>
-    <span v-else-if="mode === 'wait'" class="free-hint">奏对后前进</span>
   </div>
 </template>
 <style scoped>
@@ -184,13 +194,12 @@ onBeforeUnmount(remove)
 .play-options {
   min-width: 0;
   flex: 1;
-  justify-content: center;
-  gap: 10px;
+  gap: var(--transport-gap);
 }
 .speed-slider {
   min-width: 48px;
-  flex: 1 1 90px;
-  max-width: 170px;
+  flex: 1;
+  max-width: 144px;
   height: 22px;
   cursor: pointer;
   accent-color: var(--green);
@@ -203,7 +212,7 @@ onBeforeUnmount(remove)
   justify-content: center;
   align-items: center;
   gap: 5px;
-  height: 36px;
+  height: var(--control-size);
   min-height: 0;
   padding: 0 10px;
   font-size: 13px;
@@ -213,29 +222,51 @@ onBeforeUnmount(remove)
   border: 1px solid transparent;
   border-radius: 9px;
   margin: 0;
-  cursor: pointer;
+}
+.play-options .step,
+.play-options .value {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+}
+.play-options .step {
+  width: 32px;
+  border-radius: 9px 0 0 9px;
+}
+.play-options .value + .step {
+  border-radius: 0 9px 9px 0;
 }
 .play-options .value {
+  width: 76px;
+  font-size: 15px;
+  gap: 4px;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
 }
 .value small {
   font-size: 11px;
-  color: inherit;
+  color: var(--muted);
 }
 .adjust {
+  flex: none;
   position: relative;
+  gap: 0;
+}
+.repetition {
+  width: 100px;
   gap: 1px;
 }
-.repeat {
+.play-options .repeat {
+  flex: 1;
+  padding: 0;
   position: relative;
-}
-.play-options .repeat:has(+ button) {
+  font-variant-numeric: tabular-nums;
   border-radius: 9px 0 0 9px;
 }
 .play-options .repeat-config {
   border-radius: 0 9px 9px 0;
-  padding: 0 6px;
+  width: 25px;
+  padding: 0;
 }
 .repeat input {
   position: absolute;
@@ -261,15 +292,20 @@ onBeforeUnmount(remove)
 .play-options button[aria-pressed='true'],
 .play-options button[aria-expanded='true'],
 .play-options button:enabled:hover,
-.play-options .repeat:hover {
+.play-options .repeat:hover:has(input:enabled) {
   background: var(--sea);
   color: var(--green);
 }
 .play-options .repeat.on {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 20%, transparent);
 }
-.play-options.compact {
-  flex: none;
+.play-options .repeat:has(input:disabled),
+.speed-slider:disabled {
+  opacity: 0.52;
+}
+.repeat input:disabled,
+.speed-slider:disabled {
+  cursor: default;
 }
 .controls-pop {
   position: absolute;
@@ -317,43 +353,44 @@ onBeforeUnmount(remove)
   width: 100%;
   accent-color: var(--green);
 }
-.controls-pop .split span,
-.free-hint {
+.controls-pop .split span {
   font-size: 12px;
   color: var(--muted);
 }
 
 @container stand (max-width: 940px) {
-  .play-options {
-    gap: 6px;
+  .play-options .step {
+    width: 28px;
   }
-  .play-options button,
+  .play-options .value {
+    width: 70px;
+  }
+}
+@container stand (max-width: 850px) {
+  .repetition {
+    width: 82px;
+  }
   .play-options .repeat {
-    padding-inline: 7px;
-    gap: 4px;
-  }
-  .play-options .repeat-config {
-    padding-inline: 4px;
+    gap: 3px;
+    font-size: 12px;
   }
 }
 @container stand (max-width: 780px) {
-  .play-options {
-    gap: 5px;
+  .play-options .value {
+    width: 62px;
+    gap: 2px;
+    font-size: 14px;
   }
-  .speed-slider {
-    min-width: 36px;
-    max-width: 94px;
+  .value small {
+    font-size: 10px;
   }
-  .play-options:not(.compact) .value svg {
+}
+@container stand (max-width: 745px) {
+  .repetition {
+    width: 68px;
+  }
+  .repeat svg {
     display: none;
-  }
-  .play-options button,
-  .play-options .repeat {
-    padding-inline: 6px;
-    gap: 3px;
-  }
-  .play-options .repeat-config {
-    padding-inline: 3px;
   }
 }
 </style>

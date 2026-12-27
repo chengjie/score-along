@@ -25,8 +25,6 @@ import {
   MicVocal,
   Mic,
   Ellipsis,
-  Play,
-  Pause,
   ScanLine,
   ListMusic,
   Repeat2,
@@ -61,7 +59,7 @@ import {
   type PlayerFrame,
 } from '../learning/scorePlayback'
 import ScoreTransport from './ScoreTransport.vue'
-import PracticeSettings from './PracticeSettings.vue'
+import StandPopover from './StandPopover.vue'
 import PhrasePractice from './PhrasePractice.vue'
 import RecordingControl from './RecordingControl.vue'
 import TakeControls from './TakeControls.vue'
@@ -123,6 +121,7 @@ type Guide = {
 const guided = ref<Guide>()
 const drill = computed(() => guided.value?.drill)
 const tools = ref<{ tab: ToolTab; review: boolean; id: symbol }>()
+const toolsCollapsed = ref(false)
 const toolsView = ref<InstanceType<typeof PracticeTools>>()
 const toolPreview = computed(() => {
   const d = drill.value
@@ -146,6 +145,7 @@ const toolsBlocked = computed(
     recording.saving,
 )
 watch(tools, (active) => {
+  toolsCollapsed.value = false
   if (!active) stopNote()
 })
 function openTools(tab: ToolTab = 'focus', review = false) {
@@ -156,6 +156,12 @@ function openTools(tab: ToolTab = 'focus', review = false) {
   closePanel()
   replayHint.value = ''
   tools.value = { tab, review, id: Symbol() }
+  void nextTick(() => toolsView.value?.focusStart())
+}
+function toggleTools() {
+  if (!tools.value) return openTools()
+  if (!toolsCollapsed.value) return closeTools()
+  toolsCollapsed.value = false
   void nextTick(() => toolsView.value?.focusStart())
 }
 function closeTools() {
@@ -291,8 +297,8 @@ function dismissPanel() {
 const timing = shallowRef<PlayerFrame>()
 let player: ScorePlayer | undefined
 const lap = ref(0)
-let firstBar = 0,
-  resumePlay = false
+let firstBar = 0
+const resumePlay = ref(false)
 const work = computed(() => catalog.find((c) => 'edition-' + c.id === sheet.value?.id))
 function chooseEdition(s: Sheet) {
   if (s.id === sheet.value?.id) return returnToScore()
@@ -415,7 +421,7 @@ function setJudging(on: boolean) {
     preparePlayer()
     pause()
     lap.value = 0
-    resumePlay = false
+    resumePlay.value = false
     playerError.value = ''
   }
   if (on === judging.value) return
@@ -553,7 +559,7 @@ function pause() {
   }
   // Reconnecting after a pause has no new timing frame yet.
   if (playing.value && !recording.pending) {
-    resumePlay = !!timing.value && !starting.value
+    resumePlay.value = !!timing.value && !starting.value
     pausedRest = timing.value?.restRemaining ?? 0
   }
   player?.stop()
@@ -564,7 +570,7 @@ function pause() {
   playing.value = false
   if (recording.pending) {
     recording.pending = false
-    if (!resumePlay) {
+    if (!resumePlay.value) {
       take.clear()
       recording.enabled = false
       if (guided.value) guided.value.stage = 'listen'
@@ -575,7 +581,7 @@ function reset() {
   if (recording.active && !guided.value) endTake()
   pause()
   lap.value = 0
-  resumePlay = false
+  resumePlay.value = false
   paper.value?.follow()
   beat.value = from.value
 }
@@ -814,7 +820,7 @@ function point(i: number) {
     else if (judge.value?.reviewing && !scoreSeconds.value) {
       replayHint.value = recordScores.value
         ? '本遍没有可回听的录音。下次评分已开启录音。'
-        : '本遍没有可回听的录音。下次评分前打开「录下本次练习」，就能点音符回听。'
+        : '本遍没有可回听的录音。下次评分前打开「录音」，就能点音符回听。'
     } else if (noteClip.value) replayHint.value = '这个音符超出了本遍的录音范围。'
     return
   }
@@ -1245,23 +1251,7 @@ const currentBookmark = computed(() => {
     )
   })
 })
-const hasPracticeLinks = computed(
-  () =>
-    onStand.value &&
-    saved.value &&
-    !focused.value &&
-    !guided.value &&
-    !judging.value &&
-    (customPractice.value || !!sheet.value?.marks.length),
-)
-const customPractice = computed(
-  () =>
-    !full.value ||
-    bpm.value !== tempoBase.value ||
-    !loop.value ||
-    repeatCount.value > 0 ||
-    restSeconds.value > 0,
-)
+const displayName = computed(() => name.value.replace(/\.(musicxml|mxl|xml|midi?)$/i, '') || name.value)
 async function storeBookmark(mark: Mark, index?: number) {
   if (!sheet.value || savingMark.value) return
   const updated = sheet.value.marks.slice()
@@ -1322,7 +1312,7 @@ function seek(i: number) {
   pause()
   if (guided.value?.stage === 'practice') guided.value.stage = 'ready'
   lap.value = 0
-  resumePlay = false
+  resumePlay.value = false
   paper.value?.follow()
   beat.value = steps.value[Math.max(left.value, Math.min(i, right.value))].start
 }
@@ -1402,7 +1392,7 @@ watch(
     pause()
     playerError.value = ''
     lap.value = 0
-    resumePlay = false
+    resumePlay.value = false
     rhythm.value.mode = playbackMode(m, !withMic && rhythm.value.mode === 'challenge')
   },
   { flush: 'sync', immediate: true },
@@ -1410,6 +1400,12 @@ watch(
 function standard() {
   mode.value = 'beat'
   mic.value = true
+}
+function withoutMic() {
+  recordNext.value = false
+  mic.value = false
+  mode.value = 'beat'
+  revealTransport()
 }
 function toggleScoring() {
   tools.value = undefined
@@ -1452,6 +1448,10 @@ const showInput = computed(
       : (playing.value && !!timing.value) || recording.active),
 )
 function toggleInput() {
+  if (guided.value && guided.value.stage !== 'practice') {
+    recording.enabled = !recording.enabled
+    return
+  }
   if (!sheet.value || recording.pending || judging.value) return
   if (!showInput.value) {
     if (scoring.value) recordScores.value = !recordScores.value
@@ -1479,7 +1479,7 @@ function startClock(
     settings.lead = 'bar'
   }
   const sound = kind === 'preview' || (kind === 'follow' && settings.mode === 'demo')
-  if (kind === 'follow' && !resumePlay) firstBar = score.at(position, lap.value).bar
+  if (kind === 'follow' && !resumePlay.value) firstBar = score.at(position, lap.value).bar
   if (kind === 'preview') settings.audible = false
   const wantsMic = drill.value
     ? false
@@ -1505,7 +1505,7 @@ function startClock(
       loop: kind === 'follow' && loop.value,
       repeatCount: kind === 'follow' ? repeatCount.value : 0,
       restSeconds: kind === 'follow' ? restSeconds.value : 0,
-      restRemaining: kind === 'follow' && resumePlay ? pausedRest : 0,
+      restRemaining: kind === 'follow' && resumePlay.value ? pausedRest : 0,
       position,
       lap: kind === 'follow' ? lap.value : 0,
       firstBar,
@@ -1515,7 +1515,7 @@ function startClock(
           ? take.start(recordingSource.value)
           : undefined,
       lead:
-        kind === 'preview' || (kind === 'follow' && resumePlay)
+        kind === 'preview' || (kind === 'follow' && resumePlay.value)
           ? 0
           : leadLength(score, position, settings.lead),
       load: sound
@@ -1548,7 +1548,7 @@ function startClock(
         // still be delivering the last notes after playback has stopped.
         if (!grading && recording.active) take.finish()
         pause()
-        resumePlay = false
+        resumePlay.value = false
         lap.value = 0
         if (!grading && (!guided.value || drill.value || !recording.partial))
           beat.value = kind === 'preview' ? score.start : score.start + score.length
@@ -1714,7 +1714,12 @@ function beginPractice(starter = false) {
   const settings =
     source === 'bookmark'
       ? before
-      : { bpm: practiceTempo(tempoBase.value * 0.75), loop: true, repeatCount: 2, restSeconds: 0 }
+      : {
+          bpm: Math.min(before.bpm, practiceTempo(tempoBase.value * 0.75)),
+          loop: true,
+          repeatCount: 2,
+          restSeconds: 0,
+        }
   restorePractice(
     { ...settings, left: part.left, right: part.right, position: part.left },
     source === 'bookmark' ? 'bookmark' : 'selection',
@@ -1763,7 +1768,7 @@ function toggle() {
     return followPhrase()
   }
   if (scoring.value) {
-    if (judging.value) return judge.value?.stop()
+    if (judging.value || judgeState.value.pending) return judge.value?.stop()
     if (recording.saving) return
     pause()
     // Only scoring takes are replaceable. Ordinary recordings still need confirmation.
@@ -1787,7 +1792,7 @@ watch(
   (mode) => {
     pause()
     lap.value = 0
-    resumePlay = false
+    resumePlay.value = false
     playerError.value = ''
     if (!document.activeElement?.closest('.beat-settings')) paper.value?.focus()
     if (mode === 'challenge') {
@@ -1841,6 +1846,88 @@ watch([loop, repeatCount, restSeconds], () => {
     pausedRest = 0
   }
 })
+// Transport and range controls keep their places when a different player takes over.
+const preparingDrill = computed(
+  () => !!tools.value && !!toolsView.value?.preparing && !!toolsView.value.practice,
+)
+watch(preparingDrill, (active) => {
+  if (!active) toolsCollapsed.value = false
+})
+const transportSpeed = computed({
+  get: () => (preparingDrill.value && toolsView.value ? toolsView.value.speed : bpm.value),
+  set: (value: number) => {
+    if (preparingDrill.value && toolsView.value) toolsView.value.speed = value
+    else bpm.value = value
+  },
+})
+const rangeLocked = computed(
+  () =>
+    !!tools.value ||
+    !!drill.value ||
+    playing.value ||
+    preview.value ||
+    judging.value ||
+    recording.pending ||
+    recording.saving ||
+    judgeState.value.pending ||
+    picking.value,
+)
+const phraseLocked = computed(() => rangeLocked.value || guided.value?.stage === 'practice')
+function stepPhrase(direction: -1 | 1) {
+  if (phraseLocked.value) return
+  if (guided.value) protectTake(() => movePhrase(direction), guided.value.stage !== 'done')
+  else choosePhrase(direction)
+}
+const startDisabled = computed(
+  () =>
+    recording.saving ||
+    (!preparingDrill.value && (toolsView.value?.preparing || toolsView.value?.browsingHistory)) ||
+    (!preparingDrill.value &&
+      scoring.value &&
+      !judgeState.value.ready &&
+      !judging.value &&
+      !judgeState.value.pending),
+)
+function activateTransport() {
+  if (picking.value || startDisabled.value) return
+  if (preparingDrill.value) toolsView.value?.start()
+  else toggle()
+}
+const actionLabel = computed(() => {
+  if (preparingDrill.value) return '开始局部练'
+  const g = guided.value
+  if (!g)
+    return resumePlay.value && !playing.value && !scoring.value && !preview.value && !recording.pending
+      ? '继续练习'
+      : undefined
+  if (recording.pending) return '取消连接'
+  if (preview.value) return '停止示范'
+  if (playing.value) return g.drill ? '暂停练习' : '暂停跟练'
+  if (g.stage === 'done') return '再练一次'
+  if (g.drill) return g.stage === 'practice' ? '继续练习' : '开始练习'
+  if (g.stage === 'practice') return '继续慢练'
+  if (g.stage === 'ready') return '开始慢练'
+  if (!g.starter) return '直接跟练'
+  return phraseNumber.value === 1 ? '听第一句示范' : phraseNumber.value ? '听本句示范' : '听选段示范'
+})
+const demoLabel = computed(() => {
+  if (preparingDrill.value) return hearing.value ? '停止试听' : '试听片段'
+  if (!guided.value) return undefined
+  if (drill.value) return '听示范'
+  if (guided.value.stage === 'ready') return '再听一遍'
+  if (guided.value.starter || guided.value.stage !== 'listen') return '试听选段示范'
+  return phraseNumber.value ? '听本句示范' : '听选段示范'
+})
+function finishRound() {
+  if (judging.value || judgeState.value.pending) return judge.value?.stop()
+  if (recording.active || guided.value) endTake()
+  reset()
+}
+const resultText = computed(() => {
+  if (recording.replaying) return '回放中'
+  if (recording.seconds) return recording.seconds.toFixed(1) + ' 秒'
+  return '本次'
+})
 function hidden() {
   if (document.hidden) {
     stopNote()
@@ -1877,7 +1964,7 @@ function readerKeys(e: KeyboardEvent) {
     }
     return
   }
-  if (!onStand.value || judging.value || editing.value || e.metaKey || e.altKey || e.ctrlKey) return
+  if (!onStand.value || editing.value || e.metaKey || e.altKey || e.ctrlKey) return
   const target = e.target as HTMLElement
   if (
     target.isContentEditable ||
@@ -1886,24 +1973,28 @@ function readerKeys(e: KeyboardEvent) {
     return
   if (!focused.value && target !== document.body && !target.closest?.('.session,.score-head,.reader'))
     return
+  if (
+    e.code === 'Space' &&
+    !target.closest?.('button,summary,a,.choices,.controls-pop,.beat-settings')
+  ) {
+    e.preventDefault()
+    if (!e.repeat) {
+      if (recording.replaying) take.stopReplay()
+      else activateTransport()
+    }
+    return
+  }
+  if (judging.value || judgeState.value.pending) return
   if (e.key === 'PageDown' || e.key === 'PageUp') paper.value?.turn(e.key === 'PageDown' ? 1 : -1)
   else if (e.key.toLowerCase() === 'r' && !e.shiftKey && showInput.value && playing.value) {
     if (!e.repeat && !recording.pending) toggleInput()
   } else if (e.key.toLowerCase() === 'f' && !e.repeat) toggleFocus()
   else if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')
     paper.value?.changeZoom(e.key === '0' ? 0 : e.key === '-' ? -1 : 1)
-  else if (toolsView.value?.preparing && e.code === 'Space' && !target.closest?.('button,summary,a')) {
-    if (!e.repeat) toolsView.value.start()
-  } else if (picking.value || tools.value) return
+  else if (picking.value || tools.value) return
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
     seek(current.value + (e.key === 'ArrowRight' ? 1 : -1))
-  else if (e.code === 'Space' && !target.closest?.('button,summary,a')) {
-    if (scoring.value) return
-    if (!e.repeat) {
-      if (recording.replaying) take.stopReplay()
-      else toggle()
-    }
-  } else return
+  else return
   e.preventDefault()
 }
 window.addEventListener('keydown', readerKeys)
@@ -1956,32 +2047,17 @@ onBeforeUnmount(() => {
       >
         <ArrowLeft :size="16" /><span>曲谱库</span>
       </button>
-      <div class="score-title" :class="{ 'with-links': hasPracticeLinks }">
-        <div class="title-line">
-          <h2 :title="name">{{ editing ? '编辑曲谱' : name }}</h2>
-          <small v-if="notice && !judging && !rangePanel" :title="notice" role="status">{{
-            notice
-          }}</small>
-        </div>
-        <div v-if="hasPracticeLinks" class="practice-links">
-          <template v-if="customPractice">
-            <button
-              v-if="!currentBookmark"
-              aria-label="保存这段练习"
-              :title="'将' + rangeTitle + '、' + bpm + ' BPM 和循环设置存为书签'"
-              :disabled="savingMark || picking"
-              @click="savePractice"
-            >
-              <Bookmark :size="13" /><span class="link-full">保存这段练习</span
-              ><span class="link-short">保存</span>
-            </button>
-            <span v-else class="saved-mark"><Bookmark :size="13" fill="currentColor" />已存为书签</span>
-          </template>
-          <button v-if="sheet?.marks.length" aria-label="从书签恢复练习" @click="openPanel('restore')">
-            <span class="link-full">从书签恢复练习</span><span class="link-short">恢复书签</span
-            ><ChevronDown :size="13" />
-          </button>
-        </div>
+      <div class="score-title">
+        <h2 :title="name">{{ editing ? '编辑曲谱' : displayName }}</h2>
+        <small
+          v-if="onStand && !saved"
+          class="preview-notice"
+          title="临时预览，关闭后不保留。保存曲谱仅保存原谱，存书签可同时保存练习设置。"
+          >临时预览</small
+        >
+        <small v-else-if="notice && !judging && !rangePanel" :title="notice" role="status">{{
+          notice
+        }}</small>
       </div>
       <template v-if="editing">
         <button v-if="sheet && !editorSource" class="link" @click="startRevision">
@@ -1998,15 +2074,6 @@ onBeforeUnmount(() => {
         /></label>
       </template>
       <template v-if="onStand">
-        <button
-          class="tool-button"
-          aria-label="曲谱选项"
-          title="曲谱选项 · 导入、收藏、编辑与练唱"
-          :disabled="!!drill"
-          @click="openPanel('manage')"
-        >
-          <Ellipsis :size="17" />
-        </button>
         <select
           :disabled="!!drill"
           v-model="instrument"
@@ -2032,49 +2099,51 @@ onBeforeUnmount(() => {
               </option>
             </optgroup>
           </select>
-          <button
-            v-if="!drill && (guided || (mode !== 'ramp' && mode !== 'wait'))"
-            class="mic-choice"
-            :aria-label="guided ? '本句评分' : '开麦评分'"
-            :aria-pressed="scoring"
-            :disabled="recording.saving || recording.pending || (!!guided && (playing || preview))"
-            :title="
-              scoring
-                ? '关闭评分，返回节拍跟奏'
-                : '保留选段和速度，切换到节拍跟奏。点「开始评分」才会打开麦克风。'
-            "
-            @click="toggleScoring"
-          >
-            <Mic :size="15" />{{ guided ? '本句评分' : scoring ? '评分已开' : '开麦评分' }}
-          </button>
         </div>
-        <button
-          class="tool-button edit-note"
-          aria-label="编辑曲谱"
-          title="编辑曲谱 · 修改音高和时值"
-          :disabled="savingMark || picking || !!drill"
-          @click="startRevision"
-        >
-          <PencilLine :size="16" /><span>编辑</span>
-        </button>
-        <button
-          class="tool-button"
-          title="保存或恢复选段、速度和循环设置"
-          aria-label="选段与书签"
-          :disabled="!!drill"
-          @click="openPanel('selection', true)"
-        >
-          <Bookmark :size="16" /><span>书签</span>
-        </button>
+        <div class="bookmark-actions" role="group" aria-label="曲谱与书签">
+          <button
+            class="store"
+            :aria-label="!saved ? '保存曲谱' : currentBookmark ? '已存为书签' : '保存这段练习'"
+            :disabled="savingMark || picking || !!drill || (saved && !!currentBookmark)"
+            :title="
+              !saved
+                ? '保存原谱到曲谱库'
+                : currentBookmark
+                  ? '已存为书签'
+                  : '将' + rangeTitle + '、' + bpm + ' BPM 和循环设置存为书签'
+            "
+            @click="saved ? savePractice() : save()"
+          >
+            <Bookmark :size="15" :fill="currentBookmark ? 'currentColor' : 'none'" />
+            <span>{{ !saved ? '保存曲谱' : currentBookmark ? '已存书签' : '存书签' }}</span>
+          </button>
+          <StandPopover below label="书签菜单" :disabled="!!drill || picking" title="恢复或管理书签">
+            <template #button><ChevronDown :size="14" /></template>
+            <button v-if="!saved" :disabled="savingMark" @click="savePractice">保存这段练习</button>
+            <button :disabled="!sheet?.marks.length" @click="openPanel('restore')">
+              从书签恢复练习
+            </button>
+            <button @click="openPanel('selection', true)">选段与书签</button>
+          </StandPopover>
+        </div>
         <button
           class="tool-button"
           title="练习工具 · 专项、分段、乐器、伴奏和回顾"
           aria-label="练习工具"
-          :aria-expanded="!!tools"
+          :aria-expanded="!!tools && !toolsCollapsed"
           :disabled="toolsBlocked"
-          @click="tools ? closeTools() : openTools()"
+          @click="toggleTools"
         >
           <SlidersHorizontal :size="16" /><span>工具</span>
+        </button>
+        <button
+          class="tool-button"
+          aria-label="曲谱选项"
+          title="曲谱选项 · 导入、收藏、编辑与练唱"
+          :disabled="!!drill"
+          @click="openPanel('manage')"
+        >
+          <Ellipsis :size="17" />
         </button>
       </template>
       <button
@@ -2135,23 +2204,7 @@ onBeforeUnmount(() => {
     />
 
     <template v-if="steps.length">
-      <div v-if="onStand && !revising && !judging && !saved" class="save-options preview-notice">
-        <span>临时预览，关闭后不保留</span>
-        <button class="link" :disabled="savingMark" @click="save()">保存曲谱</button>
-        <span>只保存原谱</span>
-        <template v-if="!guided">
-          <button class="link save-practice" :disabled="savingMark || picking" @click="savePractice">
-            <Bookmark :size="14" />保存这段练习
-          </button>
-          <span>同时保存曲谱，将选段、速度和循环存为书签</span>
-        </template>
-        <span v-else>练完后可将选段、速度和循环存为书签</span>
-      </div>
-      <div
-        v-show="onStand && !revising"
-        class="session"
-        :class="{ 'with-tools': tools, 'with-drill': drill }"
-      >
+      <div v-show="onStand && !revising" class="session">
         <div v-if="!revising" class="stand" :class="{ 'paper-mode': !singleLine }">
           <div v-if="(playerError || problem) && !rangePanel" class="player-alert" role="alert">
             {{ playerError || problem }}
@@ -2224,6 +2277,11 @@ onBeforeUnmount(() => {
         </div>
         <PracticeTools
           v-if="tools && sheet && onStand && !revising"
+          v-show="!toolsCollapsed"
+          @collapse="
+            toolsCollapsed = true;
+            revealTransport()
+          "
           ref="toolsView"
           :key="tools.id"
           :book="book"
@@ -2284,278 +2342,201 @@ onBeforeUnmount(() => {
         </PracticeTools>
         <section
           class="practice-area"
-          v-show="!toolsView?.browsingHistory && (!toolsView?.preparing || !toolPreview)"
           :class="{ 'phrase-practice': guided }"
           :aria-label="
             drill ? '专项练习' : guided ? (guided.starter ? '入门练习' : '分句慢练') : '演奏控制'
           "
         >
-          <TakeControls
-            v-if="recording.seconds && !judging"
-            :note-replay="!!noteClip"
-            :recording="recording"
-            :disabled="judging || playing || preview"
-            @replay="recording.replaying ? take.stopReplay() : take.replay()"
-            @save="saveTake"
-            @dismiss="dismissTake"
-          />
-          <span v-if="replayHint" class="pick-hint" role="status">
-            {{ replayHint }}
-            <button class="link" aria-label="关闭回听提示" @click="replayHint = ''">
-              <X :size="16" />
-            </button>
-          </span>
-          <span role="status" v-if="picking" class="pick-hint"
-            >{{
-              first === undefined
-                ? '点选起点与终点，或在谱面上拖选。'
-                : '起点为第 ' + (first + 1) + ' 音，再点终点。'
-            }}
-            <button class="link" @click="cancelPick">取消选段</button></span
-          >
-          <div
-            class="cursor"
-            :class="{ 'harp-hold': instrument === 'harmonica' && holdText && !challenge }"
-            v-else
-          >
-            <div>
-              <small
-                class="beat-label"
-                :data-phase="starting ? 'lead' : timing?.silent ? 'quiet' : 'normal'"
+          <div class="feedback-slot">
+            <span v-if="recording.error && !judge?.dialogOpen" class="pick-hint" role="alert">
+              <span :title="recording.error">{{ recording.error }}</span>
+              <button class="link" aria-label="关闭录音提示" @click="recording.error = ''">
+                <X :size="16" />
+              </button>
+            </span>
+            <span v-else-if="replayHint" class="pick-hint" role="status">
+              <span :title="replayHint">{{ replayHint }}</span>
+              <button class="link" aria-label="关闭回听提示" @click="replayHint = ''">
+                <X :size="16" />
+              </button>
+            </span>
+            <span role="status" v-else-if="picking" class="pick-hint"
+              >{{
+                first === undefined
+                  ? '点选起点与终点，或在谱面上拖选。'
+                  : '起点为第 ' + (first + 1) + ' 音，再点终点。'
+              }}
+            </span>
+            <span v-else-if="preparingDrill && toolsView?.practice" class="pick-hint" role="status">
+              <span
+                >{{ rangeLabel(toolsView.practice.left, toolsView.practice.right) }} · 免麦跟练 ·
+                预备一小节</span
               >
-                <template v-if="resting">休息 {{ resting }} 秒 · 第 {{ lap + 1 }} 遍</template>
-                <template v-else-if="loadingAudio">准备示范…</template>
-                <template v-else-if="starting">预备 · 还有 {{ starting }} 拍</template>
-                <template v-else>第 {{ active.bar }} 小节 · 第 {{ pulse.beat }} 拍</template>
-              </small>
-              <div
-                class="pulses"
-                :aria-label="pulse.beats + '/' + 4 / pulse.unit + ' 拍'"
-                :class="{ quiet: timing?.silent }"
-              >
-                <template v-if="pulse.beats <= 12">
-                  <i
-                    v-for="n in pulse.beats"
-                    :key="n"
-                    :class="{ down: n === 1, lit: n === pulse.beat }"
-                    :data-accent="n === pulse.beat ? pulse.accent : undefined"
-                  ></i>
-                </template>
-                <span v-else>{{ pulse.beat }}/{{ pulse.beats }}</span>
+              <button v-if="toolsCollapsed" class="link" @click="toggleTools">展开工具</button>
+            </span>
+            <div
+              class="cursor"
+              :class="{ 'harp-hold': instrument === 'harmonica' && holdText && !challenge }"
+              v-else-if="!guided && !scoring"
+            >
+              <div>
+                <small
+                  class="beat-label"
+                  :data-phase="starting ? 'lead' : timing?.silent ? 'quiet' : 'normal'"
+                >
+                  <template v-if="resting">休息 {{ resting }} 秒 · 第 {{ lap + 1 }} 遍</template>
+                  <template v-else-if="loadingAudio">准备示范…</template>
+                  <template v-else-if="starting">预备 · 还有 {{ starting }} 拍</template>
+                  <template v-else>第 {{ active.bar }} 小节 · 第 {{ pulse.beat }} 拍</template>
+                </small>
+                <div
+                  class="pulses"
+                  :aria-label="pulse.beats + '/' + 4 / pulse.unit + ' 拍'"
+                  :class="{ quiet: timing?.silent }"
+                >
+                  <template v-if="pulse.beats <= 12">
+                    <i
+                      v-for="n in pulse.beats"
+                      :key="n"
+                      :class="{ down: n === 1, lit: n === pulse.beat }"
+                      :data-accent="n === pulse.beat ? pulse.accent : undefined"
+                    ></i>
+                  </template>
+                  <span v-else>{{ pulse.beat }}/{{ pulse.beats }}</span>
+                </div>
+                <button
+                  class="note-detail"
+                  :title="drill ? undefined : '查看音符详情'"
+                  :disabled="judging || !!drill"
+                  @click="openPanel('selection')"
+                >
+                  <b>{{ shortName(current) }}</b>
+                  <span class="note-length">{{ holdLength }} ♩</span>
+                </button>
+                <span v-if="holdText" class="hold">{{ holdText }}</span>
               </div>
               <button
-                class="note-detail"
-                :title="drill ? undefined : '查看音符详情'"
-                :disabled="judging || !!drill"
-                @click="openPanel('selection')"
+                v-if="rangeWarning"
+                class="range-warning"
+                title="查看口琴音域与移调建议"
+                :disabled="toolsBlocked"
+                @click="openTools('instrument')"
               >
-                <b>{{ shortName(current) }}</b>
-                <span class="note-length">{{ holdLength }} ♩</span>
+                {{ rangeWarning }}
               </button>
-              <span v-if="holdText" class="hold">{{ holdText }}</span>
-            </div>
-            <button
-              v-if="rangeWarning"
-              class="range-warning"
-              title="查看口琴音域与移调建议"
-              :disabled="toolsBlocked"
-              @click="openTools('instrument')"
-            >
-              {{ rangeWarning }}
-            </button>
-            <span v-else-if="guide(current)" class="finger-guide" :title="guide(current)">{{
-              guide(current)
-            }}</span>
-            <span v-if="challenge" class="challenge" :class="{ silent: timing?.silent }">{{
-              playing && !starting && timing
-                ? (!rhythm.audible || rhythm.volume === 0
-                    ? '已静音 · '
-                    : timing.silent
-                      ? '静默 '
-                      : '有声 ') +
-                  (((pulse.bar - firstBar) % 2) + 1) +
-                  '/2'
-                : '响两小节 · 停两小节'
-            }}</span>
-            <span v-else-if="instrument === 'harmonica' && advice" class="advice" :title="advice">{{
-              advice
-            }}</span>
-            <span v-else-if="instrument === 'voice' && breaths.includes(current)" class="advice"
-              >换气</span
-            >
-            <span v-else-if="free && !preview" class="advice">← → 逐音</span>
-            <span v-if="following !== undefined" class="up-next" :title="guide(following) || undefined"
-              >下一音 <b>{{ upcoming(following) }}</b></span
-            >
-            <span v-else class="up-next">段末</span>
-          </div>
-          <div
-            v-if="!guided && !judging && !picking"
-            class="range-row"
-            role="group"
-            aria-label="练习范围"
-          >
-            <button
-              class="scope"
-              @click="openPanel('selection')"
-              :title="'第 ' + (left + 1) + '–' + (right + 1) + ' 音 · 选择小节或乐句'"
-            >
-              {{ rangeTitle }} <ChevronDown :size="13" />
-            </button>
-            <button
-              v-if="rangeSource !== 'cursor'"
-              class="return-all"
-              @click="retry(0, steps.length - 1, 'cursor')"
-            >
-              {{ full ? '取消选段' : '恢复全曲' }}
-            </button>
-            <button
-              aria-label="上一句"
-              title="上一句"
-              :disabled="sectionIndex <= 0"
-              @click="choosePhrase(-1)"
-            >
-              <ChevronLeft :size="15" />
-            </button>
-            <button
-              @click="choosePhrase()"
-              :disabled="sectionIndex < 0"
-              :title="'第 ' + (sectionIndex + 1) + ' 句 / 共 ' + sections.length + ' 句'"
-            >
-              只练本句
-            </button>
-            <button
-              aria-label="下一句"
-              title="下一句"
-              :disabled="sectionIndex < 0 || sectionIndex >= sections.length - 1"
-              @click="choosePhrase(1)"
-            >
-              <ChevronRight :size="15" />
-            </button>
-            <button
-              aria-label="点谱选段"
-              title="点起点和终点，也可直接拖选。双击音符只练本小节。"
-              @click="selectRange"
-            >
-              <ScanLine :size="15" /><span>选段</span>
-            </button>
-            <button
-              v-if="rangeSource !== 'cursor'"
-              :disabled="toolsBlocked"
-              class="here"
-              @click="openTools()"
-              title="预览选段与衔接，免麦练这一处"
-            >
-              练这一处
-            </button>
-            <button
-              class="tool-button slow-practice"
-              :disabled="picking"
-              :title="
-                rangeSource === 'bookmark'
-                  ? '按当前书签的速度和循环设置练习'
-                  : (rangeSource === 'cursor' ? '练光标所在的乐句' : '练当前选段') +
-                    '，默认原速的 75%，练两遍'
-              "
-              @click="protectTake(() => beginPractice())"
-            >
-              <Repeat2 :size="16" />分句慢练
-            </button>
-          </div>
-          <ScoreJudge
-            ref="judge"
-            :book="book"
-            @history="openTools('history')"
-            @store-sheet="save()"
-            :top-d="topD"
-            :original-bpm="tempoBase"
-            :meter-label="meterLabel"
-            :lead-beats="countIn"
-            :record="scoring && mode !== 'wait' && recordScores ? startScoreTake : undefined"
-            :recorded-seconds="preview ? 0 : scoreSeconds"
-            :playing-index="recording.replayIndex"
-            @excerpt="take.replay"
-            @close-report="take.stopReplay"
-            @clock="gradingClock"
-            :enabled="scoring"
-            :drilling="!!drill"
-            @practice="openTools('focus', true)"
-            :instrument="instrument"
-            :mode="gradingMode(mode)"
-            @state="judgeState = $event"
-            @shift="shift = $event"
-            @free-octave="freeOctave = $event"
-            @feedback="feedback = $event"
-            @standard="standard"
-            :inert="picking"
-            :key="sheet.id"
-            :current-index="current"
-            v-if="sheet"
-            :sheet="sheet"
-            :a4="a4"
-            :bpm="bpm"
-            :tolerance="tolerance"
-            :left="left"
-            :right="right"
-            @speed="bpm = $event"
-            @active="setJudging"
-            @position="beat = $event"
-            @retry="retry"
-            @errors="issues = $event"
-          >
-            <template #recording v-if="scoreSeconds">
-              <TakeControls
-                :recording="recording"
-                :disabled="playing || preview"
-                report
-                @replay="take.replay"
-                @save="saveTake"
-              />
-              <p v-if="recording.error" class="feedback" role="alert">{{ recording.error }}</p>
-            </template>
-          </ScoreJudge>
-          <template v-if="guided && drill">
-            <div class="phrase-context drill-context">
-              <b>{{ drill.joined ? '接回原句' : drill.title }}</b>
+              <span v-else-if="guide(current)" class="finger-guide" :title="guide(current)">{{
+                guide(current)
+              }}</span>
+              <span v-if="challenge" class="challenge" :class="{ silent: timing?.silent }">{{
+                playing && !starting && timing
+                  ? (!rhythm.audible || rhythm.volume === 0
+                      ? '已静音 · '
+                      : timing.silent
+                        ? '静默 '
+                        : '有声 ') +
+                    (((pulse.bar - firstBar) % 2) + 1) +
+                    '/2'
+                  : '响两小节 · 停两小节'
+              }}</span>
+              <span v-else-if="instrument === 'harmonica' && advice" class="advice" :title="advice">{{
+                advice
+              }}</span>
+              <span v-else-if="instrument === 'voice' && breaths.includes(current)" class="advice"
+                >换气</span
+              >
+              <span v-else-if="free && !preview" class="advice">← → 逐音</span>
               <span
-                >{{ rangeTitle }} ·
-                {{
+                v-if="following !== undefined"
+                class="up-next"
+                :title="guide(following) || undefined"
+                >下一音 <b>{{ upcoming(following) }}</b></span
+              >
+              <span v-else class="up-next">段末</span>
+            </div>
+            <div
+              v-show="
+                judge?.dialogOpen ||
+                (scoring && !preparingDrill && !picking && !replayHint && !recording.error)
+              "
+              class="judge-host"
+            >
+              <ScoreJudge
+                ref="judge"
+                :book="book"
+                @history="openTools('history')"
+                @store-sheet="save()"
+                :top-d="topD"
+                :original-bpm="tempoBase"
+                :meter-label="meterLabel"
+                :lead-beats="countIn"
+                :record="scoring && mode !== 'wait' && recordScores ? startScoreTake : undefined"
+                :recorded-seconds="preview ? 0 : scoreSeconds"
+                :playing-index="recording.replayIndex"
+                @excerpt="take.replay"
+                @close-report="take.stopReplay"
+                @clock="gradingClock"
+                :enabled="scoring"
+                :drilling="!!drill"
+                @practice="openTools('focus', true)"
+                :instrument="instrument"
+                :mode="gradingMode(mode)"
+                @state="judgeState = $event"
+                @shift="shift = $event"
+                @free-octave="freeOctave = $event"
+                @feedback="feedback = $event"
+                @standard="standard"
+                @without-mic="withoutMic"
+                :inert="picking"
+                :key="sheet.id"
+                :current-index="current"
+                v-if="sheet"
+                :sheet="sheet"
+                :a4="a4"
+                :bpm="bpm"
+                :tolerance="tolerance"
+                :left="left"
+                :right="right"
+                @speed="bpm = $event"
+                @active="setJudging"
+                @position="beat = $event"
+                @retry="retry"
+                @errors="issues = $event"
+              >
+                <template #recording v-if="scoreSeconds">
+                  <TakeControls
+                    :recording="recording"
+                    :disabled="playing || preview"
+                    report
+                    @replay="take.replay"
+                    @save="saveTake"
+                  />
+                  <p v-if="recording.error" class="feedback" role="alert">{{ recording.error }}</p>
+                </template>
+              </ScoreJudge>
+            </div>
+            <template v-if="guided && drill && !recording.error">
+              <div class="phrase-context drill-context">
+                <b :title="drill.title" :class="{ completed: guided.stage === 'done' }">{{
                   guided.stage === 'done'
                     ? '已练 ' + (loop ? repeatCount : 1) + ' 遍'
                     : drill.joined
-                      ? '只练一遍'
-                      : practicePlan(currentSettings)
-                }}</span
-              >
-              <button class="link" :disabled="savingMark || savedDrill" @click="saveDrill">
-                <Bookmark :size="14" />{{ savedDrill ? '已存难点' : '留作难点' }}
-              </button>
-              <button class="link" @click="returnDrill">回原位置</button>
-            </div>
-            <div class="transport guided-transport drill-bar">
-              <button class="primary start" @click="toggle">
-                <Pause v-if="playing || preview" :size="16" /><Play v-else :size="16" />
-                {{
-                  preview
-                    ? '停止示范'
-                    : playing
-                      ? '暂停练习'
-                      : guided.stage === 'done'
-                        ? '再练一次'
-                        : guided.stage === 'practice'
-                          ? '继续练习'
-                          : '开始练习'
-                }}
-              </button>
-              <div class="transport-aux" v-if="extension">
+                      ? '接回原句'
+                      : drill.title
+                }}</b>
+                <span
+                  >{{ rangeTitle }} ·
+                  {{ drill.joined ? '只练一遍' : practicePlan(currentSettings) }}</span
+                >
+                <button class="link" :disabled="savingMark || savedDrill" @click="saveDrill">
+                  <Bookmark :size="14" />{{ savedDrill ? '已存难点' : '留作难点' }}
+                </button>
+              </div>
+              <div class="drill-buttons" v-if="extension">
                 <span role="alert">{{ extension.label }} 含原选段外的音</span>
                 <button @click="extension.run()">确认练习</button>
                 <button @click="extension = undefined">取消</button>
               </div>
-              <div class="transport-aux" v-else>
-                <button v-if="!preview" :disabled="playing" @click="demonstrate">
-                  <AudioLines :size="15" />听示范
-                </button>
+              <div class="drill-buttons" v-else>
                 <button :disabled="playing || preview" @click="joinDrill()">
                   {{ drill.joined ? '再练局部' : '接回原句试一次' }}
                 </button>
@@ -2571,78 +2552,169 @@ onBeforeUnmount(() => {
                   {{ drill.cumulative ? '再加一句' : '下一段' }}<ChevronRight :size="14" />
                 </button>
               </div>
-              <span
-                v-if="!extension && (playing || preview || drill.joined)"
-                class="drill-progress"
-                role="status"
-              >
-                {{
-                  starting
-                    ? '预备 ' + Math.ceil(starting)
-                    : resting
-                      ? '间隔 ' + resting + ' 秒'
-                      : preview
-                        ? '示范'
-                        : playing
-                          ? '第 ' + (lap + 1) + ' 遍'
-                          : '接回原句'
-                }}
-                · {{ bpm }} BPM
-              </span>
-              <PracticeSettings
-                v-else-if="!extension"
-                compact
-                :base="tempoBase"
-                v-model:bpm="bpm"
-                v-model:loop="loop"
-                v-model:count="repeatCount"
-                v-model:rest="restSeconds"
-              />
-            </div>
-          </template>
-          <PhrasePractice
-            v-else-if="guided"
-            v-model:record="recording.enabled"
-            :recording="recording"
-            :counting-in="!!starting"
-            :stage="guided.stage"
-            :starter="guided.starter"
-            :phrase="phraseNumber"
-            :first="startSection + 1"
-            :last="endSection + 1"
-            :total="sections.length"
-            :range="guidedRange"
-            :bpm="bpm"
-            :pace="guidedPace"
-            :seconds="Math.ceil(((to - from) * 60) / bpm)"
-            :preview="preview"
-            :playing="playing"
-            :lap="lap"
-            :count="loop ? repeatCount : 1"
-            :plan="practicePlan(currentSettings)"
-            :saved="!!currentBookmark"
-            :saving="savingMark"
-            @toggle="toggle"
-            @listen="demonstrate"
-            @move="(direction) => protectTake(() => movePhrase(direction), guided?.stage !== 'done')"
-            @save="savePractice"
-            @exit="protectTake(freeReading)"
-            @toggle-input="toggleInput"
-            @finish-recording="endTake"
-          >
-            <PracticeSettings
-              compact
-              v-model:bpm="bpm"
-              v-model:loop="loop"
-              v-model:count="repeatCount"
-              v-model:rest="restSeconds"
-              :base="tempoBase"
+            </template>
+            <PhrasePractice
+              v-else-if="guided && !preparingDrill && !recording.error"
+              :recording="recording"
+              :stage="guided.stage"
+              :phrase="phraseNumber"
+              :first="startSection + 1"
+              :last="endSection + 1"
+              :total="sections.length"
+              :range="guidedRange"
+              :bpm="bpm"
+              :pace="guidedPace"
+              :seconds="Math.ceil(((to - from) * 60) / bpm)"
+              :preview="preview"
+              :playing="playing"
+              :lap="lap"
+              :count="loop ? repeatCount : 1"
+              :plan="practicePlan(currentSettings)"
             />
-          </PhrasePractice>
+          </div>
+          <div class="range-row" role="group" aria-label="练习范围">
+            <button
+              aria-label="上一句"
+              title="上一句"
+              :disabled="phraseLocked || (guided ? startSection : sectionIndex) <= 0"
+              @click="stepPhrase(-1)"
+            >
+              <ChevronLeft :size="17" />
+            </button>
+            <StandPopover
+              class="scope"
+              :label="rangeTitle"
+              :disabled="rangeLocked || !!guided"
+              :title="rangeTitle + ' · ' + noteRange(left, right) + ' · 选择小节或乐句'"
+            >
+              <template #button
+                ><span>{{ rangeTitle.replace(/^第 /, '') }}</span><ChevronDown :size="13"
+              /></template>
+              <button
+                :disabled="rangeSource === 'cursor'"
+                @click="retry(0, steps.length - 1, 'cursor')"
+              >
+                {{ full && rangeSource !== 'cursor' ? '取消选段' : '恢复全曲' }}
+              </button>
+              <button :disabled="sectionIndex < 0" @click="choosePhrase()">只练本句</button>
+              <button @click="openPanel('selection')">指定小节或音符…</button>
+            </StandPopover>
+            <button
+              aria-label="下一句"
+              title="下一句"
+              :disabled="
+                phraseLocked ||
+                (guided ? endSection : sectionIndex) < 0 ||
+                (guided ? endSection : sectionIndex) >= sections.length - 1
+              "
+              @click="stepPhrase(1)"
+            >
+              <ChevronRight :size="17" />
+            </button>
+            <button
+              :aria-label="picking ? '取消选段' : '点谱选段'"
+              :title="picking ? '取消选段 · Esc' : '点起点和终点，也可直接拖选。双击音符只练本小节。'"
+              :disabled="!picking && (rangeLocked || !!guided)"
+              :aria-pressed="picking"
+              @click="selectRange"
+            >
+              <X v-if="picking" :size="15" /><ScanLine v-else :size="15" /><span>{{
+                picking ? '取消' : '选段'
+              }}</span>
+            </button>
+            <button v-if="drill" @click="returnDrill" aria-label="回原位置" title="退出专项，回原位置">
+              回原位置
+            </button>
+            <button v-else-if="guided" :disabled="recording.saving" @click="protectTake(freeReading)">
+              {{ guided.starter ? '自由看谱' : '自由练习' }}
+            </button>
+            <StandPopover v-else label="练法" :disabled="rangeLocked">
+              <template #button>练法<ChevronDown :size="13" /></template>
+              <button
+                class="slow-practice"
+                :title="
+                  rangeSource === 'bookmark'
+                    ? '按当前书签的速度和循环设置练习'
+                    : '放慢至原速的 75%，保留更慢速度，练两遍'
+                "
+                @click="protectTake(() => beginPractice())"
+              >
+                <Repeat2 :size="15" />分句慢练
+              </button>
+              <button :disabled="toolsBlocked" @click="openTools()">
+                <ScanLine :size="15" />练这一处
+              </button>
+              <button :disabled="toolsBlocked" @click="openTools('sections')">
+                <ListMusic :size="15" />分段练习
+              </button>
+            </StandPopover>
+            <div class="results" :class="{ ready: recording.seconds || judge?.reportLabel }">
+              <button
+                v-if="judge?.reportLabel"
+                aria-label="演奏点评"
+                title="查看本次演奏点评"
+                :disabled="judging || preparingDrill || picking || playing || preview"
+                @click="
+                  replayHint = '';
+                  recording.error = '';
+                  judge.openReport()
+                "
+              >
+                {{ judge.reportLabel }}
+              </button>
+              <StandPopover
+                label="本次练习"
+                :disabled="judging || playing || preview || judgeState.pending || preparingDrill"
+                persistent
+                :title="
+                  recording.seconds
+                    ? '本次录音 · ' + (recording.saved ? '已保存' : '临时录音，点此回放或保存')
+                    : '本次练习与历史回顾'
+                "
+              >
+                <template #button
+                  ><span v-if="!judge?.reportLabel">{{ resultText }}</span><ChevronDown :size="13"
+                /></template>
+                <div class="take-popover" :class="{ recorded: recording.seconds }">
+                  <TakeControls
+                    v-if="recording.seconds"
+                    :note-replay="!!noteClip"
+                    :recording="recording"
+                    :disabled="judging || playing || preview"
+                    @replay="recording.replaying ? take.stopReplay() : take.replay()"
+                    @save="saveTake"
+                    @dismiss="dismissTake"
+                  />
+                  <span v-else>本次暂无录音</span>
+                  <button class="link" :disabled="toolsBlocked" @click="openTools('history')">
+                    查看练习回顾
+                  </button>
+                </div>
+              </StandPopover>
+            </div>
+          </div>
           <ScoreTransport
-            v-if="!guided"
             :mode="mode"
-            v-model:bpm="bpm"
+            :guided="!!guided"
+            :drill="!!drill"
+            :previewing-drill="preparingDrill"
+            :action-label="actionLabel"
+            :demo-label="demoLabel"
+            :demo-locked="guided?.stage === 'practice' && !preparingDrill"
+            :can-finish="
+              !preparingDrill &&
+              (playing ||
+                preview ||
+                judging ||
+                recording.active ||
+                judgeState.pending ||
+                guided?.stage === 'practice' ||
+                resumePlay ||
+                !!timing)
+            "
+            :settings-locked="!!guided && !preparingDrill && (playing || preview || !!drill?.joined)"
+            :start-disabled="startDisabled"
+            v-model:bpm="transportSpeed"
             :recording="recording.active && !scoring"
             v-model:loop="loop"
             v-model:count="repeatCount"
@@ -2656,29 +2728,83 @@ onBeforeUnmount(() => {
             :preview="preview"
             :loading="loadingAudio"
             :silent="!!timing?.silent"
-            :scoring="scoring"
+            :scoring="scoring && !preparingDrill"
             :pending="judgeState.pending || recording.pending"
             :busy="judging"
-            :ready="judgeState.ready && !recording.saving"
-            @toggle="toggle"
-            @preview="demonstrate"
-            @reset="reset"
-            @finish="endTake"
+            @toggle="activateTransport"
+            @preview="preparingDrill ? toolsView?.listen() : demonstrate()"
+            @reset="guided ? finishRound() : reset()"
+            @finish="finishRound"
           >
-            <RecordingControl
-              v-if="!free && mode !== 'wait' && (scoring || !recording.seconds)"
-              :recording="recording"
-              :playing="playing"
-              :scoring="scoring"
-              :judging="judging"
-              :counting-in="scoring ? !recording.elapsed : !!starting"
-              :armed="scoring ? recordScores : recordNext"
-              :idle="!showInput"
-              :disabled="preview || loadingAudio"
-              @toggle="toggleInput"
-            />
+            <template #repeats>
+              <select
+                v-if="preparingDrill && toolsView"
+                class="drill-count"
+                :title="practicePlan(toolsView.settings)"
+                aria-label="专项遍数"
+                v-model="toolsView.repeats"
+              >
+                <option v-if="toolsView.savedRepeat" value="saved">
+                  书签 · {{ practicePlan(toolsView.savedRepeat) }}
+                </option>
+                <option value="once">一遍</option>
+                <option value="twice">两遍 · 间隔 2 秒</option>
+              </select>
+            </template>
+            <div class="input-actions">
+              <RecordingControl
+                v-if="
+                  !drill &&
+                  !preparingDrill &&
+                  (guided || (!free && mode !== 'wait' && (scoring || !recording.seconds)))
+                "
+                :recording="recording"
+                :playing="playing"
+                :scoring="scoring"
+                :judging="judging"
+                :counting-in="scoring ? !recording.elapsed : !!starting"
+                :armed="guided ? recording.enabled : scoring ? recordScores : recordNext"
+                :idle="!showInput"
+                :disabled="preview || loadingAudio || recording.saving"
+                :label="guided?.stage === 'done' ? '再练时录音' : '录下本次练习'"
+                @toggle="toggleInput"
+              />
+              <button
+                v-else
+                disabled
+                class="no-record"
+                :title="recording.seconds ? '在本次练习中处理已录音频' : '此模式不录音'"
+              >
+                录音
+              </button>
+              <button
+                class="mic-choice"
+                :aria-label="guided ? '本句评分' : '开麦评分'"
+                :aria-pressed="scoring"
+                :disabled="
+                  !!drill ||
+                  preparingDrill ||
+                  (!guided && (mode === 'ramp' || mode === 'wait')) ||
+                  recording.saving ||
+                  recording.pending ||
+                  judging ||
+                  judgeState.pending ||
+                  playing ||
+                  preview
+                "
+                :title="
+                  scoring
+                    ? mode === 'wait' || mode === 'ramp'
+                      ? '此模式需要麦克风'
+                      : '关闭评分，返回节拍跟奏'
+                    : '保留选段和速度，切换到节拍跟奏。点「开始评分」才会打开麦克风。'
+                "
+                @click="toggleScoring"
+              >
+                <Mic :size="15" />评分
+              </button>
+            </div>
           </ScoreTransport>
-          <p v-if="recording.error" class="feedback" role="alert">{{ recording.error }}</p>
         </section>
       </div>
       <dialog
@@ -2873,7 +2999,14 @@ onBeforeUnmount(() => {
               <button @click="sing"><MicVocal :size="15" />用这首谱练唱</button>
             </div>
             <div class="tools">
-              <button class="link" @click="startRevision"><PencilLine :size="15" />编辑当前曲谱</button>
+              <button
+                class="link"
+                aria-label="编辑曲谱"
+                :disabled="savingMark || picking"
+                @click="startRevision"
+              >
+                <PencilLine :size="15" />编辑当前曲谱
+              </button>
               <button
                 class="link"
                 aria-label="简谱与五线谱编辑"
@@ -3085,7 +3218,6 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   gap: 6px;
 }
-.score .save-options,
 .score .feedback {
   font-size: 12px;
   line-height: 1.55;
@@ -3134,7 +3266,7 @@ onBeforeUnmount(() => {
   container: stand / inline-size;
 }
 .score-head.loaded {
-  min-height: 44px;
+  height: 44px;
   gap: 8px;
   flex-wrap: nowrap;
   margin: 0 0 5px;
@@ -3151,7 +3283,6 @@ onBeforeUnmount(() => {
 .score .tool-button,
 .score .practice-mode select,
 .score .score-head .focus-toggle,
-.score .practice-mode button,
 .score .object-picker {
   font: inherit;
   color: var(--ink);
@@ -3191,28 +3322,19 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 640;
   color: var(--green);
-  height: 26px;
+  justify-content: center;
+  background: var(--sea);
+  height: 33px;
+  border-radius: 8px;
 }
-.score .practice-mode button,
 .score .score-head .tool-button,
 .score .score-head .focus-toggle {
   background: transparent;
   border-color: transparent;
 }
-.score .practice-mode .mic-choice {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
-  margin-left: 3px;
-  font-weight: 650;
-}
-.score .score-head button:enabled:hover,
-.score .practice-mode .mic-choice:hover:enabled {
+.score .score-head button:enabled:hover {
   color: var(--green);
   background: var(--sea);
-}
-.score .practice-mode .mic-choice[aria-pressed='true'] {
-  color: var(--panel);
-  background: var(--green);
 }
 .score .score-head .focus-toggle {
   background: var(--surface);
@@ -3223,86 +3345,55 @@ onBeforeUnmount(() => {
   background: var(--sea);
   color: var(--green);
 }
-.score .save-options {
+.score-title {
   display: flex;
   align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-  margin: 0 0 7px;
-  font-size: 12px;
-  line-height: 18px;
+  gap: 10px;
+  overflow: hidden;
 }
-.score .save-options .link {
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border-radius: 7px;
+.score-head.loaded h2 {
+  font-size: 16px;
+  margin: 0;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.score-head.loaded .score-title small {
+  margin: 0;
+  min-width: 0;
+  flex: 0 3 auto;
+  max-width: 55%;
+}
+.score-head.loaded .score-title .preview-notice {
+  flex: none;
+}
+.score .object-picker {
+  width: 94px;
+}
+.practice-mode > * {
+  width: 106px;
+}
+.bookmark-actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: 86px 29px;
+  height: 33px;
   color: var(--green);
   background: var(--sea);
-  font-weight: 600;
+  border-radius: 9px;
 }
-.save-options .link:enabled:hover {
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-.preview-notice .save-practice {
-  margin-left: 12px;
-}
-
-.with-links .title-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.with-links .title-line small {
-  min-width: 0;
-  flex: 1;
-}
-.with-links .title-line h2 {
-  font-size: 16px;
-  line-height: 21px;
-}
-.practice-links,
-.practice-links button,
-.practice-links span {
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--green);
-  font-weight: 560;
-}
-.practice-links {
-  gap: 12px;
-  height: 22px;
-  container-type: inline-size;
-}
-.practice-links button {
-  height: 100%;
-  border-radius: 4px;
-}
-.practice-links button:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.practice-links span {
-  color: var(--muted);
-}
-.practice-links button span {
+.bookmark-actions .store {
+  background: transparent;
   color: inherit;
+  border-radius: 8px 0 0 8px;
+  padding: 0;
+  font-size: 13px;
+  gap: 4px;
 }
-.practice-links .link-short {
-  display: none;
+.bookmark-actions .anchor {
+  border-left: 1px solid color-mix(in srgb, var(--green) 18%, transparent);
 }
-@container (width < 200px) {
-  .practice-links button:not(:only-child) .link-full {
-    display: none;
-  }
-  .practice-links button:not(:only-child) .link-short {
-    display: inline;
-  }
+.bookmark-actions .store:hover:enabled {
+  background: color-mix(in srgb, var(--green) 12%, transparent);
 }
 .session {
   flex: 1 1 0;
@@ -3310,142 +3401,166 @@ onBeforeUnmount(() => {
   min-width: 0;
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
-}
-:global(.shell:has(.score.on-stand .session:is(.with-tools, .with-drill))) {
   grid-template-columns: minmax(0, 1fr);
-}
-:global(.shell:has(.score.on-stand .session:is(.with-tools, .with-drill)) > aside) {
-  display: none;
-}
-:global(.desktop:has(.session:is(.with-tools, .with-drill)) .score.on-stand .score-head) {
-  padding-left: 92px;
-}
-.session.with-tools {
-  grid-template-columns: minmax(0, 1fr) clamp(304px, 29vw, 360px);
-  column-gap: 12px;
-}
-.session.with-tools > .practice-area {
-  grid-column: 1/-1;
+  grid-template-rows: minmax(0, 1fr) auto 102px;
 }
 .score .score-head .tool-button[aria-expanded='true'] {
   background: var(--sea);
   color: var(--green);
 }
-.drill-context {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  justify-content: flex-end;
-}
-.drill-context b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.drill-context > :not(b) {
-  flex: none;
-}
-.drill-progress {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-@container stand (width < 850px) {
-  .drill-context span {
-    display: none;
-  }
-  .drill-context {
-    gap: 7px;
-  }
-}
 .stand {
   display: contents;
 }
 .practice-area {
-  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 42px 58px;
   align-items: center;
+  height: 102px;
+  min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: 0 2px 6px #22194c06;
-  padding: 0 12px;
-}
-.practice-area > .judge,
-.practice-area :deep(.transport),
-.practice-area > .feedback,
-.practice-area > .take-controls,
-.practice-area > .pick-hint,
-.practice-area:not(:has(> .range-row, > .phrase-context)) .cursor {
-  grid-column: 1/-1;
+  padding: 0 10px;
 }
 .practice-area :deep(.transport) {
+  grid-column: 1/-1;
+}
+.feedback-slot {
   min-width: 0;
   display: flex;
-  gap: 12px;
+  gap: 8px;
   align-items: center;
-  min-height: 58px;
-  border-top: 1px solid var(--line);
-  outline: none;
-}
-.practice-area :deep(.transport-aux) {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.practice-area :deep(.transport-aux button),
-.practice-area :deep(.start) {
-  display: inline-flex;
-  justify-content: center;
-  height: 36px;
-  color: var(--ink);
+  margin-right: 10px;
   font-size: 13px;
-  font-weight: 590;
-  gap: 5px;
-  padding-inline: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.judge-host {
+  width: 100%;
+  min-width: 0;
+}
+.drill-context,
+.drill-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
+  min-width: 0;
+}
+.drill-buttons {
+  flex: none;
+}
+.drill-context b,
+.drill-context span,
+.pick-hint span {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.drill-context span {
+  color: var(--muted);
+}
+.drill-context button,
+.drill-buttons button,
+.take-popover > button {
+  font-size: 13px;
+  flex: none;
+  padding: 5px 8px;
+  color: var(--green);
+  background: var(--sea);
+  border-radius: 7px;
+}
+.drill-count {
+  width: 100%;
+  height: 40px;
+  font-size: 13px;
+  padding: 0 6px;
+}
+.input-actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, 74px);
+  gap: 6px;
+  margin-left: auto;
+}
+.input-actions > button {
+  font-size: 13px;
+  padding: 0;
+  gap: 5px;
+  height: 40px;
   border-radius: 9px;
   background: var(--surface);
+  color: var(--ink);
 }
-.practice-area :deep(.transport-aux button:enabled:hover),
-.practice-area :deep(.transport-aux button[aria-pressed='true']) {
+.input-actions .mic-choice:is(:hover:enabled, [aria-pressed='true']) {
   background: var(--sea);
   color: var(--green);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 24%, transparent);
 }
-.practice-area :deep(.transport-aux .restart) {
-  padding: 0 9px;
+.range-row {
+  display: grid;
+  grid-template-columns: 32px 120px 32px 64px 72px 88px;
+  grid-template-rows: 32px;
+  gap: 3px;
+  align-items: stretch;
+  white-space: nowrap;
 }
-.practice-area :deep(.transport:not(.guided-transport) .transport-aux button:last-child) {
-  min-width: 96px;
+.range-row > button,
+.results > button {
+  font-size: 13px;
+  padding: 0;
+  gap: 4px;
+  background: transparent;
+  border-radius: 7px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
-.practice-area :deep(button.start.primary) {
-  flex: none;
-  height: 40px;
-  min-width: 112px;
-  padding: 0 14px;
-  font-size: 14px;
-  font-weight: 660;
-  color: white;
-  background: var(--green);
-  gap: 7px;
-  border-radius: 10px;
+.range-row > button:is(:hover:enabled, [aria-pressed='true']),
+.results.ready,
+.results > button {
+  color: var(--green);
+  background: var(--sea);
 }
-:root[data-theme='night'] .practice-area :deep(button.start.primary) {
-  color: #1c1534;
-  background: #bdaaff;
+.range-row .scope {
+  color: var(--green);
 }
-.practice-area :deep(.start:enabled:hover) {
-  filter: brightness(1.08);
+.range-row .scope span,
+.results .anchor span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.practice-area > .feedback {
-  order: -1;
+.results {
+  display: flex;
+  margin-left: 2px;
+  border-radius: 8px;
+  background: var(--surface);
 }
-
+.results .anchor {
+  flex: 1;
+}
+.results > button {
+  flex: 1 0 auto;
+  padding-left: 6px;
+}
+.results > button + .anchor {
+  flex: 0 0 24px;
+}
+.results > button:hover:enabled {
+  text-decoration: underline;
+}
+.take-popover {
+  display: grid;
+  gap: 10px;
+  padding: 8px;
+  color: var(--muted);
+}
+.take-popover.recorded {
+  width: 444px;
+}
+.take-popover > button {
+  justify-self: end;
+}
 .stand > .reader {
   min-height: 0;
   overflow: visible;
@@ -3502,10 +3617,15 @@ onBeforeUnmount(() => {
 .score .practice-area .cursor {
   padding-right: 10px;
   background: transparent;
+  overflow: hidden;
 }
 .cursor > div {
   gap: 10px;
   flex: none;
+}
+.pick-hint > button {
+  flex: none;
+  font-size: 13px;
 }
 .pick-hint {
   justify-content: center;
@@ -3574,54 +3694,6 @@ onBeforeUnmount(() => {
 .cursor .pulses.quiet i.lit {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-.range-row {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.range-row button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 570;
-  padding-inline: 8px;
-  height: 30px;
-  border-radius: 7px;
-  color: var(--ink);
-}
-.range-row .scope {
-  max-width: 143px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--green);
-}
-.range-row .here,
-.range-row .return-all {
-  color: var(--green);
-  font-size: 12px;
-}
-.range-row button:hover:enabled {
-  background: var(--surface);
-  color: var(--green);
-}
-.range-row [aria-label='上一句'],
-.range-row [aria-label='下一句'] {
-  padding-inline: 6px;
-  color: var(--muted);
-}
-.score .range-row .slow-practice {
-  color: var(--green);
-  background: var(--sea);
-  border-color: transparent;
-  font-weight: 650;
-  height: 30px;
-  margin-left: 4px;
-}
-.score .range-row .slow-practice:hover:enabled {
-  border-color: var(--accent);
 }
 .score-tray {
   margin: 0 0 0 auto;
@@ -3856,148 +3928,135 @@ onBeforeUnmount(() => {
   color: #ffb173;
 }
 
-@container stand (max-width: 1020px) {
-  .score-head.loaded {
-    gap: 6px;
-  }
-
-  .practice-area {
-    padding-inline: 10px;
-  }
-  .practice-area :deep(.transport) {
-    gap: 9px;
-  }
-  .range-row {
-    gap: 2px;
-  }
-  .range-row button {
-    padding-inline: 6px;
-  }
-  .score .cursor,
-  .cursor > div {
-    gap: 8px;
-  }
-  .cursor .note-length {
+@container stand (max-width: 1060px) {
+  .drill-context span {
     display: none;
   }
-}
-@container stand (max-width: 935px) {
-  .score-head.loaded .tool-button:not(.edit-note) span,
+  .score-head.loaded {
+    gap: 5px;
+  }
+  .score-head.loaded .tool-button span,
   .score-head.loaded .back-library span,
   .score-head.loaded kbd {
     display: none;
   }
+  .score .cursor,
+  .cursor > div {
+    gap: 7px;
+  }
+  .score .cursor .note-length {
+    display: none;
+  }
+  .range-row {
+    grid-template-columns: 32px 110px 32px 58px 66px 86px;
+    gap: 2px;
+  }
 }
-@container stand (max-width:900px) {
+@container stand (max-width: 930px) {
+  .range-row {
+    grid-template-columns: 30px 100px 30px 32px 60px 82px;
+  }
+  .range-row > button span,
+  .cursor .pulses:has(i:nth-child(7)),
+  .cursor:has(.finger-guide, .hold, .range-warning, .challenge) .advice {
+    display: none;
+  }
+  .score .score-head .tool-button {
+    padding-inline: 6px;
+  }
+  .score .practice-mode {
+    padding-right: 6px;
+    margin-right: 0;
+  }
+  .drill-context b:not(.completed) {
+    display: none;
+  }
+  .drill-buttons button,
+  .drill-context button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
+@container stand (max-width: 850px) {
+  .input-actions {
+    grid-template-columns: repeat(2, 62px);
+    gap: 4px;
+  }
+  .practice-area {
+    padding-inline: 7px;
+  }
+  .score-head.loaded .score-title h2 {
+    font-size: 14px;
+  }
+  .score .score-head .practice-mode select,
+  .score .score-head .object-picker {
+    padding-inline: 5px;
+  }
+  .score .object-picker {
+    width: 82px;
+  }
+  .practice-mode > * {
+    width: 96px;
+  }
   .score .cursor,
   .cursor > div {
     gap: 6px;
   }
-  .range-row button,
-  .range-row .scope {
-    font-size: 12px;
-    padding-inline: 4px;
-  }
-  .range-row [aria-label='上一句'],
-  .range-row [aria-label='下一句'] {
-    padding-inline: 3px;
-  }
-  .score .range-row .slow-practice {
-    font-size: 12px;
-    margin-left: 2px;
-    padding-inline: 6px;
-  }
-  .range-row .scope {
-    max-width: 98px;
-  }
-  .practice-area :deep(.transport) {
-    gap: 7px;
-  }
-  .practice-area :deep(.transport-aux) {
-    gap: 4px;
-  }
-  .practice-area :deep(.transport-aux button) {
-    font-size: 12px;
-    padding-inline: 8px;
-  }
-  .practice-area :deep(.transport-aux .restart) {
-    padding-inline: 6px;
-  }
-  .practice-area :deep(.transport:not(.guided-transport) .transport-aux button:last-child) {
-    min-width: 81px;
-  }
-  .practice-area :deep(button.start.primary) {
-    min-width: 102px;
-    font-size: 13px;
-    gap: 5px;
-    padding: 0 9px;
-  }
-  .cursor .pulses:has(i:nth-child(7)) {
+  .cursor .advice,
+  .cursor:has(.range-warning, .challenge) .up-next {
     display: none;
-  }
-  .cursor .advice {
-    max-width: 125px;
-  }
-  .cursor:has(.finger-guide, .hold, .range-warning, .challenge) .advice {
-    display: none;
-  }
-  .score .score-head .tool-button,
-  .score .practice-mode button {
-    padding-inline: 8px;
-  }
-  .score-head .practice-mode,
-  .mode-name {
-    padding-right: 6px;
-    margin-right: 0;
-  }
-}
-@container stand (max-width:780px) {
-  .score .practice-area .cursor {
-    padding-right: 5px;
-  }
-  .score-head.loaded .score-title h2 {
-    font-size: 16px;
-  }
-  .range-row .scope {
-    max-width: 89px;
-  }
-  .range-row .return-all {
-    font-size: 11px;
-  }
-  .practice-links {
-    gap: 6px;
-  }
-  .practice-links button,
-  .practice-links span {
-    font-size: 11px;
-  }
-
-  .score .range-row .slow-practice svg {
-    display: none;
-  }
-  .score .range-row .slow-practice {
-    padding-inline: 7px;
   }
   .cursor .finger-guide,
   .cursor .hold {
-    flex-shrink: 0;
+    font-size: 12px;
   }
   .cursor:has(.finger-guide, .hold, .range-warning, .challenge) .pulses {
     display: none;
   }
-  .cursor .advice {
-    max-width: 98px;
+  .score .practice-area .cursor {
+    padding: 0;
   }
-  .cursor:has(.range-warning, .challenge) .up-next {
+  .score .score-head .focus-toggle {
+    padding-inline: 6px;
+  }
+}
+@container stand (max-width: 770px) {
+  .score .score-head .bookmark-actions {
+    grid-template-columns: 67px 25px;
+  }
+  .bookmark-actions .store svg,
+  .cursor:has(.hold) .up-next {
     display: none;
   }
-  .score .score-head .object-picker,
-  .score .score-head .practice-mode select {
-    font-size: 12px;
-    padding: 0 6px;
+  .score .score-head .tool-button {
+    padding-inline: 4px;
   }
-  .practice-area {
-    padding-inline: 9px;
+  .practice-area .drill-count {
+    padding: 0 1px;
+    font-size: 12px;
+  }
+  .drill-context button svg {
+    display: none;
+  }
+  .drill-context button,
+  .drill-buttons button {
+    padding-inline: 3px;
+  }
+  .score-head.loaded .score-title small:not(.preview-notice) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .range-row {
+    grid-template-columns: 28px 94px 28px 30px 58px 80px;
+  }
+  .feedback-slot {
+    margin-right: 5px;
+    gap: 4px;
+  }
+  .drill-buttons {
+    gap: 4px;
   }
 }
 </style>

@@ -145,7 +145,10 @@ export async function notationImportSmoke(page, click) {
   ])
     await load('音符错误', bar(1, attrs() + event), error)
   await load('孤立和弦', bar(1, attrs() + note()) + bar(1, note('<chord/>' + natural)), '缺少首音')
-  await page.locator('.score-title').filter({ hasText: '时间与拼写.musicxml' }).waitFor()
+  await page
+    .locator('.score-title h2[title="时间与拼写.musicxml"]')
+    .filter({ hasText: '时间与拼写' })
+    .waitFor()
 
   const gap = await load(
     '补齐休止',

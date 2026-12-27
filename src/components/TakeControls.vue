@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AudioLines, Play, Square } from '@lucide/vue'
+import { AudioLines, Check, Play, Square } from '@lucide/vue'
 import { computed } from 'vue'
 import type { PracticeRecordingState } from '../learning/usePracticeRecording'
 
@@ -12,38 +12,48 @@ const props = defineProps<{
 const playing = computed(
   () => props.recording.replaying && (!props.report || props.recording.replayIndex === null),
 )
+const description = computed(() => {
+  const take = props.recording
+  const status = take.saved ? '已保存到录音库' : take.previousScore ? '未保存' : '临时录音'
+  return (
+    (take.previousScore ? '上次录音 · ' : '') +
+    status +
+    (take.partial && take.scored ? '（片段）' : '') +
+    ' · ' +
+    take.range +
+    ' · ' +
+    take.seconds.toFixed(1) +
+    ' 秒'
+  )
+})
 defineEmits<{ replay: []; save: []; dismiss: [] }>()
 </script>
 <template>
   <div class="take-controls" :class="{ report }">
-    <AudioLines class="take-icon" :size="18" /><span role="status">
-      <template v-if="recording.previousScore">上次录音 · </template>
-      <template v-if="recording.saved">已保存到录音库</template>
-      <template v-else>
-        {{ recording.previousScore ? '未保存' : '临时录音'
-        }}<template v-if="recording.partial && recording.scored">（片段）</template>
-      </template>
-      · {{ recording.range }} · {{ recording.seconds.toFixed(1) }} 秒</span
-    >
-    <strong v-if="noteReplay" class="note-replay" role="status">
-      {{
-        recording.replayIndex === null
-          ? '点音符回听原声'
-          : '正在回听第 ' + (recording.replayIndex + 1) + ' 音'
-      }}
-    </strong>
+    <div class="take-info">
+      <AudioLines class="take-icon" :size="18" aria-hidden="true" />
+      <span role="status" :title="description">{{ description }}</span>
+      <strong v-if="noteReplay" class="note-replay" role="status">
+        {{
+          recording.replayIndex === null
+            ? '点音符回听原声'
+            : '正在回听第 ' + (recording.replayIndex + 1) + ' 音'
+        }}
+      </strong>
+    </div>
     <button class="replay-audio" :disabled="disabled || recording.active" @click="$emit('replay')">
       <Square v-if="playing" :size="14" /><Play v-else :size="15" />{{
         playing ? '停止回放' : '回放录音'
       }}
     </button>
     <button
-      v-if="!recording.saved"
       class="save-audio"
-      :disabled="recording.saving"
+      :class="{ saved: recording.saved }"
+      :disabled="recording.saving || recording.saved"
       @click="$emit('save')"
     >
-      {{ recording.saving ? '正在保存…' : '保存到录音库' }}
+      <Check v-if="recording.saved" :size="15" aria-hidden="true" />
+      {{ recording.saved ? '已保存' : recording.saving ? '正在保存…' : '保存到录音库' }}
     </button>
     <button v-if="!report" class="link" :disabled="recording.saving" @click="$emit('dismiss')">
       {{ recording.saved ? '收起录音' : '放弃录音' }}
@@ -52,12 +62,20 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
 </template>
 <style scoped>
 .take-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 82px;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.take-info {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
 }
 .take-controls span {
   margin-right: auto;
@@ -70,7 +88,7 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
 .take-controls button {
   gap: 5px;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 4px;
   border-radius: 8px;
   font-size: 13px;
 }
@@ -83,6 +101,10 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
   background: var(--surface);
   color: var(--ink);
   font-weight: 610;
+}
+.take-controls .saved {
+  color: var(--green);
+  opacity: 1;
 }
 .take-controls .link {
   color: var(--muted);
@@ -101,13 +123,9 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
   white-space: nowrap;
 }
 .take-controls.report {
-  flex-wrap: wrap;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-}
-.take-controls.report span {
-  flex: 1 1 135px;
-  white-space: normal;
 }
 </style>

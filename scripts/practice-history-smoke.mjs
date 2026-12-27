@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { practiceLayout } from './practice-tools-smoke.mjs'
 import { installScoreInput, recordedTapes } from './score-test-input.mjs'
 
 // This database lives only inside the isolated browser context. Keep the two
@@ -65,6 +66,10 @@ async function monitorClips(page) {
 }
 
 export async function practiceHistorySmoke(page, click, shot) {
+  const errors = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
   const dialog = page.getByRole('dialog', { name: '本次反馈' })
   const history = page.getByRole('region', { name: '练习回顾', exact: true })
   const action = (root, name) => root.getByRole('button', { name, exact: true })
@@ -81,7 +86,9 @@ export async function practiceHistorySmoke(page, click, shot) {
   }
   async function fits() {
     const overflow = await page
-      .locator('main,.tool-dock,.tool-scroll,[aria-label="练习回顾"],[aria-label="跨次对比"]')
+      .locator(
+        'main,.tool-dock,.tool-scroll,.tool-bottom,.practice-area,[aria-label="练习回顾"],[aria-label="跨次对比"]',
+      )
       .evaluateAll((nodes) =>
         nodes.filter((n) => n.scrollWidth > n.clientWidth + 2).map((n) => n.className),
       )
@@ -97,7 +104,9 @@ export async function practiceHistorySmoke(page, click, shot) {
       131, 0, 128, 60, 0,
     ]),
   })
-  await page.getByText('跨次校准.mid', { exact: true }).waitFor()
+  const title = page.getByRole('heading', { name: '跨次校准', exact: true })
+  await title.waitFor()
+  assert.equal(await title.getAttribute('title'), '跨次校准.mid')
   await click('保存曲谱')
   await page.getByText(/曲谱已保存/).waitFor()
   await page.getByLabel('五线谱', { exact: true }).check()
@@ -107,6 +116,7 @@ export async function practiceHistorySmoke(page, click, shot) {
   const mic = await installScoreInput(page)
   await mic.start(440, { onset: 1500 })
   assert.equal(await mic.finish(3000), '本段 35 分')
+  const gradedLayout = await practiceLayout(page)
   await click('演奏点评')
   await action(dialog, '保存本次评分').waitFor()
   assert.deepEqual(await historyRows(page), [])
@@ -120,10 +130,12 @@ export async function practiceHistorySmoke(page, click, shot) {
   assert.deepEqual(await recordedTapes(page), [])
   await saveRecording()
   await openHistory()
+  assert.deepEqual(await practiceLayout(page), gradedLayout)
   assert(!(await automatic.isChecked()))
   await automatic.check()
   assert(await automatic.isChecked())
   await click('返回跟谱控制')
+  assert.deepEqual(await practiceLayout(page), gradedLayout)
 
   await mic.start(261.626, { onset: 1500 })
   assert.equal(await mic.finish(3000), '本段 100 分')
@@ -176,9 +188,11 @@ export async function practiceHistorySmoke(page, click, shot) {
   assert.equal(await scoredNote.getAttribute('data-grade'), 'good')
   await comparison.locator('button.spot').click()
   await audio.getByText(/同一拍位/).waitFor()
+  assert.deepEqual(await practiceLayout(page), gradedLayout)
   assert.equal(await page.locator('.paper button[data-practice="target"]').count(), 2)
   await fits()
   await action(history, '回到整段').click()
+  assert.deepEqual(await practiceLayout(page), gradedLayout)
   await action(history, '长期弱点').click()
   assert.equal(await scoredNote.getAttribute('data-grade'), null)
   assert.equal(await history.locator('.weak-spot').count(), 0)
@@ -198,9 +212,11 @@ export async function practiceHistorySmoke(page, click, shot) {
   })
   await page.getByLabel('五线谱', { exact: true }).check()
   await page.locator('.paper .vf-stavenote').first().waitFor()
+  const compactLayout = await practiceLayout(page)
   await click('练习工具')
   await click('练习回顾')
   await history.waitFor()
+  assert.deepEqual(await practiceLayout(page), compactLayout)
   assert(await automatic.isChecked())
   await comparison.waitFor()
   await history.getByLabel('选择前次评分').selectOption('different-speed')
@@ -217,11 +233,14 @@ export async function practiceHistorySmoke(page, click, shot) {
   assert.equal(await spot.locator('.observations > span').count(), 4)
   await shot('practice-history-940')
   await spot.first().click()
+  assert.deepEqual(await practiceLayout(page), compactLayout)
   await click('开始局部练')
   const drill = page.getByRole('region', { name: '专项练习', exact: true })
   await action(drill, '暂停练习').waitFor()
+  assert.deepEqual(await practiceLayout(page), compactLayout)
   assert.equal(await page.locator('.paper button[data-practice="target"]').count(), 2)
   await action(drill, '回原位置').click()
+  assert.deepEqual(await practiceLayout(page), compactLayout)
   assert.equal(await page.evaluate(() => window.drillRequests), 0)
   assert.equal((await historyRows(page)).length, 5, 'a silent drill must not create a grade')
   await click('练习工具')
@@ -251,4 +270,5 @@ export async function practiceHistorySmoke(page, click, shot) {
   assert(!(await automatic.isChecked()))
   assert.deepEqual(await historyRows(page), [])
   assert.equal((await recordedTapes(page)).length, 2)
+  assert.deepEqual(errors, [])
 }

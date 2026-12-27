@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PerformanceComment from './PerformanceComment.vue'
 import { critique } from '../learning/critique'
-import { Gauge, AudioLines, Play, Square, X } from '@lucide/vue'
+import { ChevronDown, Gauge, Headphones, Play, Square, X } from '@lucide/vue'
 import type { NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
 import type { GradeMode } from '../learning/scoreModes'
 import {
@@ -66,6 +66,7 @@ const emit = defineEmits<{
   shift: [semitones: number]
   freeOctave: [enabled: boolean]
   standard: []
+  withoutMic: []
   practice: []
   history: []
   storeSheet: []
@@ -89,6 +90,8 @@ const freeOctave = computed(() => voice.value && register.value === 'free')
 watch(shift, (n) => emit('shift', n), { immediate: true })
 watch(freeOctave, (free) => emit('freeOctave', free), { immediate: true })
 const offsets = Array.from({ length: 25 }, (_, n) => n - 12)
+const shortRegister = { original: '原谱', lower: '低八度', higher: '高八度', free: '自由' }
+const offsetLabel = computed(() => (transpose.value > 0 ? '+' : '') + transpose.value)
 const period = computed(() => 60000 / props.bpm)
 const from = computed(() => props.sheet.steps[props.left].start)
 const duration = computed(() => {
@@ -254,7 +257,10 @@ let vocalTrace: VocalTrace | undefined
 const trace = shallowRef<ReturnType<VocalTrace['push']>>()
 let generation = 0,
   promotedTo: number | undefined
-const panel = ref<'speed' | 'report'>()
+const panel = ref<'speed' | 'report' | 'notice'>()
+const panelTitle = computed(() =>
+  panel.value === 'speed' ? '提速设置' : panel.value === 'report' ? '演奏点评' : '评分提示',
+)
 const dialog = ref<HTMLDialogElement>()
 function dismiss() {
   if (panel.value === 'report') emit('closeReport')
@@ -332,6 +338,10 @@ function practice() {
   dismiss()
   emit('practice')
 }
+function withoutMic() {
+  dismiss()
+  emit('withoutMic')
+}
 let capturing = false,
   disposed = false
 let tracker: Follower | undefined,
@@ -398,7 +408,28 @@ const noteClip = computed(() => {
   return (index: number) => scoreNoteClip(props.sheet.steps, index, r, seconds)
 })
 const reviewing = computed(() => canScore.value && !!result.value && !panel.value)
-defineExpose({ toggle, stop, noteClip, reviewing, assessment, countdown })
+const reportLabel = computed(() =>
+  !canScore.value || !result.value
+    ? ''
+    : commentary.value?.check
+      ? '待核对'
+      : result.value.score + ' 分',
+)
+function openReport() {
+  if (reportLabel.value) openPanel('report')
+}
+const dialogOpen = computed(() => !!panel.value)
+defineExpose({
+  toggle,
+  stop,
+  noteClip,
+  reviewing,
+  assessment,
+  countdown,
+  reportLabel,
+  openReport,
+  dialogOpen,
+})
 
 function clear() {
   generation++
@@ -408,7 +439,7 @@ function clear() {
   props.book.forget()
   emit('errors', {})
   emit('feedback', {})
-  if (panel.value === 'report') dismiss()
+  if (panel.value === 'report' || panel.value === 'notice') dismiss()
   hint.value = message.value = problem.value = ''
 }
 // Revisions may keep the sheet ID, selection and tempo while changing the notes.
@@ -591,13 +622,25 @@ const prompt = computed(() => {
   if (headphones.value)
     return '请戴耳机 · ' + (props.meterLabel ? props.meterLabel + ' · ' : '') + leadText.value
   return (
-    '点「开始评分」 · ' +
     leadText.value +
     ' · ' +
     startCue.value +
     (props.record ? ' · 结束后点音符回听' : ' · 开启录音可点谱回听')
   )
 })
+const shortPrompt = computed(() => {
+  if (
+    !ready.value ||
+    pending.value ||
+    outside.value ||
+    mode.value === '等音慢练' ||
+    (smart.value && props.bpm > goal.value)
+  )
+    return prompt.value
+  if (headphones.value) return '请戴耳机'
+  return lead.value ? '预备' + lead.value / countUnit.value + '拍' : '直接开始'
+})
+const notice = computed(() => problem.value || message.value)
 function cancel(e: KeyboardEvent) {
   if (e.key === 'Escape' && (capturing || pending.value)) stop()
 }
@@ -616,22 +659,29 @@ onBeforeUnmount(() => {
     :class="{ scoring: running, reviewing: result, vocal: voice, smart }"
   >
     <div v-if="voice" class="voice-line">
-      <select aria-label="演唱八度" v-model="register" :disabled="busy">
-        <option v-for="(name, key) in registers" :key="key" :value="key">{{ name }}</option>
-      </select>
-      <select
-        aria-label="人声移调"
-        title="按半音调整人声评分目标，原谱不变"
-        v-model.number="transpose"
-        :disabled="busy"
-      >
-        <option v-for="n in offsets" :value="n" :key="n">
-          {{ n ? (n > 0 ? '+' : '') + n + ' 半音' : '不移调' }}
-        </option>
-      </select>
-      <span>目标 <b>{{ targetLabel(targetIndex) }}</b></span>
+      <label v-show="!busy" class="choice register" :title="'演唱八度 · ' + registers[register]">
+        <span class="long">{{ registers[register] }}</span>
+        <span class="short">{{ shortRegister[register] }}</span>
+        <ChevronDown :size="12" />
+        <select aria-label="演唱八度" v-model="register" :disabled="busy">
+          <option v-for="(name, key) in registers" :key="key" :value="key">{{ name }}</option>
+        </select>
+      </label>
+      <label v-show="!busy" class="choice transpose" title="按半音调整人声评分目标，原谱不变">
+        <span class="long">{{ transpose ? offsetLabel + ' 半音' : '不移调' }}</span>
+        <span class="short">{{ transpose ? offsetLabel : '±0' }}</span>
+        <ChevronDown :size="12" />
+        <select aria-label="人声移调" v-model.number="transpose" :disabled="busy">
+          <option v-for="n in offsets" :value="n" :key="n">
+            {{ n ? (n > 0 ? '+' : '') + n + ' 半音' : '不移调' }}
+          </option>
+        </select>
+      </label>
+      <span v-if="!result && !notice" class="target" :title="'目标 ' + targetLabel(targetIndex)">
+        <span>目标 </span><b>{{ targetLabel(targetIndex) }}</b>
+      </span>
       <span v-if="running && elapsed >= 0" class="sounding"
-        >实唱 <b>{{ currentNote }}</b> {{ deviation }}</span
+        >实唱 <b>{{ currentNote }}</b> <span>{{ deviation }}</span></span
       >
     </div>
     <svg
@@ -666,11 +716,11 @@ onBeforeUnmount(() => {
     </svg>
     <button
       class="ramp compact"
-      v-if="smart && !running && !pending"
+      v-if="smart && !busy"
       @click="openPanel('speed')"
       aria-label="提速设置"
       aria-haspopup="dialog"
-      :title="'提速设置 · 目标 ' + goal + ' BPM'"
+      :title="'提速设置 · ' + rampLabel + ' · 目标 ' + goal + ' BPM'"
     >
       <Gauge :size="15" />
       <span><span class="extra">{{ bpm }} BPM · </span>{{ rampLabel }}</span>
@@ -679,14 +729,17 @@ onBeforeUnmount(() => {
       <b v-if="commentary?.check" role="status">待核对</b
       ><b v-else role="status">本段 {{ result.score }} 分</b>
     </div>
-    <span
-      v-if="problem || message"
-      :role="problem || !message.startsWith('等音完成') ? 'alert' : 'status'"
-      class="status"
-      :title="problem || message"
-      >{{ problem || message }}</span
+    <button
+      v-if="notice"
+      class="status notice"
+      :title="notice"
+      aria-haspopup="dialog"
+      @click="openPanel('notice')"
     >
-    <template v-else-if="running">
+      <span :role="problem || !message.startsWith('等音完成') ? 'alert' : 'status'">{{ notice }}</span>
+    </button>
+    <div v-else-if="running" class="live">
+      <span class="status" :title="progress">{{ progress }}</span>
       <span
         role="meter"
         aria-label="麦克风电平"
@@ -698,14 +751,13 @@ onBeforeUnmount(() => {
         class="level"
         ><i :style="{ transform: 'scaleX(' + Math.max(0, (inputDb + 72) / 72) + ')' }"></i
       ></span>
-      <span class="status" :title="progress">{{ progress }}</span>
-    </template>
+    </div>
     <button
       v-else-if="selectedError && !commentary?.check"
       class="status issue"
       aria-haspopup="dialog"
       :title="noteDetails(selectedError) + ' · ' + noteAdvice(selectedError)"
-      @click="openPanel('report')"
+      @click="openReport"
     >
       <span class="full">第 {{ selectedError.index + 1 }} 音 · {{ noteDetails(selectedError) }}</span>
       <span class="brief">{{ noteSummary(selectedError) }}</span>
@@ -714,65 +766,61 @@ onBeforeUnmount(() => {
       v-else-if="commentary"
       class="status critique-lead"
       aria-haspopup="dialog"
-      @click="openPanel('report')"
+      @click="openReport"
       :title="[commentary.observation, commentary.suggestion].join(' ')"
     >
       {{ hint || (commentary.focus && !commentary.check ? commentary.observation : commentary.title) }}
     </button>
     <span
       v-else
-      class="status"
+      class="status prompt"
       :title="(hint || prompt) + ' · 设备补偿 ' + lag + ' ms · 可在录音回放校准'"
-      >{{ hint || prompt }}</span
     >
+      <template v-if="hint">{{ hint }}</template>
+      <template v-else>
+        <span class="full">{{ prompt }}</span>
+        <span class="brief">{{ shortPrompt }}</span>
+      </template>
+    </span>
     <label
-      v-if="mode !== '等音慢练' && !running && !pending"
+      v-if="mode !== '等音慢练' && !busy"
       title="开麦评分时请戴耳机，避免麦克风收进节拍声。"
-      class="ears"
+      class="choice ears"
+      :class="{ on: headphones }"
     >
-      <input type="checkbox" aria-label="耳机节拍" v-model="headphones" />耳机节拍
+      <input type="checkbox" aria-label="耳机节拍" v-model="headphones" />
+      <Headphones :size="15" /><span>耳机节拍</span>
     </label>
-    <template v-if="result">
-      <button class="compact quick" v-if="weak" @click="retry(weak.left, weak.right)">
-        重练薄弱段 · 第 {{ weak.bar }} 小节
-      </button>
-      <button class="compact quick" v-if="repair" @click="correct">
-        纠错慢练 {{ repair.bpm }} BPM
-      </button>
-      <button
-        class="compact details"
-        aria-label="演奏点评"
-        @click="openPanel('report')"
-        aria-haspopup="dialog"
-        title="查看演奏点评与逐音反馈"
-      >
-        <AudioLines :size="15" /><span>演奏点评</span>
-      </button>
-      <button class="icon" @click="clear" aria-label="收起评分" title="清除谱上标记">
-        <X :size="15" />
-      </button>
-    </template>
+    <button v-if="result" class="icon" @click="clear" aria-label="收起评分" title="清除谱上标记">
+      <X :size="15" />
+    </button>
     <dialog
       v-if="panel"
       ref="dialog"
-      :aria-label="panel === 'speed' ? '提速设置' : '本次反馈'"
+      :aria-label="panel === 'report' ? '本次反馈' : panelTitle"
       class="judge-dialog"
       @cancel.prevent="dismiss"
       @click.self="dismiss"
     >
       <section>
         <div class="headline">
-          <h3>{{ panel === 'speed' ? '提速设置' : '演奏点评' }}</h3>
+          <h3>{{ panelTitle }}</h3>
           <button
             class="icon"
-            :aria-label="panel === 'speed' ? '关闭提速设置' : '关闭反馈'"
+            :aria-label="panel === 'report' ? '关闭反馈' : '关闭' + panelTitle"
             autofocus
             @click="dismiss"
           >
             <X :size="18" />
           </button>
         </div>
-        <template v-if="panel === 'speed'">
+        <template v-if="panel === 'notice'">
+          <div>{{ notice }}</div>
+          <div v-if="problem.startsWith('麦克风未获授权')" class="controls">
+            <button class="compact" @click="withoutMic">改为免麦跟练</button>
+          </div>
+        </template>
+        <template v-else-if="panel === 'speed'">
           <div class="controls">
             <label
               >起始速度
@@ -863,6 +911,9 @@ onBeforeUnmount(() => {
                 {{ playingIndex === focusClip.index ? '停止回听' : '回听这一处' }}
               </button>
               <button class="compact" @click="locate(commentary.focus.index)">回到谱面定位</button>
+              <button class="compact" v-if="weak" @click="retry(weak.left, weak.right)">
+                重练薄弱段 · 第 {{ weak.bar }} 小节
+              </button>
               <button v-if="repair" @click="correct" class="compact">
                 纠错慢练 {{ repair.bpm }} BPM
               </button>
@@ -934,8 +985,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .judge,
 .voice-line,
-.judge .ears,
-.judge .report,
+.judge .choice,
 .judge button,
 .controls,
 .controls label,
@@ -945,18 +995,18 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .judge {
-  height: 40px;
+  height: 42px;
+  gap: 6px;
   min-width: 0;
   color: var(--ink);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  container-type: inline-size;
+  container: judge / inline-size;
 }
 .judge button,
 .judge label,
-.voice-line,
-.judge .report {
+.voice-line {
   flex-shrink: 0;
 }
 .judge button,
@@ -966,48 +1016,90 @@ onBeforeUnmount(() => {
 }
 .judge .compact,
 .judge .icon,
-.voice-line select,
+.judge .choice,
 .controls input {
-  height: 29px;
+  height: 30px;
   padding: 3px 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
   color: inherit;
   background: var(--surface);
 }
-.voice-line select {
-  max-width: 101px;
-  padding: 3px 5px;
-}
 .judge .compact {
   gap: 5px;
   color: var(--green);
 }
 .judge .icon {
-  width: 29px;
+  width: 30px;
   padding: 0;
 }
-.judge button:enabled:hover {
+.judge button:enabled:hover,
+.judge .choice:hover {
   border-color: var(--green);
 }
-.judge label {
+.judge-dialog label {
   min-height: 0;
   border: none;
   margin: 0;
   gap: 5px;
 }
-.ears input {
+.voice-line {
+  gap: 5px;
+}
+.judge .choice {
+  position: relative;
+  min-height: 0;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
   margin: 0;
-  accent-color: var(--green);
+  font-weight: 550;
+}
+.judge .choice :is(select, input) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.judge .choice:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.choice.register,
+.choice.transpose {
+  width: 84px;
+}
+.choice .short {
+  display: none;
+}
+.choice.ears {
+  width: 88px;
+  color: var(--muted);
+}
+.choice.ears.on {
+  background: var(--sea);
+  border-color: var(--green);
+  color: var(--green);
+}
+.judge .ramp {
+  width: 194px;
+  padding: 0;
 }
 .voice-line b,
-.judge .report b,
 .judge-dialog strong {
   color: var(--green);
 }
 .judge .report {
-  background: transparent;
-  padding: 0;
+  /* The shared results button displays the score. Keep the live announcement here. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .judge .status {
   min-width: 0;
@@ -1018,11 +1110,21 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   color: var(--muted);
 }
+.voice-line .target {
+  width: 66px;
+}
 .voice-line .sounding {
-  min-width: 114px;
+  width: 132px;
+}
+.live {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 .pitch-trace {
-  flex: 0 0 clamp(100px, 22%, 188px);
+  flex: 0 0 clamp(100px, 26%, 168px);
   height: 32px;
   min-width: 0;
   background: var(--surface);
@@ -1041,7 +1143,8 @@ onBeforeUnmount(() => {
   background: var(--line);
 }
 .level {
-  flex: 0 0 clamp(44px, 7%, 78px);
+  width: min(100%, 132px);
+  height: 4px;
 }
 .level i,
 .track i {
@@ -1054,12 +1157,23 @@ onBeforeUnmount(() => {
 .level i {
   transition: transform 70ms linear;
 }
-.judge .issue {
-  color: var(--green);
+.judge .issue,
+.judge .prompt {
   container-type: inline-size;
 }
-.judge .issue .brief {
+.judge .issue {
+  color: var(--green);
+}
+.judge .brief {
   display: none;
+}
+@container (width < 155px) {
+  .judge .prompt .brief {
+    display: inline;
+  }
+  .judge .prompt .full {
+    display: none;
+  }
 }
 @container (width < 340px) {
   .judge .issue .brief {
@@ -1070,6 +1184,7 @@ onBeforeUnmount(() => {
   }
 }
 .judge .issue:hover,
+.judge .notice:hover,
 .judge .critique-lead:hover {
   text-decoration: underline;
 }
@@ -1079,37 +1194,67 @@ onBeforeUnmount(() => {
 :root[data-theme='night'] .judge [role='alert'] {
   color: #ffbfa3;
 }
-.judge .status:only-child {
-  white-space: normal;
-}
-@container (width < 1170px) {
-  .judge.vocal.smart .quick {
+@container judge (width < 730px) {
+  .judge.vocal .ramp {
+    width: 128px;
+  }
+  .judge.vocal .ramp .extra {
     display: none;
   }
 }
-@container (width < 975px) {
-  .judge.smart .quick,
-  .judge.vocal .quick {
+@container judge (width < 560px) {
+  .judge .ramp {
+    width: 128px;
+  }
+  .judge .ramp .extra {
+    display: none;
+  }
+  .judge.vocal .ramp {
+    width: 30px;
+  }
+  .judge.vocal .ramp span {
     display: none;
   }
 }
-@container stand (width < 875px) {
-  .judge {
-    gap: 4px;
+@container judge (width < 480px) {
+  .judge .ears {
+    width: 30px;
+  }
+  .judge .ears span,
+  .choice .long {
+    display: none;
+  }
+  .choice.register {
+    width: 60px;
+  }
+  .choice.transpose {
+    width: 48px;
+  }
+  .choice .short {
+    display: inline;
+    font-size: 12px;
   }
 }
-@container (width < 875px) {
-  .judge.vocal.smart.reviewing .ramp .extra,
-  .judge.vocal.smart.reviewing .details span {
+@container judge (width < 400px) {
+  .judge:not(.scoring) .target span,
+  .sounding span {
     display: none;
+  }
+  .judge:not(.scoring) .target {
+    width: 33px;
+  }
+  .voice-line .sounding {
+    width: 66px;
   }
 }
-@container (width < 780px) {
-  .judge .quick {
-    display: none;
+@container judge (width < 320px) {
+  .pitch-trace {
+    flex-basis: 26%;
   }
-  .judge.vocal .ramp svg {
-    display: none;
+  .voice-line .target,
+  .voice-line .sounding {
+    width: 60px;
+    font-size: 12px;
   }
 }
 .judge-dialog {

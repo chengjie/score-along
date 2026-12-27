@@ -1,3 +1,4 @@
+import { standActions } from './stand-actions.mjs'
 import { captureSmoke, nativeSmoke } from './capture-smoke.mjs'
 import { sampleSmoke } from './sample-smoke.mjs'
 import { toneSmoke } from './tone-smoke.mjs'
@@ -33,12 +34,14 @@ try {
     })
   })
   await server.open(page)
-  const click = (text) => page.getByRole('button', { name: text, exact: true }).click()
+  const click = standActions(page)
   const shot = async (name) =>
     page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
   await page.locator('.score-library').waitFor()
   if (process.env.SCOREALONG_SLICE) {
-    if (process.env.SCOREALONG_SLICE === 'practiceHistory')
+    if (process.env.SCOREALONG_SLICE === 'steadyControls')
+      await (await import('./steady-controls-smoke.mjs')).steadyControlsSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'practiceHistory')
       await (await import('./practice-history-smoke.mjs')).practiceHistorySmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'practiceTools')
       await (await import('./practice-tools-smoke.mjs')).practiceToolsSmoke(page, click, shot)
