@@ -23,7 +23,7 @@ import { latency } from '../learning/studio'
 import { fingerings, label } from '../music'
 import { compare, Follower, hasShortNotes, targets } from '../learning/follow'
 import { atBeat } from '../learning/score'
-import { scoreMeter } from '../learning/scoreMeter'
+import { countInBeats, scoreMeter } from '../learning/scoreMeter'
 import {
   registers,
   vocalShift,
@@ -209,16 +209,16 @@ const focusClip = computed(() => mistakes.value.find((n) => n.index === weak.val
 const lag = computed(() => latency(selectedInput.value))
 const countUnit = computed(() => (mode.value === '等音慢练' ? 1 : props.sheet.steps[props.left].unit))
 const lead = computed(() => (mode.value === '等音慢练' ? 2 : (props.leadBeats ?? 2 * countUnit.value)))
+const leadCount = computed(() => countInBeats(lead.value, countUnit.value))
 const countdown = computed(() => {
   if (!running.value || elapsed.value >= 0) return
+  const passed = (lead.value + elapsed.value / period.value) / countUnit.value
   return {
-    remaining: Math.ceil(-elapsed.value / (period.value * countUnit.value)),
-    total: lead.value / countUnit.value,
+    remaining: Math.max(1, leadCount.value - Math.floor(passed + 1e-9)),
+    total: leadCount.value,
   }
 })
-const leadText = computed(() =>
-  lead.value > 0 ? lead.value / countUnit.value + ' 拍预备' : '直接开始',
-)
+const leadText = computed(() => (lead.value > 0 ? leadCount.value + ' 拍预备' : '直接开始'))
 let wait: WaitCoach | undefined
 const targetIndex = computed(() => {
   if (!running.value) return props.currentIndex ?? props.left
@@ -639,7 +639,7 @@ const shortPrompt = computed(() => {
   )
     return prompt.value
   if (headphones.value) return '请戴耳机'
-  return lead.value ? '预备' + lead.value / countUnit.value + '拍' : '直接开始'
+  return lead.value ? '预备' + leadCount.value + '拍' : '直接开始'
 })
 const notice = computed(() => problem.value || message.value)
 function cancel(e: KeyboardEvent) {

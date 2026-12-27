@@ -1020,6 +1020,8 @@ onBeforeUnmount(() => observer.disconnect())
   height: 147px;
 }
 .paper button {
+  /* Both ends of a playhead move must change on the beat, without the global button fade. */
+  transition: none;
   position: absolute;
   transform: translateX(-50%);
   width: 48px;
@@ -1109,7 +1111,7 @@ onBeforeUnmount(() => observer.disconnect())
   white-space: nowrap;
   border-radius: 6px;
 }
-:is(.row-mode, .single-mode) .paper button:enabled:hover {
+:is(.row-mode, .single-mode) .paper button:enabled:hover:not(.selected) {
   background: #8571c721;
   box-shadow: inset 0 -2px #9176d8;
 }

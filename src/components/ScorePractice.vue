@@ -448,7 +448,8 @@ const to = computed(() => {
   const last = steps.value[right.value]
   return last ? last.start + last.length : 0
 })
-const current = computed(() => Math.min(right.value, atBeat(steps.value, beat.value)))
+// Match the meter's tolerance when time conversion lands just below an onset.
+const current = computed(() => Math.min(right.value, atBeat(steps.value, beat.value + 1e-9)))
 const active = computed(() => steps.value[current.value])
 const noteValue = computed(() => {
   const s = active.value
@@ -473,13 +474,19 @@ const challenge = computed(
   () => !guided.value && rhythm.value.mode === 'challenge' && !scoring.value && !preview.value,
 )
 const starting = computed(() => timing.value?.lead ?? 0)
+const beforeFirstTick = computed(
+  () => timing.value?.beforeFirstTick ?? (playing.value || preview.value),
+)
+const pulseLit = computed(() => (!beforeFirstTick.value && !resting.value ? pulse.value.beat : 0))
 const countdown = computed(() => {
-  if (!onStand.value) return
+  if (!onStand.value || beforeFirstTick.value) return
   // Keep the cue in sync with the judge, including wait mode without a playback clock.
   if (judging.value) return judge.value?.countdown
   if (!starting.value) return
   return { remaining: starting.value, total: starting.value + pulse.value.beat - 1 }
 })
+// Keep the next note in view, but reserve its filled highlight for the actual entrance.
+const awaitingEntry = computed(() => beforeFirstTick.value || !!countdown.value || !!resting.value)
 const rangeAdvice = computed(() => {
   const n = playableShift(steps.value, (midi) => fingerings(midi, props.topD).length > 0)
   if (n === undefined) return '在 ±24 个半音内找不到适合整首主旋律的移调量，可以分段调整音区。'
@@ -525,7 +532,15 @@ function sync() {
     a?.pause()
     return
   }
-  if (!a || !localAudio || !playing.value || starting.value || rhythm.value.mode !== 'beat') return
+  if (
+    !a ||
+    !localAudio ||
+    !playing.value ||
+    beforeFirstTick.value ||
+    starting.value ||
+    rhythm.value.mode !== 'beat'
+  )
+    return
   const time = songTime(beat.value)
   if (
     !Number.isFinite(time) ||
@@ -2227,7 +2242,11 @@ onBeforeUnmount(() => {
 
     <template v-if="steps.length">
       <div v-show="onStand && !revising" class="session">
-        <div v-if="!revising" class="stand" :class="{ 'paper-mode': !singleLine }">
+        <div
+          v-if="!revising"
+          class="stand"
+          :class="{ 'paper-mode': !singleLine, 'awaiting-entry': awaitingEntry }"
+        >
           <div v-if="(playerError || problem) && !rangePanel" class="player-alert" role="alert">
             {{ playerError || problem }}
             <button class="link" aria-label="关闭练习提示" @click="problem = playerError = ''">
@@ -2416,10 +2435,13 @@ onBeforeUnmount(() => {
               <div>
                 <small
                   class="beat-label"
-                  :data-phase="starting ? 'lead' : timing?.silent ? 'quiet' : 'normal'"
+                  :data-phase="
+                    beforeFirstTick ? 'ready' : starting ? 'lead' : timing?.silent ? 'quiet' : 'normal'
+                  "
                 >
                   <template v-if="resting">休息 {{ resting }} 秒 · 第 {{ lap + 1 }} 遍</template>
                   <template v-else-if="loadingAudio">准备示范…</template>
+                  <template v-else-if="beforeFirstTick">准备起拍…</template>
                   <template v-else-if="starting">预备 · 还有 {{ starting }} 拍</template>
                   <template v-else>第 {{ active.bar }} 小节 · 第 {{ pulse.beat }} 拍</template>
                 </small>
@@ -2432,8 +2454,8 @@ onBeforeUnmount(() => {
                     <i
                       v-for="n in pulse.beats"
                       :key="n"
-                      :class="{ down: n === 1, lit: n === pulse.beat }"
-                      :data-accent="n === pulse.beat ? pulse.accent : undefined"
+                      :class="{ down: n === 1, lit: n === pulseLit }"
+                      :data-accent="n === pulseLit ? pulse.accent : undefined"
                     ></i>
                   </template>
                   <span v-else>{{ pulse.beat }}/{{ pulse.beats }}</span>
@@ -3445,6 +3467,12 @@ onBeforeUnmount(() => {
 }
 .stand {
   display: contents;
+}
+.stand.awaiting-entry :deep(.paper button[data-note][aria-current='true']) {
+  background: transparent;
+  box-shadow: none;
+  outline: 2px dashed #7451d7;
+  outline-offset: -2px;
 }
 .practice-area {
   display: grid;

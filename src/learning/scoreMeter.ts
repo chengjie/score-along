@@ -90,6 +90,11 @@ function clamp(value: number, length: number) {
   return Number.isFinite(value) ? Math.max(0, Math.min(value, length)) : 0
 }
 
+// Count the clicks, including a final partial beat before an offbeat entrance.
+export function countInBeats(length: number, unit: number) {
+  return Math.ceil((length - epsilon) / unit)
+}
+
 export function scoreMeter(steps: Step[], left: number, right: number) {
   const start = steps[left]?.start ?? 0
   const last = steps[right]
@@ -112,7 +117,7 @@ export function scoreMeter(steps: Step[], left: number, right: number) {
 
   function at(position: number, lap = 0) {
     const time = clamp(position, length)
-    const i = locate(time)
+    const i = locate(time + epsilon)
     const m = grid[i] ?? common
     // The right edge is exclusive. Stopping never creates an extra beat.
     const index = Math.max(
@@ -136,12 +141,18 @@ export function scoreMeter(steps: Step[], left: number, right: number) {
   }
 
   function countBar(position: number) {
-    const source = grid[locate(clamp(position, length))] ?? common
+    const source = grid[locate(clamp(position, length) + epsilon)] ?? common
     return { ...source, from: 0, origin: 0 }
   }
-  function countLength(position: number) {
-    const m = countBar(position)
-    return bars ? m.beats * m.unit : 0
+  function countLength(position: number, maxBeats = Infinity) {
+    if (!bars) return 0
+    const time = clamp(position, length)
+    const m = grid[locate(time + epsilon)]
+    const full = Math.min(m.beats, maxBeats) * m.unit
+    // For an offbeat entrance the first note occupies the end of the final
+    // count-in beat. The next pulse stays on the same grid as the count-in.
+    const phase = (time - m.origin) % m.unit
+    return phase < epsilon || m.unit - phase < epsilon ? full : full - m.unit + phase
   }
   function countAt(position: number, elapsed: number) {
     const m = countBar(position)

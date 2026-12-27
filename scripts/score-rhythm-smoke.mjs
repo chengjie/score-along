@@ -180,6 +180,26 @@ export async function scoreRhythmSmoke(page, click, shot) {
 
   await field('五线谱').check()
   await page.locator('.paper .vf-clef').first().waitFor()
+  // The incoming AND outgoing notes must change at once, even at normal motion settings.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const colors = await page.evaluate(async () => {
+    const notes = [0, 1].map((i) => document.querySelector('.paper button[data-note="' + i + '"]'))
+    const colors = () => notes.map((n) => getComputedStyle(n).backgroundColor)
+    const before = colors()
+    notes[1].click()
+    await new Promise(requestAnimationFrame)
+    const after = colors()
+    notes[0].click()
+    await new Promise(requestAnimationFrame)
+    return [before, after, colors()]
+  })
+  const [active, idle] = colors[0]
+  assert.notEqual(active, idle)
+  assert.deepEqual(colors[1], [idle, active])
+  assert.deepEqual(colors[2], [active, idle])
+  const currentNote = page.locator('.paper button[data-note="0"]')
+  await currentNote.hover()
+  assert.equal(await currentNote.evaluate((n) => getComputedStyle(n).backgroundColor), active)
   assert.deepEqual(await mode.locator('option').evaluateAll((opts) => opts.map((o) => o.value)), [
     'free',
     'demo',
@@ -252,7 +272,13 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await startNote.click()
   await click('开始练习')
   await bubble.waitFor()
+  const entrance = () =>
+    startNote.evaluate((n) => {
+      const css = getComputedStyle(n)
+      return { outline: css.outlineStyle, fill: css.backgroundColor }
+    })
   assert.equal(await spotlight.getAttribute('data-bar'), '3')
+  assert.deepEqual(await entrance(), { outline: 'dashed', fill: idle })
   assert.match((await bubble.textContent()).replace(/\s/g, ''), /预备4321/)
   const box = await spotlight.boundingBox()
   const digit = await startNote.locator('.digit').boundingBox()
@@ -271,6 +297,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await page.locator('.beat-label[data-phase=normal]').waitFor({ timeout: 6000 })
   assert.equal(await spotlight.count(), 0)
   assert.equal(await position(), '7')
+  assert.deepEqual(await entrance(), { outline: 'none', fill: active })
+  assert.equal(await page.locator('.pulses i:first-child.lit').count(), 1)
   await click('暂停')
   await click('回到起点')
   await resetEvents()
