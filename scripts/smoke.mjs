@@ -1,3 +1,4 @@
+import { standActions } from './stand-actions.mjs'
 import { captureSmoke, nativeSmoke } from './capture-smoke.mjs'
 import { sampleSmoke } from './sample-smoke.mjs'
 import { toneSmoke } from './tone-smoke.mjs'
@@ -33,12 +34,20 @@ try {
     })
   })
   await server.open(page)
-  const click = (text) => page.getByRole('button', { name: text, exact: true }).click()
+  const click = standActions(page)
   const shot = async (name) =>
     page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
   await page.locator('.score-library').waitFor()
   if (process.env.SCOREALONG_SLICE) {
-    if (process.env.SCOREALONG_SLICE === 'library')
+    if (process.env.SCOREALONG_SLICE === 'practiceSound')
+      await (await import('./practice-sound-smoke.mjs')).practiceSoundSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'steadyControls')
+      await (await import('./steady-controls-smoke.mjs')).steadyControlsSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'practiceHistory')
+      await (await import('./practice-history-smoke.mjs')).practiceHistorySmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'practiceTools')
+      await (await import('./practice-tools-smoke.mjs')).practiceToolsSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'library')
       await (await import('./score-library-smoke.mjs')).scoreLibrarySmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'encyclopedia')
       await (await import('./encyclopedia-smoke.mjs')).encyclopediaSmoke(page, click, shot)
@@ -50,6 +59,8 @@ try {
       await (await import('./vocal-smoke.mjs')).vocalSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'rhythm')
       await (await import('./score-rhythm-smoke.mjs')).scoreRhythmSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'metronome')
+      await (await import('./metronome-smoke.mjs')).metronomeSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'phrase')
       await (await import('./score-phrase-smoke.mjs')).scorePhraseSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'phraseRecording')

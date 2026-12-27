@@ -30,6 +30,7 @@ import { reference, pitchError } from '../music'
 import { renderTone, toneLabels, type Tone } from '../tones'
 import { loadSample, matchSample } from '../samples'
 import { invoke } from '@tauri-apps/api/core'
+import { openStrip } from './metronomeWindow'
 
 // Only called after the native process confirms it opened an in-memory database.
 export async function verifyDesktop(phase: (name: string) => void) {
@@ -84,6 +85,30 @@ export async function verifyDesktop(phase: (name: string) => void) {
     )
       throw Error('Metronome output')
   }
+  // Exercise the actual second WebView and its two-way handshake at the
+  // widest meter. Only its display runs, without starting an audio clock.
+  phase('floating metronome')
+  let unexpectedClose = false
+  const strip = await openStrip(
+    {
+      bpm: 200,
+      accents: [3, 1, 1, 2, 1, 1],
+      beat: 5,
+      volume: 65,
+      running: true,
+      silent: true,
+      night: true,
+      blocked: false,
+      clock: '120:00',
+      notice: '',
+    },
+    () => {},
+    () => {
+      unexpectedClose = true
+    },
+  )
+  await strip.close()
+  if (unexpectedClose) throw Error('Unexpected metronome window close')
   // Drive the same real-time WebView graph used during recording, entirely
   // from a synthetic MediaStream. Nothing is routed to the speakers or mic.
   phase('audio input')

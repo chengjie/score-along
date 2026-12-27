@@ -25,9 +25,12 @@ npm run mac:dev
 | --- | --- |
 | [App.vue](../src/App.vue) | 工作区切换、快捷键与未保存提示 |
 | [ScoreLibrary.vue](../src/components/ScoreLibrary.vue) 和 [ScorePractice.vue](../src/components/ScorePractice.vue) | 选曲、读谱和演奏入口 |
+| [ScoreTransport.vue](../src/components/ScoreTransport.vue)、[PracticeSettings.vue](../src/components/PracticeSettings.vue) 和 [PracticeTools.vue](../src/components/PracticeTools.vue) | 普通跟奏、分句慢练和专项练习共用底栏，练习工具浮在谱面上，可左右停靠 |
 | [scoreFiles.ts](../src/learning/scoreFiles.ts) 和 [scoreRevision.ts](../src/learning/scoreRevision.ts) | 曲谱导入，编辑后重排小节和选段 |
 | [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环与节拍器 |
+| [MetronomeTool.vue](../src/components/MetronomeTool.vue)、[metronome.ts](../src/learning/metronome.ts) 和 [metronome.rs](../src-tauri/src/metronome.rs) | 独立节拍器、进阶练习、音频时钟和 Mac 置顶迷你条 |
 | [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
+| [practiceReview.ts](../src/learning/practiceReview.ts)、[usePracticeHistory.ts](../src/learning/usePracticeHistory.ts)、[reviewAnalysis.ts](../src/learning/reviewAnalysis.ts) 和 [reviewAudio.ts](../src/learning/reviewAudio.ts) | 谱本识别、评分记录、同条件对比、长期弱点和对照回听 |
 | [VocalStudio.vue](../src/components/VocalStudio.vue) 和 [vocal](../src-tauri/src/vocal) | 歌唱、轻量分析与可选模型 |
 | [audio.ts](../src/audio.ts) 和 [samples.ts](../src/samples.ts) | 麦克风生命周期、单音检测和采样播放 |
 | [shelf.ts](../src/learning/shelf.ts)、[archive.ts](../src/learning/archive.ts) 和 [storage.rs](../src-tauri/src/storage.rs) | 曲库、完整备份、SQLite 存储和旧数据兼容 |
@@ -41,6 +44,7 @@ npm run mac:dev
 | `npm run check:public` | 在 Git 仓库中检查版本、许可文件、采样清单与常见敏感文件，不读取已忽略的文件 |
 | `npm run test:ui` | 构建前端后，在隔离页面检查主要操作和旧数据兼容 |
 | `npm run test:features` | 在最近一次前端构建上运行全部专项界面检查 |
+| `SCOREALONG_SLICE=steadyControls node scripts/smoke.mjs` | 检查演奏页切换状态后控件是否对齐，连续点击「下一句」是否仍命中同一按钮 |
 | `SCOREALONG_SLICE=revision node scripts/smoke.mjs` | 只验收曲谱编辑，其他分组见 [package.json](../package.json) |
 | `node scripts/worklet-smoke.mjs` | 用模拟音频单独验证 AudioWorklet 路径 |
 | `npm run mac:build` | 构建 Mac 应用，生成第三方声明并校验本机模型 |
@@ -51,7 +55,11 @@ npm run mac:dev
 
 界面测试通过本机回环地址和临时端口加载构建产物，确保浏览器音频线程能读取 `reed-input.js`。修改判分或录音流程时，先运行 `npm run test:ui` 构建，再用 `SCOREALONG_SLICE=分组名 node scripts/smoke.mjs` 复测。
 
+- [`practiceSound`](../scripts/practice-sound-smoke.mjs) 在音量控制之后用 Web Audio 分析器检测输出。覆盖静音后调高音量、慢练预备时开启节拍、单独恢复示范声和伴奏面板空格启动。
+- [`steadyControls`](../scripts/steady-controls-smoke.mjs) 在 940×660、1220×806 和 1896×1000 下比较顶栏、谱面、底栏及各控件的位置和尺寸，覆盖选段、播放、暂停、麦克风授权拒绝和分句慢练。用相同坐标连续点「下一句」，验证控件不会换位。`practiceTools` 另检查工具浮层左右停靠、专项预览及开始练习时谱面和主按钮的位置。
 - `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。同步录音复用评分收到的原始音频块，按已补偿设备延迟的首拍截取。`import` 核对单次开麦、休止和尾音、回放与手动入库，`register` 覆盖输入中断和离开保护，`rhythm` 检查授权拒绝及自动提速前的录音速度。
+- `practiceHistory` 检查练习回顾。评分单独存为 `practiceReview`，完整备份保留记录和谱本标识。旧 `performance` 缺少谱本标识，可随备份恢复，不参与对比。自动记录按曲谱在本机开启，恢复备份时不改变该选择。
+- `metronome` 检查独立节拍器的出声间隔、逐拍设置、主题、迷你条和跟奏互斥。Mac 启动检查另验证置顶窗口的尺寸、通信及关闭。
 - `capture` 会检查实际使用的 AudioWorklet，在录音处理器连接后才开始送入测试音，覆盖延迟授权、底噪校准、短录音和取消。断言失败时先查看采集状态与电平。
 - `sample` 和 `node scripts/worklet-smoke.mjs` 另用浏览器振荡器验证音频流传输。后者还禁止回退到 ScriptProcessor，以便发现 AudioWorklet 路径异常。
 

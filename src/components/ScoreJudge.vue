@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PerformanceComment from './PerformanceComment.vue'
 import { critique } from '../learning/critique'
-import { Gauge, AudioLines, Play, Square, X } from '@lucide/vue'
+import { ChevronDown, Gauge, Headphones, Play, Square, X } from '@lucide/vue'
 import type { NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
 import type { GradeMode } from '../learning/scoreModes'
 import {
@@ -23,7 +23,8 @@ import { latency } from '../learning/studio'
 import { fingerings, label } from '../music'
 import { compare, Follower, hasShortNotes, targets } from '../learning/follow'
 import { atBeat } from '../learning/score'
-import { scoreMeter } from '../learning/scoreMeter'
+import { countInBeats, scoreMeter } from '../learning/scoreMeter'
+import type { GradingClock } from '../learning/scorePlayback'
 import {
   registers,
   vocalShift,
@@ -33,8 +34,11 @@ import {
   type VocalSettings,
 } from '../learning/vocalShift'
 import type { Sheet } from '../learning/scoreFiles'
+import type { ReviewBook } from '../learning/usePracticeHistory'
 const props = defineProps<{
+  book: ReviewBook
   enabled: boolean
+  drilling?: boolean
   topD: boolean
   mode: GradeMode
   instrument: ScoreInstrument
@@ -54,7 +58,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   speed: [n: number]
-  clock: [options: { origin: number; audible: boolean }]
+  clock: [options: GradingClock]
   active: [v: boolean]
   position: [beat: number]
   errors: [issues: Record<number, string>]
@@ -63,6 +67,11 @@ const emit = defineEmits<{
   shift: [semitones: number]
   freeOctave: [enabled: boolean]
   standard: []
+  withoutMic: []
+  enableHeadphones: []
+  practice: []
+  history: []
+  storeSheet: []
   closeReport: []
   excerpt: [part: ScoreExcerpt]
   retry: [left: number, right: number]
@@ -83,19 +92,36 @@ const freeOctave = computed(() => voice.value && register.value === 'free')
 watch(shift, (n) => emit('shift', n), { immediate: true })
 watch(freeOctave, (free) => emit('freeOctave', free), { immediate: true })
 const offsets = Array.from({ length: 25 }, (_, n) => n - 12)
+const shortRegister = { original: '原谱', lower: '低八度', higher: '高八度', free: '自由' }
+const offsetLabel = computed(() => (transpose.value > 0 ? '+' : '') + transpose.value)
 const period = computed(() => 60000 / props.bpm)
 const from = computed(() => props.sheet.steps[props.left].start)
 const duration = computed(() => {
   const end = props.sheet.steps[props.right]
   return (end.start + end.length - from.value) * period.value
 })
+// A drill temporarily borrows the transport. Compare the restored settings with
+// the ones we left, which may already include a smart tempo increase.
+const scoringSettings = computed<Pick<typeof props, 'mode' | 'enabled' | 'left' | 'right' | 'bpm'>>(
+  (prior) =>
+    props.drilling && prior
+      ? prior
+      : {
+          mode: props.mode,
+          enabled: props.enabled,
+          left: props.left,
+          right: props.right,
+          bpm: props.bpm,
+        },
+)
+const canScore = computed(() => props.enabled && !props.drilling)
 const context = computed(() => ({
   sheet: props.sheet.id,
   instrument: instrument.value,
   ...vocal.value,
-  left: props.left,
-  right: props.right,
-  bpm: props.bpm,
+  left: scoringSettings.value.left,
+  right: scoringSettings.value.right,
+  bpm: scoringSettings.value.bpm,
   a4: props.a4,
   tolerance: props.tolerance,
 }))
@@ -104,6 +130,11 @@ const commentary = computed(() => {
   const r = result.value
   return r && critique(props.sheet.steps, r.notes, { ...r, source: 'live', topD: props.topD })
 })
+const assessment = computed(() =>
+  result.value && commentary.value
+    ? { commentary: commentary.value, bpm: result.value.bpm }
+    : undefined,
+)
 const weak = computed(() => {
   const c = commentary.value
   if (!c?.focus || c.check) return
@@ -113,7 +144,7 @@ const measured = computed(() =>
   reading.value?.hz ? 69 + 12 * Math.log2(reading.value.hz / props.a4) : null,
 )
 const currentNote = computed(() => (measured.value === null ? '—' : label(Math.round(measured.value))))
-const mode = computed(() => props.mode),
+const mode = computed(() => scoringSettings.value.mode),
   goal = ref(practiceTempo(props.originalBpm ?? props.sheet.bpm)),
   startBpm = ref(rampStart(goal.value)),
   headphones = ref(false),
@@ -179,9 +210,16 @@ const focusClip = computed(() => mistakes.value.find((n) => n.index === weak.val
 const lag = computed(() => latency(selectedInput.value))
 const countUnit = computed(() => (mode.value === '等音慢练' ? 1 : props.sheet.steps[props.left].unit))
 const lead = computed(() => (mode.value === '等音慢练' ? 2 : (props.leadBeats ?? 2 * countUnit.value)))
-const leadText = computed(() =>
-  lead.value > 0 ? lead.value / countUnit.value + ' 拍预备' : '直接开始',
-)
+const leadCount = computed(() => countInBeats(lead.value, countUnit.value))
+const countdown = computed(() => {
+  if (!running.value || elapsed.value >= 0) return
+  const passed = (lead.value + elapsed.value / period.value) / countUnit.value
+  return {
+    remaining: Math.max(1, leadCount.value - Math.floor(passed + 1e-9)),
+    total: leadCount.value,
+  }
+})
+const leadText = computed(() => (lead.value > 0 ? leadCount.value + ' 拍预备' : '直接开始'))
 let wait: WaitCoach | undefined
 const targetIndex = computed(() => {
   if (!running.value) return props.currentIndex ?? props.left
@@ -221,7 +259,10 @@ let vocalTrace: VocalTrace | undefined
 const trace = shallowRef<ReturnType<VocalTrace['push']>>()
 let generation = 0,
   promotedTo: number | undefined
-const panel = ref<'speed' | 'report'>()
+const panel = ref<'speed' | 'report' | 'notice'>()
+const panelTitle = computed(() =>
+  panel.value === 'speed' ? '提速设置' : panel.value === 'report' ? '演奏点评' : '评分提示',
+)
 const dialog = ref<HTMLDialogElement>()
 function dismiss() {
   if (panel.value === 'report') emit('closeReport')
@@ -238,12 +279,20 @@ function openPanel(view: NonNullable<typeof panel.value>) {
   })
 }
 
-watch([mode, () => props.enabled], ([activeMode, enabled], [priorMode]) => {
+watch([mode, () => scoringSettings.value.enabled], ([activeMode, enabled], [priorMode]) => {
   dismiss()
   clear()
   streak.value = 0
   if (enabled && activeMode === '智能提速' && priorMode !== activeMode) emit('speed', startBpm.value)
 })
+watch(
+  () => props.drilling,
+  (drilling) => {
+    if (!drilling) return
+    dismiss()
+    stop()
+  },
+)
 watch(
   () => props.sheet.id,
   () => {
@@ -283,6 +332,18 @@ function correct() {
     hint.value = '放慢到 ' + r.bpm + ' BPM · ' + r.action
   })
 }
+function openHistory() {
+  dismiss()
+  emit('history')
+}
+function practice() {
+  dismiss()
+  emit('practice')
+}
+function withoutMic() {
+  dismiss()
+  emit('withoutMic')
+}
 let capturing = false,
   disposed = false
 let tracker: Follower | undefined,
@@ -294,7 +355,7 @@ let tracker: Follower | undefined,
 function beforeScoring(now: number) {
   return now < origin - Math.min(280, period.value * 0.48)
 }
-const { start, stop, reading, problem, pending } = useAudio(
+const { start, stop, reading, problem, pending, inputContext } = useAudio(
   frame,
   () => {
     // useAudio.stop() is also called while idle, e.g. on a tempo change.
@@ -313,7 +374,7 @@ const { start, stop, reading, problem, pending } = useAudio(
 )
 const busy = computed(() => pending.value || running.value)
 const outside = computed(() => {
-  if (!props.enabled || instrument.value !== 'harmonica') return
+  if (!canScore.value || instrument.value !== 'harmonica') return
   const playable = new Set<number>()
   for (let i = props.left; i <= props.right; i++) {
     const step = props.sheet.steps[i]
@@ -324,7 +385,7 @@ const outside = computed(() => {
 })
 const ready = computed(
   () =>
-    props.enabled &&
+    canScore.value &&
     props.sheet.steps.some(
       (note, index) => index >= props.left && index <= props.right && note.midi !== null,
     ),
@@ -339,28 +400,55 @@ watch(
 
 function toggle() {
   if (capturing || pending.value || running.value) return stop()
-  if (!props.enabled || panel.value) return
+  if (!canScore.value || panel.value) return
   void begin()
 }
 const noteClip = computed(() => {
   const r = result.value
   const seconds = props.recordedSeconds
-  if (!props.enabled || panel.value || !r || seconds <= 0) return
+  if (!canScore.value || panel.value || !r || seconds <= 0) return
   return (index: number) => scoreNoteClip(props.sheet.steps, index, r, seconds)
 })
-const reviewing = computed(() => props.enabled && !!result.value && !panel.value)
-defineExpose({ toggle, stop, noteClip, reviewing })
+const reviewing = computed(() => canScore.value && !!result.value && !panel.value)
+const reportLabel = computed(() =>
+  !canScore.value || !result.value
+    ? ''
+    : commentary.value?.check
+      ? '待核对'
+      : result.value.score + ' 分',
+)
+function openReport() {
+  if (reportLabel.value) openPanel('report')
+}
+const dialogOpen = computed(() => !!panel.value)
+defineExpose({
+  toggle,
+  stop,
+  noteClip,
+  reviewing,
+  assessment,
+  countdown,
+  reportLabel,
+  openReport,
+  dialogOpen,
+})
 
 function clear() {
   generation++
   promotedTo = undefined
   stop()
   result.value = undefined
+  props.book.forget()
   emit('errors', {})
   emit('feedback', {})
-  if (panel.value === 'report') dismiss()
+  if (panel.value === 'report' || panel.value === 'notice') dismiss()
   hint.value = message.value = problem.value = ''
 }
+// Revisions may keep the sheet ID, selection and tempo while changing the notes.
+watch([() => props.sheet.steps, () => instrument.value === 'harmonica' && props.topD], () => {
+  streak.value = 0
+  clear()
+})
 watch(context, (now, prior) => {
   if (sameScoringContext(prior, now)) return
   streak.value = 0
@@ -373,11 +461,11 @@ watch(context, (now, prior) => {
   if (!promoted) clear()
 })
 async function begin() {
-  if (!props.enabled || busy.value) return
+  if (!canScore.value || busy.value) return
   if (smart.value && props.bpm > goal.value) {
     emit('speed', goal.value)
     await nextTick()
-    if (disposed || !props.enabled || !smart.value || props.bpm !== goal.value || busy.value) return
+    if (disposed || !canScore.value || !smart.value || props.bpm !== goal.value || busy.value) return
   }
   clear()
   const ticket = generation
@@ -402,13 +490,14 @@ async function begin() {
       ? new WaitCoach(sheet.steps, left, right, props.tolerance, vocal.value)
       : undefined
   hint.value = ''
-  // Allow the output context to open before the first headphone click.
-  const downbeat = performance.now() + period.value * lead.value + (headphones.value && !wait ? 80 : 0)
+  // Schedule the headphone count-in on the already running capture clock.
+  const output = headphones.value && !wait ? inputContext() : undefined
+  const downbeat = performance.now() + period.value * lead.value + (output ? 80 : 0)
   origin = downbeat + lag.value
   if (!wait) writeSamples = props.record?.(origin, duration.value)
   elapsed.value = -period.value * lead.value
   running.value = true
-  if (!wait) emit('clock', { origin: downbeat, audible: headphones.value })
+  if (!wait) emit('clock', { origin: downbeat, output })
   emit('position', from.value)
 }
 function frame(now: number, hz: number | null) {
@@ -478,6 +567,14 @@ function frame(now: number, hz: number | null) {
     streak.value = 0
     return
   }
+  // Snapshot the actual scoring conditions before smart tempo changes the transport.
+  props.book.finish({
+    ...context.value,
+    topD: props.topD,
+    mode: smart.value ? '智能提速' : '标准跟谱',
+    score: output.score,
+    notes: output.notes,
+  })
   const { feedback, errors } = scoreFeedback(output.notes)
   emit('errors', errors)
   emit('feedback', feedback)
@@ -501,10 +598,8 @@ function retry(left: number, right: number) {
   emit('retry', left, right)
 }
 const progress = computed(() => {
-  if (elapsed.value < 0) {
-    const remaining = Math.ceil(-elapsed.value / (period.value * countUnit.value))
-    return '预备 ' + remaining + (voice.value ? '' : ' · ' + startCue.value)
-  }
+  if (countdown.value)
+    return '预备 ' + countdown.value.remaining + (voice.value ? '' : ' · ' + startCue.value)
   if (voice.value) return inputHint.value
   if (targetMidi.value === null)
     return '休止' + (measured.value === null ? '' : ' · 听到 ' + currentNote.value)
@@ -530,13 +625,25 @@ const prompt = computed(() => {
   if (headphones.value)
     return '请戴耳机 · ' + (props.meterLabel ? props.meterLabel + ' · ' : '') + leadText.value
   return (
-    '点「开始评分」 · ' +
     leadText.value +
     ' · ' +
     startCue.value +
     (props.record ? ' · 结束后点音符回听' : ' · 开启录音可点谱回听')
   )
 })
+const shortPrompt = computed(() => {
+  if (
+    !ready.value ||
+    pending.value ||
+    outside.value ||
+    mode.value === '等音慢练' ||
+    (smart.value && props.bpm > goal.value)
+  )
+    return prompt.value
+  if (headphones.value) return '请戴耳机'
+  return lead.value ? '预备' + leadCount.value + '拍' : '直接开始'
+})
+const notice = computed(() => problem.value || message.value)
 function cancel(e: KeyboardEvent) {
   if (e.key === 'Escape' && (capturing || pending.value)) stop()
 }
@@ -550,27 +657,34 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div
-    v-if="enabled"
+    v-if="canScore"
     class="judge"
     :class="{ scoring: running, reviewing: result, vocal: voice, smart }"
   >
     <div v-if="voice" class="voice-line">
-      <select aria-label="演唱八度" v-model="register" :disabled="busy">
-        <option v-for="(name, key) in registers" :key="key" :value="key">{{ name }}</option>
-      </select>
-      <select
-        aria-label="人声移调"
-        title="按半音调整人声评分目标，原谱不变"
-        v-model.number="transpose"
-        :disabled="busy"
-      >
-        <option v-for="n in offsets" :value="n" :key="n">
-          {{ n ? (n > 0 ? '+' : '') + n + ' 半音' : '不移调' }}
-        </option>
-      </select>
-      <span>目标 <b>{{ targetLabel(targetIndex) }}</b></span>
+      <label v-show="!busy" class="choice register" :title="'演唱八度 · ' + registers[register]">
+        <span class="long">{{ registers[register] }}</span>
+        <span class="short">{{ shortRegister[register] }}</span>
+        <ChevronDown :size="12" />
+        <select aria-label="演唱八度" v-model="register" :disabled="busy">
+          <option v-for="(name, key) in registers" :key="key" :value="key">{{ name }}</option>
+        </select>
+      </label>
+      <label v-show="!busy" class="choice transpose" title="按半音调整人声评分目标，原谱不变">
+        <span class="long">{{ transpose ? offsetLabel + ' 半音' : '不移调' }}</span>
+        <span class="short">{{ transpose ? offsetLabel : '±0' }}</span>
+        <ChevronDown :size="12" />
+        <select aria-label="人声移调" v-model.number="transpose" :disabled="busy">
+          <option v-for="n in offsets" :value="n" :key="n">
+            {{ n ? (n > 0 ? '+' : '') + n + ' 半音' : '不移调' }}
+          </option>
+        </select>
+      </label>
+      <span v-if="!result && !notice" class="target" :title="'目标 ' + targetLabel(targetIndex)">
+        <span>目标 </span><b>{{ targetLabel(targetIndex) }}</b>
+      </span>
       <span v-if="running && elapsed >= 0" class="sounding"
-        >实唱 <b>{{ currentNote }}</b> {{ deviation }}</span
+        >实唱 <b>{{ currentNote }}</b> <span>{{ deviation }}</span></span
       >
     </div>
     <svg
@@ -605,11 +719,11 @@ onBeforeUnmount(() => {
     </svg>
     <button
       class="ramp compact"
-      v-if="smart && !running && !pending"
+      v-if="smart && !busy"
       @click="openPanel('speed')"
       aria-label="提速设置"
       aria-haspopup="dialog"
-      :title="'提速设置 · 目标 ' + goal + ' BPM'"
+      :title="'提速设置 · ' + rampLabel + ' · 目标 ' + goal + ' BPM'"
     >
       <Gauge :size="15" />
       <span><span class="extra">{{ bpm }} BPM · </span>{{ rampLabel }}</span>
@@ -618,14 +732,17 @@ onBeforeUnmount(() => {
       <b v-if="commentary?.check" role="status">待核对</b
       ><b v-else role="status">本段 {{ result.score }} 分</b>
     </div>
-    <span
-      v-if="problem || message"
-      :role="problem || !message.startsWith('等音完成') ? 'alert' : 'status'"
-      class="status"
-      :title="problem || message"
-      >{{ problem || message }}</span
+    <button
+      v-if="notice"
+      class="status notice"
+      :title="notice"
+      aria-haspopup="dialog"
+      @click="openPanel('notice')"
     >
-    <template v-else-if="running">
+      <span :role="problem || !message.startsWith('等音完成') ? 'alert' : 'status'">{{ notice }}</span>
+    </button>
+    <div v-else-if="running" class="live">
+      <span class="status" :title="progress">{{ progress }}</span>
       <span
         role="meter"
         aria-label="麦克风电平"
@@ -637,14 +754,13 @@ onBeforeUnmount(() => {
         class="level"
         ><i :style="{ transform: 'scaleX(' + Math.max(0, (inputDb + 72) / 72) + ')' }"></i
       ></span>
-      <span class="status" :title="progress">{{ progress }}</span>
-    </template>
+    </div>
     <button
       v-else-if="selectedError && !commentary?.check"
       class="status issue"
       aria-haspopup="dialog"
       :title="noteDetails(selectedError) + ' · ' + noteAdvice(selectedError)"
-      @click="openPanel('report')"
+      @click="openReport"
     >
       <span class="full">第 {{ selectedError.index + 1 }} 音 · {{ noteDetails(selectedError) }}</span>
       <span class="brief">{{ noteSummary(selectedError) }}</span>
@@ -653,65 +769,66 @@ onBeforeUnmount(() => {
       v-else-if="commentary"
       class="status critique-lead"
       aria-haspopup="dialog"
-      @click="openPanel('report')"
+      @click="openReport"
       :title="[commentary.observation, commentary.suggestion].join(' ')"
     >
       {{ hint || (commentary.focus && !commentary.check ? commentary.observation : commentary.title) }}
     </button>
     <span
       v-else
-      class="status"
+      class="status prompt"
       :title="(hint || prompt) + ' · 设备补偿 ' + lag + ' ms · 可在录音回放校准'"
-      >{{ hint || prompt }}</span
     >
+      <template v-if="hint">{{ hint }}</template>
+      <template v-else>
+        <span class="full">{{ prompt }}</span>
+        <span class="brief">{{ shortPrompt }}</span>
+      </template>
+    </span>
     <label
-      v-if="mode !== '等音慢练' && !running && !pending"
+      v-if="mode !== '等音慢练' && !busy"
       title="开麦评分时请戴耳机，避免麦克风收进节拍声。"
-      class="ears"
+      class="choice ears"
+      :class="{ on: headphones }"
     >
-      <input type="checkbox" aria-label="耳机节拍" v-model="headphones" />耳机节拍
+      <input
+        type="checkbox"
+        aria-label="耳机节拍"
+        v-model="headphones"
+        @change="headphones && emit('enableHeadphones')"
+      />
+      <Headphones :size="15" /><span>耳机节拍</span>
     </label>
-    <template v-if="result">
-      <button class="compact quick" v-if="weak" @click="retry(weak.left, weak.right)">
-        重练薄弱段 · 第 {{ weak.bar }} 小节
-      </button>
-      <button class="compact quick" v-if="repair" @click="correct">
-        纠错慢练 {{ repair.bpm }} BPM
-      </button>
-      <button
-        class="compact details"
-        aria-label="演奏点评"
-        @click="openPanel('report')"
-        aria-haspopup="dialog"
-        title="查看演奏点评与逐音反馈"
-      >
-        <AudioLines :size="15" /><span>演奏点评</span>
-      </button>
-      <button class="icon" @click="clear" aria-label="收起评分" title="清除谱上标记">
-        <X :size="15" />
-      </button>
-    </template>
+    <button v-if="result" class="icon" @click="clear" aria-label="收起评分" title="清除谱上标记">
+      <X :size="15" />
+    </button>
     <dialog
       v-if="panel"
       ref="dialog"
-      :aria-label="panel === 'speed' ? '提速设置' : '本次反馈'"
+      :aria-label="panel === 'report' ? '本次反馈' : panelTitle"
       class="judge-dialog"
       @cancel.prevent="dismiss"
       @click.self="dismiss"
     >
       <section>
         <div class="headline">
-          <h3>{{ panel === 'speed' ? '提速设置' : '演奏点评' }}</h3>
+          <h3>{{ panelTitle }}</h3>
           <button
             class="icon"
-            :aria-label="panel === 'speed' ? '关闭提速设置' : '关闭反馈'"
+            :aria-label="panel === 'report' ? '关闭反馈' : '关闭' + panelTitle"
             autofocus
             @click="dismiss"
           >
             <X :size="18" />
           </button>
         </div>
-        <template v-if="panel === 'speed'">
+        <template v-if="panel === 'notice'">
+          <div>{{ notice }}</div>
+          <div v-if="problem.startsWith('麦克风未获授权')" class="controls">
+            <button class="compact" @click="withoutMic">改为免麦跟练</button>
+          </div>
+        </template>
+        <template v-else-if="panel === 'speed'">
           <div class="controls">
             <label
               >起始速度
@@ -749,9 +866,25 @@ onBeforeUnmount(() => {
           <div class="controls">
             <strong v-if="!commentary?.check">本段 {{ result.score }} 分</strong>
             <span>{{ result.bpm }} BPM{{ voice ? ' · ' + vocalLabel(result) : '' }}</span>
-            <small>{{
+            <small v-if="book.recorded">本遍评分已留在本机，录音需单独保存。</small>
+            <small v-else-if="commentary?.check">待核对的结果不计入练习回顾。</small>
+            <small v-else>{{
               $slots.recording ? '保存录音不会保存点评。' : '仅显示本次反馈，关闭后不保存。'
             }}</small>
+          </div>
+          <div class="controls report-actions" v-if="!commentary?.check && book.latest">
+            <button
+              v-if="book.canStore"
+              class="compact"
+              :disabled="book.busy || book.recorded"
+              @click="book.save()"
+            >
+              {{ book.recorded ? '评分已保存' : '保存本次评分' }}
+            </button>
+            <button v-else class="compact" @click="emit('storeSheet')">先保存曲谱</button>
+            <button class="compact" @click="openHistory">练习回顾</button>
+            <small v-if="book.enabled">本曲已开启自动记录</small>
+            <small v-if="book.error" role="alert">{{ book.error }}</small>
           </div>
           <slot name="recording" />
           <div
@@ -786,9 +919,13 @@ onBeforeUnmount(() => {
                 {{ playingIndex === focusClip.index ? '停止回听' : '回听这一处' }}
               </button>
               <button class="compact" @click="locate(commentary.focus.index)">回到谱面定位</button>
+              <button class="compact" v-if="weak" @click="retry(weak.left, weak.right)">
+                重练薄弱段 · 第 {{ weak.bar }} 小节
+              </button>
               <button v-if="repair" @click="correct" class="compact">
                 纠错慢练 {{ repair.bpm }} BPM
               </button>
+              <button v-if="repair" @click="practice" class="compact">专项练习</button>
             </div>
           </PerformanceComment>
           <div
@@ -856,8 +993,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .judge,
 .voice-line,
-.judge .ears,
-.judge .report,
+.judge .choice,
 .judge button,
 .controls,
 .controls label,
@@ -867,18 +1003,18 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .judge {
-  height: 40px;
+  height: 42px;
+  gap: 6px;
   min-width: 0;
   color: var(--ink);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  container-type: inline-size;
+  container: judge / inline-size;
 }
 .judge button,
 .judge label,
-.voice-line,
-.judge .report {
+.voice-line {
   flex-shrink: 0;
 }
 .judge button,
@@ -888,48 +1024,90 @@ onBeforeUnmount(() => {
 }
 .judge .compact,
 .judge .icon,
-.voice-line select,
+.judge .choice,
 .controls input {
-  height: 29px;
+  height: 30px;
   padding: 3px 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
   color: inherit;
   background: var(--surface);
 }
-.voice-line select {
-  max-width: 101px;
-  padding: 3px 5px;
-}
 .judge .compact {
   gap: 5px;
   color: var(--green);
 }
 .judge .icon {
-  width: 29px;
+  width: 30px;
   padding: 0;
 }
-.judge button:enabled:hover {
+.judge button:enabled:hover,
+.judge .choice:hover {
   border-color: var(--green);
 }
-.judge label {
+.judge-dialog label {
   min-height: 0;
   border: none;
   margin: 0;
   gap: 5px;
 }
-.ears input {
+.voice-line {
+  gap: 5px;
+}
+.judge .choice {
+  position: relative;
+  min-height: 0;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
   margin: 0;
-  accent-color: var(--green);
+  font-weight: 550;
+}
+.judge .choice :is(select, input) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.judge .choice:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.choice.register,
+.choice.transpose {
+  width: 84px;
+}
+.choice .short {
+  display: none;
+}
+.choice.ears {
+  width: 88px;
+  color: var(--muted);
+}
+.choice.ears.on {
+  background: var(--sea);
+  border-color: var(--green);
+  color: var(--green);
+}
+.judge .ramp {
+  width: 194px;
+  padding: 0;
 }
 .voice-line b,
-.judge .report b,
 .judge-dialog strong {
   color: var(--green);
 }
 .judge .report {
-  background: transparent;
-  padding: 0;
+  /* The shared results button displays the score. Keep the live announcement here. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .judge .status {
   min-width: 0;
@@ -940,11 +1118,21 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   color: var(--muted);
 }
+.voice-line .target {
+  width: 66px;
+}
 .voice-line .sounding {
-  min-width: 114px;
+  width: 132px;
+}
+.live {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 .pitch-trace {
-  flex: 0 0 clamp(100px, 22%, 188px);
+  flex: 0 0 clamp(100px, 26%, 168px);
   height: 32px;
   min-width: 0;
   background: var(--surface);
@@ -963,7 +1151,8 @@ onBeforeUnmount(() => {
   background: var(--line);
 }
 .level {
-  flex: 0 0 clamp(44px, 7%, 78px);
+  width: min(100%, 132px);
+  height: 4px;
 }
 .level i,
 .track i {
@@ -976,12 +1165,23 @@ onBeforeUnmount(() => {
 .level i {
   transition: transform 70ms linear;
 }
-.judge .issue {
-  color: var(--green);
+.judge .issue,
+.judge .prompt {
   container-type: inline-size;
 }
-.judge .issue .brief {
+.judge .issue {
+  color: var(--green);
+}
+.judge .brief {
   display: none;
+}
+@container (width < 155px) {
+  .judge .prompt .brief {
+    display: inline;
+  }
+  .judge .prompt .full {
+    display: none;
+  }
 }
 @container (width < 340px) {
   .judge .issue .brief {
@@ -992,6 +1192,7 @@ onBeforeUnmount(() => {
   }
 }
 .judge .issue:hover,
+.judge .notice:hover,
 .judge .critique-lead:hover {
   text-decoration: underline;
 }
@@ -1001,37 +1202,67 @@ onBeforeUnmount(() => {
 :root[data-theme='night'] .judge [role='alert'] {
   color: #ffbfa3;
 }
-.judge .status:only-child {
-  white-space: normal;
-}
-@container (width < 1170px) {
-  .judge.vocal.smart .quick {
+@container judge (width < 730px) {
+  .judge.vocal .ramp {
+    width: 128px;
+  }
+  .judge.vocal .ramp .extra {
     display: none;
   }
 }
-@container (width < 975px) {
-  .judge.smart .quick,
-  .judge.vocal .quick {
+@container judge (width < 560px) {
+  .judge .ramp {
+    width: 128px;
+  }
+  .judge .ramp .extra {
+    display: none;
+  }
+  .judge.vocal .ramp {
+    width: 30px;
+  }
+  .judge.vocal .ramp span {
     display: none;
   }
 }
-@container stand (width < 875px) {
-  .judge {
-    gap: 4px;
+@container judge (width < 480px) {
+  .judge .ears {
+    width: 30px;
+  }
+  .judge .ears span,
+  .choice .long {
+    display: none;
+  }
+  .choice.register {
+    width: 60px;
+  }
+  .choice.transpose {
+    width: 48px;
+  }
+  .choice .short {
+    display: inline;
+    font-size: 12px;
   }
 }
-@container (width < 875px) {
-  .judge.vocal.smart.reviewing .ramp .extra,
-  .judge.vocal.smart.reviewing .details span {
+@container judge (width < 400px) {
+  .judge:not(.scoring) .target span,
+  .sounding span {
     display: none;
+  }
+  .judge:not(.scoring) .target {
+    width: 33px;
+  }
+  .voice-line .sounding {
+    width: 66px;
   }
 }
-@container (width < 780px) {
-  .judge .quick {
-    display: none;
+@container judge (width < 320px) {
+  .pitch-trace {
+    flex-basis: 26%;
   }
-  .judge.vocal .ramp svg {
-    display: none;
+  .voice-line .target,
+  .voice-line .sounding {
+    width: 60px;
+    font-size: 12px;
   }
 }
 .judge-dialog {

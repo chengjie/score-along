@@ -76,14 +76,14 @@ export async function toolsSmoke(page, click, shot) {
     await page.getByLabel('曲谱难度').selectOption('高级')
     await page.locator('.tile').filter({ hasText: '平安夜' }).first().click()
     await click('练习工具')
-    await page.locator('summary').filter({ hasText: '曲目与分段' }).click()
+    await click('分段练习')
     await field('分句长度').selectOption('1')
     const sections = page.getByRole('button', { name: /第 .* 段 · 小节/ })
     const single = await sections.count()
     await field('分句长度').selectOption('4')
     assert(single > (await sections.count()))
     await sizes('score-sections')
-    await page.getByText(/已有伴奏音频同步/).click()
+    await click('伴奏与回听')
     await page.getByLabel('选择伴奏音频').setInputFiles({
       name: 'guide.wav',
       mimeType: 'audio/wav',
@@ -99,7 +99,7 @@ export async function toolsSmoke(page, click, shot) {
     await click('暂停')
     assert(await page.locator('.score audio').evaluate((a) => a.paused))
     await click('练习工具')
-    await page.getByText(/已有伴奏音频同步/).click()
+    await click('伴奏与回听')
     await click('移除伴奏')
     assert.equal(await page.locator('.score audio').getAttribute('src'), null)
     const note = (s, chord = '', voice = 1) =>
@@ -118,8 +118,10 @@ export async function toolsSmoke(page, click, shot) {
       note('G', '', 2) +
       '</measure></part></score-partwise>'
     const f = { name: '和弦.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) }
+    await click('曲谱选项')
     await page.getByLabel('选择 MusicXML').setInputFiles(f)
     await click('练习工具')
+    await click('伴奏与回听')
     await page.locator('summary').filter({ hasText: '其他声部' }).click()
     await page.getByText('啊 mf', { exact: true }).first().waitFor()
     await page
@@ -127,6 +129,7 @@ export async function toolsSmoke(page, click, shot) {
       .first()
       .waitFor()
     await sizes('parts')
+    await click('曲谱选项')
     await click('简谱与五线谱编辑')
     await click('载入当前谱副本')
     await page.getByText('和弦、歌词、表情与附加声部').click()

@@ -3,6 +3,7 @@ mod update;
 mod backup;
 mod input;
 mod midi;
+mod metronome;
 mod storage;
 use rusqlite::Connection;
 use std::sync::Mutex;
@@ -59,6 +60,7 @@ fn main() {
             const fail = (cause) => window.__TAURI_INTERNALS__.invoke("mounted", {failure: String(cause).slice(0,300)})
             window.addEventListener("error", e => fail(e.message || "script unavailable"))
             window.addEventListener("unhandledrejection", e => fail(e.reason))
+            if (new URLSearchParams(location.search).get("metronome") === "mini") return
             setTimeout(() => {
               if (!document.querySelector("main h1")) fail("Workspace failed to mount")
             }, 10000)
@@ -66,7 +68,15 @@ fn main() {
         "#);
     }
     builder
-        .on_page_load(|_, _| vocal::clear())
+        .on_page_load(|webview, page| {
+            if webview.label() == "main" {
+                vocal::clear();
+                if matches!(page.event(), tauri::webview::PageLoadEvent::Started) {
+                    let _ = metronome::close(webview.app_handle());
+                }
+            }
+        })
+        .on_window_event(metronome::window_event)
         .setup(|app| {
             let models = if cfg!(debug_assertions) {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models")
@@ -111,6 +121,8 @@ fn main() {
             backup::export_harp,
             backup::restore_backup,
             history,
+            metronome::metronome_window,
+            metronome::metronome_relay,
             verifying,
             mounted,
             input::capture_devices,

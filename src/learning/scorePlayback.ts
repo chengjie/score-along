@@ -1,9 +1,16 @@
 import type { DemoVoice } from './demo'
 import type { PhraseRecorder } from './phraseRecorder'
 import { prepareInput } from './tape'
-import type { Division, MeterBeat, MeterTick, ScoreMeter } from './scoreMeter'
+import {
+  countInBeats,
+  type Division,
+  type MeterBeat,
+  type MeterTick,
+  type ScoreMeter,
+} from './scoreMeter'
 
 type Meter = ScoreMeter
+const epsilon = 1e-9
 export const modes = { free: '自由读谱', demo: '示范跟奏', beat: '节拍跟奏', challenge: '静默挑战' }
 export type PracticeMode = keyof typeof modes
 export const clicks = { wood: '木鱼', tap: '轻敲', tick: '短响' }
@@ -21,6 +28,9 @@ export type Rhythm = {
 }
 const volume = (v: unknown, otherwise: number) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100 ? v : otherwise
+export const defaultClickVolume = 65
+export const defaultDemoVolume = 85
+
 export function readRhythm(raw: string | null): Rhythm {
   let data
   try {
@@ -34,16 +44,15 @@ export function readRhythm(raw: string | null): Rhythm {
     division: [1, 2, 3, 4].includes(data?.division) ? data.division : 1,
     lead: ['bar', 'two', 'off'].includes(data?.lead) ? data.lead : 'bar',
     click: typeof data?.click === 'string' && Object.hasOwn(clicks, data.click) ? data.click : 'wood',
-    volume: volume(data?.volume, 65),
-    demoVolume: volume(data?.demoVolume, 85),
+    volume: volume(data?.volume, defaultClickVolume),
+    demoVolume: volume(data?.demoVolume, defaultDemoVolume),
     voice: ['harmonica', 'piano', 'guitar', 'violin', 'flute'].includes(data?.voice)
       ? data.voice
       : 'auto',
   }
 }
 export function leadLength(meter: Meter, position: number, lead: Rhythm['lead']) {
-  const bar = meter.countLength(position)
-  return lead === 'off' ? 0 : lead === 'two' ? Math.min(2 * meter.at(position, 0).unit, bar) : bar
+  return lead === 'off' ? 0 : meter.countLength(position, lead === 'two' ? 2 : Infinity)
 }
 export function silentBar(bar: number) {
   return bar % 4 >= 2
@@ -54,9 +63,12 @@ export type PlayerFrame = {
   lead: number
   meter: MeterBeat
   silent: boolean
+  // The audio queue can be ready before the first count-in or score beat is due.
+  beforeFirstTick: boolean
   // During the gap the cursor is already at the start of the next pass.
   restRemaining?: number
 }
+export type GradingClock = { origin: number; output?: AudioContext }
 type ClockOptions = {
   meter: Meter
   rhythm: Rhythm
@@ -70,6 +82,7 @@ type ClockOptions = {
   lead: number
   firstBar?: number
   originMs?: number
+  sharedOutput?: AudioContext
   recorder?: PhraseRecorder
   load?: (context: AudioContext, alive: () => boolean) => Promise<DemoVoice>
 }
@@ -92,26 +105,30 @@ export function locate(
   period = 1,
 ): PlayerFrame {
   const q = start + Math.max(0, elapsed)
-  const lap = Math.floor(q / cycle)
-  const position = q - lap * cycle
-  if (cycle > meter.length && position >= meter.length) {
+  // Converting seconds back to beats can leave a downbeat a few ulps
+  // short of the join. Advance the bar, note and lap on the same frame.
+  const lap = Math.floor((q + epsilon) / cycle)
+  const position = Math.max(0, q - lap * cycle)
+  if (cycle > meter.length && position >= meter.length - epsilon) {
     return {
       lap: lap + 1,
       position: 0,
       meter: meter.at(0, lap + 1),
       lead: 0,
       silent: false,
+      beforeFirstTick: false,
       restRemaining: (cycle - position) * period,
     }
   }
-  const counting = elapsed < 0 && lead > 0
+  const counting = elapsed < -epsilon && lead > 0
   const current = counting
     ? meter.countAt(position, Math.max(0, lead + elapsed))
     : meter.at(position, lap)
   return {
     position,
     lap,
-    lead: counting ? Math.ceil(Math.min(-elapsed, lead) / current.unit) : 0,
+    beforeFirstTick: elapsed < -lead - epsilon,
+    lead: counting ? countInBeats(lead, current.unit) - current.beat + 1 : 0,
     meter: current,
     silent: !counting && challenge && silentBar(current.bar - firstBar),
   }
@@ -168,6 +185,7 @@ export class ScorePlayer {
   private origin = 0
   private anchor = 0
   private queued = 0
+  private clicksQueued = 0
   private finish = 0
   private recordingEnd = Infinity
   private connecting?: PhraseRecorder
@@ -221,8 +239,10 @@ export class ScorePlayer {
       // Silent grading needs no output device. For normal practice keep the
       // clock ready for live mute/unmute without changing the playhead.
       if (o.originMs === undefined || o.rhythm.audible) {
-        const c = (this.context = new AudioContext())
-        await c.resume()
+        // Scoring already has a running input context. Opening a second
+        // device here can consume the entire lead time of its first click.
+        const c = (this.context = o.sharedOutput ?? new AudioContext())
+        if (!o.sharedOutput) await c.resume()
         if (this.stopped) return
         if (o.originMs === undefined && !o.recorder) void prepareInput(c)
         if (o.recorder) {
@@ -252,6 +272,7 @@ export class ScorePlayer {
     this.last = this.now()
     this.origin = this.last + delay
     this.queued = this.anchor - Math.min(lead, Math.max(0, delay / this.period))
+    this.clicksQueued = this.queued
     // Never schedule an extra rest or a downbeat after the final pass.
     // Use the same multiplication as scheduleRange so a rounding tail of a
     // triplet-length selection cannot schedule the first tick of an extra pass.
@@ -333,16 +354,17 @@ export class ScorePlayer {
       this.ready &&
       rebase &&
       o.recorder?.pendingTail &&
-      this.anchor + offset >= Math.min(this.finish, this.recordingEnd)
+      this.anchor + offset >= Math.min(this.finish, this.recordingEnd) - epsilon
     )
       return
     const prior = this.ready && rebase ? this.cursor(offset) : undefined
     const oldRest = this.rest
+    const unmuting = !o.rhythm.audible && rhythm.audible
     Object.assign(o, { bpm, loop, rhythm, repeatCount, restSeconds })
     if (!this.ready) return
     if (prior) {
       if (
-        this.anchor + offset >= this.finish ||
+        this.anchor + offset >= this.finish - epsilon ||
         (prior.restRemaining && !loop) ||
         (loop && prior.lap >= this.repeats)
       ) {
@@ -362,6 +384,12 @@ export class ScorePlayer {
       this.levels()
       if (offset < 0 && o.lead > 0)
         this.leadTicks = o.meter.countTicks(this.anchor % this.cycle, rhythm.division)
+      if (unmuting) {
+        // The demo may already be queued across the next downbeat. Fill
+        // only the missing clicks, never a past beat or an old live click.
+        this.clicksQueued = Math.max(this.clicksQueued, this.anchor + offset)
+        this.scheduleClicks(this.queued)
+      }
     }
   }
   private click(tick: MeterTick, absolute: number) {
@@ -378,42 +406,52 @@ export class ScorePlayer {
     source.connect(gain).connect(this.clicks)
     source.start(Math.max(ctx.currentTime, at))
   }
-  private schedule(end: number) {
+  private scheduleClicks(end: number) {
     const { meter, lead, rhythm } = this.options
-    if (end <= this.queued) return
-    if (this.queued < this.anchor) {
+    const begin = this.clicksQueued
+    if (!rhythm.audible || end <= begin) return
+    if (begin < this.anchor) {
       for (const tick of this.leadTicks) {
         const q = this.anchor - lead + tick.time
-        if (tick.time < lead && q >= this.queued - 1e-9 && q < end - 1e-9) this.click(tick, q)
+        if (tick.time < lead - epsilon && q >= begin - epsilon && q < end - epsilon) this.click(tick, q)
       }
     }
     const cycle = this.cycle
-    scheduleRange(cycle, Math.max(this.anchor, this.queued), end, (lap, a, b) => {
-      b = Math.min(meter.length, b)
-      if (a >= b) return
-      const start = lap * cycle
-      if (rhythm.audible) {
-        for (const tick of meter.ticks(a, b, rhythm.division)) {
-          if (
-            rhythm.mode === 'challenge' &&
-            silentBar(tick.bar + lap * meter.bars - (this.options.firstBar ?? 0))
-          )
-            continue
-          this.click(tick, start + tick.time)
-        }
+    scheduleRange(cycle, Math.max(this.anchor, begin), end, (lap, a, b) => {
+      // A selected onset can round just past the beat after a triplet.
+      // Only widen the entrance. Adjacent queue windows must not overlap.
+      const from = begin <= this.anchor ? Math.max(0, a - epsilon) : a
+      for (const tick of meter.ticks(from, b, rhythm.division)) {
+        if (
+          rhythm.mode === 'challenge' &&
+          silentBar(tick.bar + lap * meter.bars - (this.options.firstBar ?? 0))
+        )
+          continue
+        this.click(tick, lap * cycle + tick.time)
       }
-      if (this.notes && this.voice) {
-        this.voice.schedule(
+    })
+    this.clicksQueued = end
+  }
+  private schedule(end: number) {
+    if (end <= this.queued) return
+    this.scheduleClicks(end)
+    const cycle = this.cycle
+    const { voice, notes } = this
+    if (voice && notes)
+      scheduleRange(cycle, Math.max(this.anchor, this.queued), end, (lap, a, b) => {
+        b = Math.min(this.options.meter.length, b)
+        if (a >= b) return
+        const start = lap * cycle
+        voice.schedule(
           a,
           b,
           this.origin + (start - this.anchor) * this.period,
           this.period,
-          this.notes,
+          notes,
           this.resume,
         )
         this.resume = false
-      }
-    })
+      })
     this.queued = end
   }
   private tick = () => {
@@ -433,7 +471,7 @@ export class ScorePlayer {
         (!this.options.recorder || (current < end && (this.options.rhythm.audible || this.voice)))
       )
         return this.fail()
-      if (current >= end) {
+      if (current >= end - epsilon) {
         const pendingTail = this.options.recorder?.pendingTail
         if (pendingTail) {
           if ((current - end) * this.period >= pendingTail)
@@ -469,7 +507,8 @@ export class ScorePlayer {
     this.connecting = undefined
     this.options.recorder?.stop()
     this.disconnect()
-    if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {})
+    if (this.context && !this.options.sharedOutput && this.context.state !== 'closed')
+      void this.context.close().catch(() => {})
     this.buffers.clear()
   }
 }

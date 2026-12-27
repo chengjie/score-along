@@ -1,0 +1,163 @@
+import { critique } from './critique'
+import type { NoteResult } from './follow'
+import type { PracticeReview } from './practiceReview'
+import type { Step } from './score'
+import { noteAdvice, scoreBreakdown } from './scoreFeedback'
+import { sameVocalSettings } from './vocalShift'
+
+export function mismatch(a: PracticeReview, b: PracticeReview): string {
+  if (a.sheet !== b.sheet) return '曲谱不同'
+  if (a.version !== b.version) return '谱本或声部不同'
+  if (a.instrument !== b.instrument) return '练习对象不同'
+  if (a.left !== b.left || a.right !== b.right) return '选段不同'
+  if (a.bpm !== b.bpm) return '速度不同'
+  if (a.mode !== b.mode) return '评分模式不同'
+  if (a.a4 !== b.a4) return '标准音不同'
+  if (a.tolerance !== b.tolerance) return '音准容差不同'
+  if (a.instrument === 'voice' && !sameVocalSettings(a, b)) return '人声音区或移调不同'
+  if (a.instrument === 'harmonica' && a.topD !== b.topD) return '口琴末孔设置不同'
+  return ''
+}
+
+// Reapply the same signal and alignment checks as the live score report.
+// Callers supply the steps of the matching sheet version.
+export function reliable(steps: Step[], row: PracticeReview): boolean {
+  return (
+    row.left >= 0 &&
+    row.right < steps.length &&
+    row.notes[0]?.index === row.left &&
+    row.notes.at(-1)?.index === row.right &&
+    // The archive can check measurement fields but needs this score version
+    // to distinguish a missing attack from an intentional silent placeholder.
+    row.notes.every((n) => {
+      const rest = steps[n.index]?.midi === null
+      const missed = n.issues.includes('漏音')
+      return rest ? n.cents === null && !missed : missed === (n.cents === null)
+    }) &&
+    !critique(steps, row.notes, { ...row, source: 'live' }).check
+  )
+}
+
+// A tie copies pitch/timing issues to its continuations. Extra attacks still
+// belong to the written position that heard them, even in silence.
+function issuesAt(steps: Step[], left: number, note: NoteResult) {
+  const step = steps[note.index]
+  return step.midi === null || (note.index > left && step.tieIn)
+    ? note.issues.filter((issue) => issue === '多奏')
+    : [...note.issues].sort()
+}
+
+export function compareReviews(steps: Step[], previous: PracticeReview, current: PracticeReview) {
+  if (
+    previous.id === current.id ||
+    mismatch(previous, current) ||
+    !reliable(steps, previous) ||
+    !reliable(steps, current)
+  )
+    return
+  const changes: { index: number; before: string[]; after: string[] }[] = []
+  for (const [i, note] of previous.notes.entries()) {
+    const before = issuesAt(steps, previous.left, note)
+    const after = issuesAt(steps, current.left, current.notes[i])
+    if (before.length !== after.length || before.some((issue, j) => issue !== after[j]))
+      changes.push({ index: note.index, before, after })
+  }
+  return {
+    before: scoreBreakdown(steps, previous.notes),
+    after: scoreBreakdown(steps, current.notes),
+    delta: current.score - previous.score,
+    changes,
+  }
+}
+
+export type WeakSpot = {
+  index: number
+  issue: string
+  hits: number
+  total: number
+  days: number
+  last: number
+  observations: { time: number; hit: boolean }[]
+  resolved: boolean
+  advice: string
+}
+
+function recentReviews(steps: Step[], rows: PracticeReview[], now: number) {
+  // Use local calendar dates, including today, across daylight saving changes.
+  const start = new Date(now)
+  start.setDate(start.getDate() - 29)
+  start.setHours(0, 0, 0, 0)
+  const candidates = rows
+    .filter((r) => r.time >= start.getTime() && r.time <= now && !mismatch(rows[0], r))
+    .sort((a, b) => b.time - a.time)
+  const cohort: PracticeReview[] = []
+  const seen = new Set<string>()
+  for (const r of candidates) {
+    if (seen.has(r.id) || !reliable(steps, r)) continue
+    seen.add(r.id)
+    cohort.push(r)
+    if (cohort.length === 10) break
+  }
+  return cohort
+}
+
+// Missing an attack cannot prove better intonation. A change from late to
+// early is not a reliable recovery in that dimension either.
+function corrected(note: NoteResult, issue: string) {
+  if (note.issues.includes('漏音')) return false
+  if (issue === '多奏') return !note.issues.includes('多奏')
+  if (note.cents === null || note.delay === null || note.duration <= 0) return false
+  if (issue === '漏音') return true
+  if (issue === '抢拍' || issue === '拖拍')
+    return !note.issues.some((i) => i === '抢拍' || i === '拖拍')
+  if (issue === '时值短' || issue === '时值长')
+    return !note.issues.some((i) => i === '时值短' || i === '时值长')
+  return !note.issues.some((i) => i === '错音' || i === '偏低' || i === '偏高')
+}
+
+export function weakSpots(steps: Step[], rows: PracticeReview[], now: number) {
+  const cohort = recentReviews(steps, rows, now)
+  const total = cohort.length
+  const days = new Set(cohort.map((r) => new Date(r.time).toDateString())).size
+  const spots: WeakSpot[] = []
+  if (total < 3 || days < 2) return { total, days, spots }
+  const left = cohort[0].left
+  for (const [i, { index }] of cohort[0].notes.entries()) {
+    const counts = new Map<string, PracticeReview[]>()
+    for (const row of cohort) {
+      // Multiple extras at the same index in one take are one observation.
+      for (const issue of new Set(issuesAt(steps, left, row.notes[i]))) {
+        const hits = counts.get(issue) ?? []
+        hits.push(row)
+        counts.set(issue, hits)
+      }
+    }
+    for (const [issue, hits] of counts) {
+      if (hits.length < 3 || 2 * hits.length < total) continue
+      const dates = new Set(hits.map((r) => new Date(r.time).toDateString()))
+      if (dates.size < 2) continue
+      const resolved = cohort.slice(0, 2).every((row) => corrected(row.notes[i], issue))
+      spots.push({
+        index,
+        issue,
+        hits: hits.length,
+        total,
+        days: dates.size,
+        last: hits[0].time,
+        observations: cohort.map((r) => ({ time: r.time, hit: hits.includes(r) })).reverse(),
+        resolved,
+        advice: resolved
+          ? '最近两遍这一项已达标。'
+          : noteAdvice({ ...hits[0].notes[i], issues: [issue] }),
+      })
+    }
+  }
+  spots.sort(
+    (a, b) =>
+      Number(a.resolved) - Number(b.resolved) ||
+      b.hits - a.hits ||
+      b.last - a.last ||
+      a.index - b.index,
+  )
+  return { total, days, spots }
+}

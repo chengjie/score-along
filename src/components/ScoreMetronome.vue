@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import { Metronome, VolumeX, ChevronDown, X } from '@lucide/vue'
-import { clicks, divisions, type Rhythm } from '../learning/scorePlayback'
+import { clicks, defaultClickVolume, divisions, type Rhythm } from '../learning/scorePlayback'
 import type { MeterBeat } from '../learning/scoreMeter'
 const rhythm = defineModel<Rhythm>({ required: true })
 const props = defineProps<{
@@ -12,11 +12,13 @@ const props = defineProps<{
   preview: boolean
   silent: boolean
   scoring?: boolean
+  disabled?: boolean
+  guided?: boolean
 }>()
 const root = ref<HTMLElement>()
 const opener = ref<HTMLButtonElement>()
 const open = ref(false)
-const free = computed(() => rhythm.value.mode === 'free')
+const free = computed(() => !props.guided && rhythm.value.mode === 'free')
 const audible = computed(() => !free.value && rhythm.value.audible && rhythm.value.volume > 0)
 const meter = computed(() => props.pulse.beats + '/' + 4 / props.pulse.unit)
 function toggle() {
@@ -26,9 +28,16 @@ function toggle() {
   }
   if (free.value) return
   if (rhythm.value.volume === 0) {
-    rhythm.value.volume = 65
+    rhythm.value.volume = defaultClickVolume
     rhythm.value.audible = true
   } else rhythm.value.audible = !rhythm.value.audible
+}
+function changeVolume(event: Event) {
+  const value = (event.target as HTMLInputElement).valueAsNumber
+  rhythm.value.volume = value
+  // A drag is an explicit request for this level. Scoring uses a separate
+  // opt-in for headphone clicks, independent of the practice mute button.
+  if (!props.scoring) rhythm.value.audible = value > 0
 }
 function dismiss(event: Event) {
   if (!root.value?.contains(event.target as Node)) open.value = false
@@ -46,6 +55,7 @@ function remove() {
   document.removeEventListener('focusin', dismiss, true)
   window.removeEventListener('keydown', key, true)
 }
+watch([() => props.disabled, () => props.guided, () => props.scoring], () => (open.value = false))
 watch(open, (on) => {
   if (!on) return remove()
   document.addEventListener('pointerdown', dismiss, true)
@@ -60,16 +70,18 @@ onBeforeUnmount(remove)
     <button
       class="sound"
       :class="{ on: !scoring && audible && !silent && !preview }"
-      :disabled="free"
+      :disabled="disabled || free || preview"
       aria-label="节拍器"
       :title="
         scoring
           ? '调整预备和细分，节拍声由耳机节拍开关控制'
-          : free
-            ? '自由读谱由你控制进度'
-            : audible
-              ? '关闭节拍声'
-              : '开启节拍声'
+          : preview
+            ? '单独示范不打拍'
+            : free
+              ? '自由读谱由你控制进度'
+              : audible
+                ? '关闭节拍声'
+                : '开启节拍声'
       "
       :aria-pressed="scoring ? undefined : audible"
       @click="toggle"
@@ -78,11 +90,12 @@ onBeforeUnmount(remove)
         v-else
         :size="16"
       />
-      <span class="metro-label">节拍器</span><span>{{ meter }}</span>
+      <span class="metro-label">节拍器</span><span class="meter">{{ meter }}</span>
     </button>
     <button
       ref="opener"
       class="options"
+      :disabled="disabled || (free && !preview)"
       aria-label="节拍器设置"
       title="预备拍、细分和音量"
       :aria-expanded="open"
@@ -99,8 +112,8 @@ onBeforeUnmount(remove)
         {{
           scoring
             ? '评分只练一遍。需要听节拍时，请戴耳机并开启「耳机节拍」。'
-            : free
-              ? '自由读谱时用方向键逐音移动。'
+            : guided
+              ? '跟练前固定预备一小节，按谱面拍号打拍。'
               : rhythm.mode === 'challenge'
                 ? '两小节有声、两小节静默，循环时继续计数。'
                 : rhythm.mode === 'demo'
@@ -110,7 +123,7 @@ onBeforeUnmount(remove)
       </p>
       <label
         class="quiet-choice"
-        v-if="!scoring && (rhythm.mode === 'beat' || rhythm.mode === 'challenge')"
+        v-if="!scoring && !guided && (rhythm.mode === 'beat' || rhythm.mode === 'challenge')"
       >
         <input
           type="checkbox"
@@ -123,7 +136,12 @@ onBeforeUnmount(remove)
       </label>
       <div class="choices">
         <label
-          >预备拍<select aria-label="预备拍" v-model="rhythm.lead" :disabled="running || loading">
+          >预备拍<select
+            aria-label="预备拍"
+            :value="guided ? 'bar' : rhythm.lead"
+            :disabled="guided || running || loading"
+            @change="rhythm.lead = ($event.target as HTMLSelectElement).value as Rhythm['lead']"
+          >
             <option value="bar">一小节</option>
             <option value="two">两拍</option>
             <option value="off">不预备</option>
@@ -157,7 +175,8 @@ onBeforeUnmount(remove)
       <label class="volume"
         >节拍音量<input
           aria-label="节拍音量"
-          v-model.number="rhythm.volume"
+          :value="rhythm.volume"
+          @input="changeVolume"
           type="range"
           min="0"
           max="100"
@@ -179,19 +198,24 @@ onBeforeUnmount(remove)
 <style scoped>
 .metro {
   position: relative;
+  flex: 0 0 132px;
   display: flex;
   align-items: center;
   gap: 1px;
   white-space: nowrap;
 }
 .metro button {
-  padding: 0 8px;
-  height: 34px;
+  padding: 0;
+  height: var(--control-size);
   background: var(--surface);
   color: var(--ink);
-  border-radius: 8px 0 0 8px;
+  border-radius: 9px 0 0 9px;
   font-size: 13px;
-  gap: 6px;
+  gap: 4px;
+}
+.metro .sound {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
 }
 .metro button.on,
 .metro button:hover:enabled,
@@ -206,8 +230,8 @@ onBeforeUnmount(remove)
   opacity: 0.58;
 }
 .metro .options {
-  border-radius: 0 8px 8px 0;
-  padding: 0 5px;
+  border-radius: 0 9px 9px 0;
+  width: 25px;
 }
 .beat-settings {
   position: absolute;
@@ -232,9 +256,28 @@ onBeforeUnmount(remove)
 .beat-settings .quiet-choice input {
   flex: none;
 }
-@container stand (max-width: 900px) {
+@container stand (max-width: 940px) {
+  .metro {
+    flex-basis: 88px;
+  }
+  .metro .sound {
+    font-size: 12px;
+    gap: 3px;
+  }
   .metro-label {
     display: none;
+  }
+}
+@container stand (max-width: 780px) {
+  .metro {
+    flex-basis: 72px;
+  }
+  .metro .sound {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .metro .sound svg {
+    width: 14px;
   }
 }
 .heading,
@@ -301,20 +344,5 @@ onBeforeUnmount(remove)
 .beat-settings .volume {
   gap: 10px;
   margin: 8px 0;
-}
-@media (max-width: 1200px) {
-  .metro-label {
-    display: none;
-  }
-}
-@media (max-width: 1050px) {
-  .metro button {
-    padding: 0 5px;
-    gap: 3px;
-    font-size: 12px;
-  }
-  .metro .options {
-    padding: 0 3px;
-  }
 }
 </style>

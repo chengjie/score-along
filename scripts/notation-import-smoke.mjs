@@ -11,7 +11,7 @@ export async function notationImportSmoke(page, click) {
   const attrs = (extra = '') => '<attributes><divisions>6</divisions>' + extra + '</attributes>'
   const bar = (n, body) => '<measure number="' + n + '">' + body + '</measure>'
   async function load(name, body, error) {
-    if (await page.locator('.score.on-stand').count()) await click('练习工具')
+    if (await page.locator('.score.on-stand').count()) await click('曲谱选项')
     await page.getByLabel('选择 MusicXML').setInputFiles({
       name: name + '.musicxml',
       mimeType: 'application/xml',
@@ -145,7 +145,10 @@ export async function notationImportSmoke(page, click) {
   ])
     await load('音符错误', bar(1, attrs() + event), error)
   await load('孤立和弦', bar(1, attrs() + note()) + bar(1, note('<chord/>' + natural)), '缺少首音')
-  await page.locator('.score-title').filter({ hasText: '时间与拼写.musicxml' }).waitFor()
+  await page
+    .locator('.score-title h2[title="时间与拼写.musicxml"]')
+    .filter({ hasText: '时间与拼写' })
+    .waitFor()
 
   const gap = await load(
     '补齐休止',
@@ -193,7 +196,7 @@ export async function notationImportSmoke(page, click) {
     copy.steps.slice(-4).map((n) => n.slur),
     ['连奏起', '连奏止起', '连奏', '连奏止'],
   )
-  await click('练习工具')
+  await click('曲谱选项')
   await click('简谱与五线谱编辑')
   await click('载入当前谱副本')
   const download = page.waitForEvent('download')

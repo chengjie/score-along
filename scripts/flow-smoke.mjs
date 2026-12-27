@@ -6,7 +6,7 @@ import pkg from '../package.json' with { type: 'json' }
 export async function flowSmoke(page, click, shot) {
   const field = (title) => page.getByLabel(title, { exact: true })
   const nav = page.locator('nav[aria-label="工作区"]')
-  const pages = ['我的曲谱', '演奏练习', '歌唱练习', '虚拟乐器', '乐理百科']
+  const pages = ['我的曲谱', '演奏练习', '歌唱练习', '虚拟乐器', '乐理百科', '节拍器']
   const tab = async (i) => {
     assert.equal(await nav.locator('button.active').innerText(), pages[i])
   }
@@ -120,7 +120,7 @@ export async function flowSmoke(page, click, shot) {
   await savedScore.waitFor()
   await click('返回看谱')
   assert.equal(await current.getAttribute('data-note'), '4')
-  await click('练习工具')
+  await click('曲谱选项')
   await click('用这首谱练唱')
   await page.getByRole('button', { name: '打开演奏练习' }).waitFor()
   await tab(2)

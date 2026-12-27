@@ -91,7 +91,7 @@ async function staffModes(page, click, shot) {
   assert.equal(await single.locator('.vf-stavetie').count(), 1)
   assert.equal(await single.locator('.vf-keysignature path').count(), 1)
   await click('多行看谱')
-  await click('练习工具')
+  await click('曲谱选项')
   const clefs = [
     ['G', 2],
     ['F', 4],
@@ -154,7 +154,7 @@ async function staffModes(page, click, shot) {
     await shot('staff-single-' + width)
   }
   await click('多行看谱')
-  await click('练习工具')
+  await click('曲谱选项')
   // Unbroken runs still need horizontal space. Keep the last note reachable.
   const dense =
     '<measure><attributes><divisions>2</divisions></attributes>' +
@@ -170,7 +170,7 @@ async function staffModes(page, click, shot) {
   assert.equal(await last.getAttribute('aria-current'), 'true')
   assert(await single.evaluate((el) => el.scrollLeft > 0))
   await click('多行看谱')
-  await click('练习工具')
+  await click('曲谱选项')
   const chord = (kind) => {
     const end = '<duration>4</duration><tie type="' + kind + '"/></note>'
     return (
@@ -192,7 +192,7 @@ async function staffModes(page, click, shot) {
     .evaluateAll((notes) => notes.map((n) => n.querySelectorAll('.vf-notehead path').length))
   assert.deepEqual(ink, [4, 2], 'both chord heads are tied without repeating accidentals')
   await shot('staff-chord-ties')
-  await click('练习工具')
+  await click('曲谱选项')
 }
 
 // Compare the engraved paths in screen coordinates. This checks the actual
@@ -283,6 +283,7 @@ export async function staffSmoke(page, click, shot) {
     .setInputFiles({ name: '谱表.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) })
   await page.getByRole('checkbox', { name: '五线谱', exact: true }).check()
   await click('练习工具')
+  await click('伴奏与回听')
   await page.locator('summary').filter({ hasText: '其他声部' }).click()
   await page.locator('.score .paper .vf-stave').nth(1).waitFor()
   assert.equal(await page.locator('.score .paper .vf-notehead').count(), 3)
@@ -312,9 +313,10 @@ export async function staffSmoke(page, click, shot) {
   await click('返回跟谱控制')
   await page.locator('.score .reader .notation input').first().uncheck()
   await click('练习工具')
+  await click('伴奏与回听')
   await page.locator('summary').filter({ hasText: '其他声部' }).click()
-  await page.locator('.score-tray .paper .numbered').first().waitFor()
-  await page.locator('.score-tray .notation input').first().check()
+  await page.locator('.practice-backing .paper .numbered').first().waitFor()
+  await page.locator('.practice-backing .notation input').first().check()
   assert.equal(await page.locator('.score .vf-stave').count(), 1)
   await checkBounds()
   await click('返回跟谱控制')
@@ -328,6 +330,7 @@ export async function staffSmoke(page, click, shot) {
   assert.equal(await mark.count(), 0)
   await lyric.check()
   await click('练习工具')
+  await click('乐器辅助')
   await click('在此音前换气')
   await click('返回跟谱控制')
   const instrument = page.getByLabel('跟谱对象', { exact: true })
@@ -381,7 +384,7 @@ export async function staffSmoke(page, click, shot) {
   }
   await instrument.selectOption('harmonica')
   await checkMark('换气')
-  await click('练习工具')
+  await click('曲谱选项')
   await click('简谱与五线谱编辑')
   await click('载入当前谱副本')
   await page.locator('.editor .vf-notehead').nth(1).waitFor()

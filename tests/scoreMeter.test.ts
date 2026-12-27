@@ -119,6 +119,31 @@ describe('跟谱节拍', () => {
     expect(m.countAt(1, 3).beat).toBe(6)
   })
 
+  it('半拍弱起或中途点选都在最后一拍的后半拍进入，保留原谱正拍', () => {
+    const steps = measures([4, 1, [0.5], '0'], [4, 1, [0.5, 3.5], '1'])
+    const full = scoreMeter(steps, 0, 2)
+    expect(full.countLength(0)).toBe(3.5)
+    expect(full.countLength(0, 2)).toBe(1.5)
+    expect(full.countLength(0.5)).toBe(4)
+    expect(full.countLength(1)).toBe(3.5)
+    expect(full.countTicks(0, 2).map((t) => t.time)).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3])
+    expect(full.ticks(0, 1, 1).map((t) => t.time)).toEqual([0.5])
+    expect(full.at(0.5 - 1e-14)).toMatchObject({ bar: 1, beat: 1 })
+    expect(full.at(0.5 - 0.001)).toMatchObject({ bar: 0, beat: 4 })
+    const selection = scoreMeter(steps, 2, 2)
+    expect(selection.countLength(0)).toBe(3.5)
+    expect(selection.at(0)).toMatchObject({ beat: 1, accent: 'strong' })
+  })
+
+  it('6/8 与三连音起点按本拍单位计算，整拍附近的浮点误差不减一拍', () => {
+    const m = scoreMeter(measures([6, 0.5, [3]]), 0, 0)
+    expect(m.countLength(0.25)).toBe(2.75)
+    expect(m.countLength(0.25, 2)).toBe(0.75)
+    expect(m.countLength(1 / 6, 2)).toBeCloseTo(2 / 3)
+    expect(m.countLength(1 - 1e-14)).toBe(3)
+    expect(m.countLength(1 + 1e-14)).toBe(3)
+  })
+
   it('相邻窗口与整段调度完全一致，连音和浮点误差不会额外触发拍点', () => {
     const steps = measures([4, 1, Array(12).fill(1 / 3)], [4, 1, [4]], [6, 0.5, [3]])
     const m = scoreMeter(steps, 1, steps.length - 1)

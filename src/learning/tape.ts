@@ -12,9 +12,25 @@ export type Tape = Item & {
   expires: number
   note: string
   sheet?: string
+  reviewId?: string
   bpm: number
   start: number
 }
+
+// Changing the alignment or the audio invalidates its original scored window.
+// Library notes, a new title and the favourite flag do not.
+export function retainedReview(saved: Tape | undefined, draft: Tape) {
+  if (
+    saved?.reviewId &&
+    saved.id === draft.id &&
+    saved.sheet === draft.sheet &&
+    saved.start === draft.start &&
+    saved.bpm === draft.bpm &&
+    saved.audio === draft.audio
+  )
+    return saved.reviewId
+}
+
 export function makeTape(
   data: Int16Array,
   title: string,

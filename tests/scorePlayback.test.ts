@@ -48,7 +48,7 @@ type Options = ConstructorParameters<typeof ScorePlayer>[0]
 
 // Drive both the monotonic clock and the audio clock without platform output.
 // A source records the scheduled onset, not the time it entered the queue.
-function setup(change: Partial<Options> = {}) {
+function setup(change: Partial<Options> = {}, shareInput = false) {
   const routes: Route[] = [],
     events: { time: number; level: Route }[] = []
   const frames = new Map<number, FrameRequestCallback>()
@@ -108,6 +108,7 @@ function setup(change: Partial<Options> = {}) {
     lead: 0,
     loop: false,
     rhythm: readRhythm(null),
+    sharedOutput: shareInput ? (ctx as unknown as AudioContext) : undefined,
     ...change,
   }
   const finish = vi.fn(),
@@ -341,6 +342,106 @@ describe('节拍设置与预备', () => {
 })
 
 describe('跟谱时钟', () => {
+  it.each([0, 4])('等音频时钟到达第一声再亮拍，预备长度 %i', async (lead) => {
+    const p = setup({ meter: meter(4), lead })
+    await p.player.start()
+    const start = p.events[0].time
+    expect(p.latest()?.beforeFirstTick).toBe(true)
+    p.tick(start - 0.001)
+    expect(p.latest()?.beforeFirstTick).toBe(true)
+    p.tick(start)
+    expect(p.latest()).toMatchObject({ beforeFirstTick: false, lead, position: 0, meter: { beat: 1 } })
+    p.advance(start + lead * 0.5)
+    expect(p.latest()).toMatchObject({ beforeFirstTick: false, lead: 0, meter: { beat: 1 } })
+    p.advance(start + (lead + 1) * 0.5 - 0.001)
+    expect(p.latest()?.meter.beat).toBe(1)
+    p.advance(start + (lead + 1) * 0.5)
+    expect(p.latest()?.meter.beat).toBe(2)
+    expect(p.onsets().slice(lead, lead + 2)).toEqual([55 + lead * 500, 555 + lead * 500])
+    p.player.stop()
+  })
+  it('三连音后点选正拍，浮点尾差不漏首声，也不提前打真正的弱起', async () => {
+    const position = 8 + 1 / 3 + 1 / 3 + 1 / 3
+    expect(position).toBeGreaterThan(9)
+    const p = setup({ meter: meter(12), position, lead: 4 })
+    await p.player.start()
+    p.advance(2.6)
+    expect(p.onsets()).toEqual([55, 555, 1055, 1555, 2055, 2555])
+    p.player.stop()
+    const q = setup({ meter: meter(12), position: 9.001 })
+    await q.player.start()
+    q.advance(0.61)
+    expect(q.onsets()).toHaveLength(1)
+    expect(q.events[0].time).toBeCloseTo(0.5545)
+    q.player.stop()
+  })
+  it('临近正式首拍开声音只补未来的节拍，不重排示范或重复打拍', async () => {
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const rhythm = { ...readRhythm(null), mode: 'demo' as const }
+    const muted = { ...rhythm, audible: false }
+    const p = setup({ meter: meter(4), lead: 4, rhythm: muted, load: async () => ({ schedule }) })
+    await p.player.start()
+    p.advance(1.955)
+    expect(p.onsets()).toEqual([])
+    expect(schedule).toHaveBeenCalled()
+    schedule.mockClear()
+    p.player.update(120, false, rhythm)
+    p.player.update(120, false, muted)
+    p.player.update(120, false, rhythm)
+    expect(schedule).not.toHaveBeenCalled()
+    expect(p.onsets()).toEqual([2055])
+    p.advance(2.56)
+    expect(p.onsets()).toEqual([2055, 2555])
+    p.player.stop()
+  })
+  it('循环接缝第一拍和首音同时换遍，末拍结束不闪回首音', async () => {
+    const p = setup({ meter: meter(4), lead: 4, loop: true, repeatCount: 2 })
+    await p.player.start()
+    p.advance(4.054)
+    expect(p.latest()).toMatchObject({ lap: 0, meter: { beat: 4 } })
+    p.advance(4.055)
+    expect(p.latest()).toMatchObject({ lap: 1, position: 0, meter: { beat: 1 } })
+    p.advance(6.055)
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.latest()).toMatchObject({ lap: 1, meter: { beat: 4 } })
+    expect(p.onsets().filter((t) => t >= 4055)).toEqual([4055, 4555, 5055, 5555])
+  })
+  it('后半拍开练，倒数与预备声同步，示范在最后一响和正式正拍之间进入', async () => {
+    const m = meter(4)
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const lead = leadLength(m, 0.5, 'bar')
+    const p = setup({ meter: m, position: 0.5, lead, load: async () => ({ schedule }) })
+    await p.player.start()
+    for (let i = 0; i < 4; i++) {
+      p.advance(0.055 + i * 0.5)
+      expect(p.latest()).toMatchObject({ lead: 4 - i, position: 0.5, meter: { beat: i + 1 } })
+    }
+    p.advance(1.804)
+    expect(p.latest()?.lead).toBe(1)
+    p.advance(1.805)
+    expect(p.latest()).toMatchObject({ lead: 0, meter: { beat: 1 } })
+    const [begin, , origin, period] = schedule.mock.calls[0]
+    expect(origin + begin * period).toBeCloseTo(1.805)
+    p.advance(2.055)
+    expect(p.latest()).toMatchObject({ lead: 0, meter: { beat: 2 } })
+    expect(p.onsets()).toEqual([55, 555, 1055, 1555, 2055])
+    p.player.stop()
+  })
+  it('两拍预备后从三连音第二个音进入，不重复打细分拍', async () => {
+    const m = meter(4)
+    const position = 1 / 3
+    const lead = leadLength(m, position, 'two')
+    const p = setup({ meter: m, position, lead, rhythm: { ...readRhythm(null), division: 3 } })
+    await p.player.start()
+    expect(p.latest()?.lead).toBe(2)
+    p.advance(0.555)
+    expect(p.latest()?.lead).toBe(1)
+    p.advance(0.73)
+    expect(p.latest()?.lead).toBe(0)
+    p.advance(1.075)
+    expect(p.onsets().slice(0, 7)).toEqual([55, 222, 388, 555, 722, 888, 1055])
+    p.player.stop()
+  })
   it('6/8 一小节预备与首小节连续，强拍、次强拍和细分有不同力度', async () => {
     const p = setup({ meter: meter(6, 0.5), lead: 3, rhythm: { ...readRhythm(null), division: 2 } })
     await p.player.start()
@@ -480,6 +581,18 @@ describe('跟谱时钟', () => {
     expect(p.frames.size).toBe(0)
     expect(p.error).not.toHaveBeenCalled()
     expect(p.ctx.close).toHaveBeenCalledOnce()
+  })
+  it('耳机评分用已启动的采集时钟，保留第一声且结束不关闭麦克风的上下文', async () => {
+    const p = setup({ originMs: 1080, lead: 2 }, true)
+    p.ctx.resume.mockImplementationOnce(async () => p.time(0.125))
+    await p.player.start()
+    expect(p.ctx.resume).not.toHaveBeenCalled()
+    expect(p.onsets()).toEqual([80])
+    p.advance(2.1)
+    expect(p.onsets()).toEqual([80, 580, 1080, 1580])
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.ctx.close).not.toHaveBeenCalled()
+    expect(p.buses()[0].disconnected).toBe(true)
   })
   it('评分显式使用传入的单调时间，静音不启用音频输出', async () => {
     const p = setup({ originMs: 1000, lead: 2, rhythm: { ...readRhythm(null), audible: false } })

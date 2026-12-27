@@ -1,7 +1,18 @@
+<script lang="ts">
+// Bounds are inclusive indices in the whole score, even for a virtualized row.
+export type PracticePreview = {
+  left: number
+  right: number
+  targetLeft: number
+  targetRight: number
+  active?: boolean
+}
+</script>
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ChevronLeft, ChevronRight, Rows3 } from '@lucide/vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
+import CountInSpotlight, { type CountIn } from './CountInSpotlight.vue'
 import {
   Accidental,
   Barline,
@@ -18,7 +29,7 @@ import {
   Tuplet,
 } from 'vexflow/bravura'
 import type { Step } from '../learning/score'
-import { noteSpace, paperColumns } from '../learning/paperRows'
+import { noteSpace, paperColumns, startsMeasure } from '../learning/paperRows'
 import {
   numberBeams,
   staffArcs,
@@ -71,8 +82,10 @@ const props = defineProps<{
   picking?: boolean
   judging?: boolean
   preview?: ScoreSpan
+  practicePreview?: PracticePreview
   steps: Step[]
   current: number
+  countdown?: CountIn
   left: number
   right: number
   errors?: Record<number, string>
@@ -99,6 +112,15 @@ const { gestures, beforeClick, preview } = useScoreSelection(
 )
 const area = computed(() => props.preview ?? preview.value)
 const globalIndex = (i: number) => (props.rowStart ?? 0) + i
+const previewNote = computed(() =>
+  props.practicePreview?.active ? undefined : props.practicePreview?.targetLeft,
+)
+function practiceRole(i: number) {
+  const span = props.practicePreview
+  const index = globalIndex(i)
+  if (!span || index < span.left || index > span.right) return
+  return index >= span.targetLeft && index <= span.targetRight ? 'target' : 'context'
+}
 function highlighted(i: number) {
   const range = area.value
   return !!range && globalIndex(i) >= range.left && globalIndex(i) <= range.right
@@ -111,11 +133,25 @@ const host = ref<HTMLElement>(),
 const measuredWidth = ref(800)
 const width = computed(() => (props.rowMode && props.rowWidth ? props.rowWidth : measuredWidth.value))
 const chunks = computed(() => staffChunks(props.steps, props.rowMode))
+const pageSize = computed(() => (pageMode.value ? 2 : 4))
+// A transition between two pages is hard to see in single-line mode. Break
+// before its first measure so that both sides can be read together.
+const practiceBreak = computed(() => {
+  const span = props.practicePreview
+  if (!props.singleReader || !span) return -1
+  const first = chunks.value.findIndex((g) => g.includes(span.targetLeft))
+  const next = first - (first % pageSize.value) + pageSize.value
+  return chunks.value[next]?.[0] <= span.targetRight ? first : -1
+})
 const pages = computed(() => {
-  const size = pageMode.value ? 2 : 4
-  return Array.from({ length: Math.ceil(chunks.value.length / size) }, (_, i) =>
-    chunks.value.slice(i * size, i * size + size),
-  )
+  const result: number[][][] = []
+  for (let i = 0; i < chunks.value.length;) {
+    const end = i + pageSize.value
+    const next = practiceBreak.value > i ? Math.min(end, practiceBreak.value) : end
+    result.push(chunks.value.slice(i, next))
+    i = next
+  }
+  return result
 })
 const visible = computed(() => (props.rowMode ? chunks.value : (pages.value[page.value] ?? [])))
 const spellings = computed(() => {
@@ -141,6 +177,11 @@ type Anchor = {
   markScale?: number
 }
 const positions = ref<Anchor[]>([])
+type MeasureBox = { first: number; last: number; x: number; y: number; width: number; height: number }
+const measures = ref<MeasureBox[]>([])
+const startBar = computed(() =>
+  measures.value.find((box) => box.first <= props.current && props.current <= box.last),
+)
 // The first note of a system can stay the same when zoom or a resize moves
 // its last measure to the next line. Vue reuses that row until the post-flush
 // engraving pass, so its old hit targets must not index past the new slice.
@@ -187,10 +228,12 @@ function noteLabel(i: number) {
     (step.tuplet === 3 ? '，三连音' : '')
   if (!props.instrument) return title
   const grade = props.feedback?.[globalIndex(i)]
+  const role = practiceRole(i)
   return [
     title,
     step.bar + ' 小节',
     writtenLength(step.length) + ' ♩',
+    role === 'target' ? '专项练习目标' : role === 'context' ? '练习前后文' : '',
     step.tieIn ? '保持延音' : step.tieOut ? '延音开始' : '',
     step.slur ? '圆滑线（' + step.slur + '）' : '',
     upperMarks.value[i] === '换气' ? '此音前换气' : '',
@@ -199,11 +242,15 @@ function noteLabel(i: number) {
       : noteGuide(step, props.instrument, props.shift, props.freeOctave),
     captions.value[i],
     props.flags?.[globalIndex(i)]?.text,
-    outside(i) && selectable.value ? '当前选段外，双击可切换至本小节' : '',
+    previewNote.value !== undefined
+      ? '点击选择练习位置'
+      : outside(i) && selectable.value
+        ? '当前选段外，双击可切换至本小节'
+        : '',
     props.errors?.[i] || (grade ? gradeNames[grade] : ''),
     props.replayingIndex === globalIndex(i)
       ? '正在回听本次演奏，点击重新播放'
-      : props.canReplay?.(globalIndex(i))
+      : previewNote.value === undefined && props.canReplay?.(globalIndex(i))
         ? '点击回听本次演奏'
         : '',
   ]
@@ -309,8 +356,10 @@ function paint() {
   if (!draw.value) return
   draw.value.replaceChildren()
   positions.value = []
+  measures.value = []
   if (!visible.value.length) return
   const found: typeof positions.value = []
+  const boxes: MeasureBox[] = []
   const horizontal = props.rowMode || !pageMode.value
   const compact = props.rowMode || (props.singleReader && !horizontal)
   // Use the paper reader's spacing for a whole horizontal page. Unlike a
@@ -615,7 +664,24 @@ function paint() {
           ctx.stroke()
         }
       }
-      y += header + pad + captionHeight + (props.isolated ? 0 : compact ? 3 : 10)
+      const height = header + pad + captionHeight
+      if (props.rowMode || props.singleReader) {
+        // Use the engraved columns, including the clef and all visible notation layers.
+        let left = 0
+        for (const [j, group] of groups.entries()) {
+          const first = group[0]
+          const last = group[group.length - 1]
+          const width = sizes[horizontal ? j : row] * fit
+          const previous = boxes.at(-1)
+          if (j && previous && !startsMeasure(props.steps[first], props.steps[first - 1])) {
+            // A dense measure can be split into multiple chunks on the same line.
+            previous.last = last
+            previous.width += width
+          } else boxes.push({ first, last, x: left, y, width, height })
+          left += width
+        }
+      }
+      y += height + (props.isolated ? 0 : compact ? 3 : 10)
     }
     renderer.resize(w + 6, y)
     if (props.isolated) {
@@ -630,27 +696,63 @@ function paint() {
     warning.value = '此页含无法排版的符号，可关闭五线谱查看简谱。'
   }
   positions.value = found
+  measures.value = boxes
   if (!props.rowMode) void nextTick(center)
 }
+const readingNote = computed(() => previewNote.value ?? props.current)
 function center() {
   const el = host.value
-  const p = positions.value.find((v) => v.i === props.current)
-  if (!el) return
-  if (!p) {
-    el.scrollLeft = 0
-    return
-  }
+  const p = positions.value.find((v) => v.i === readingNote.value)
+  if (!el || !p) return
+  const end =
+    previewNote.value === undefined
+      ? undefined
+      : positions.value.find((v) => v.i === props.practicePreview?.targetRight)
+  const right = end && end.top === p.top && end.x - p.x + 48 <= el.clientWidth ? end.x : p.x
   // Keep a visible note still while tapping or following a phrase.
-  if (p.x < el.scrollLeft + 24 || p.x > el.scrollLeft + el.clientWidth - 24)
-    el.scrollLeft = Math.max(0, p.x - el.clientWidth * 0.38)
+  if (p.x < el.scrollLeft + 24 || right > el.scrollLeft + el.clientWidth - 24)
+    el.scrollLeft = Math.max(0, p.x - el.clientWidth * 0.38, right + 24 - el.clientWidth)
 }
-function follow() {
-  if (props.rowMode) return
-  const i = pages.value.findIndex((gs) => gs.some((g) => g.includes(props.current)))
-  if (i !== page.value) page.value = Math.max(0, i)
-  else center()
+function pageFor(note: number) {
+  return Math.max(
+    0,
+    pages.value.findIndex((gs) => gs.some((g) => g.includes(note))),
+  )
 }
-watch([() => props.current, pages], follow, { immediate: true })
+let priorReading: { note: number; scroll: number } | undefined
+// Reset at the page change, not on every subsequent engraving pass. A resize
+// after closing the tools panel shouldn't reset a manually panned page.
+watch(page, () => {
+  if (host.value) host.value.scrollLeft = 0
+})
+watch(
+  [previewNote, () => props.current, pages],
+  ([note], [previous, , oldPages]) => {
+    if (props.rowMode) return
+    if (note !== undefined && previous === undefined && host.value)
+      priorReading = {
+        note: oldPages?.[page.value]?.[0]?.[0] ?? props.current,
+        scroll: host.value.scrollLeft,
+      }
+    if (
+      note === undefined &&
+      previous !== undefined &&
+      !props.practicePreview?.active &&
+      priorReading
+    ) {
+      const saved = priorReading
+      page.value = pageFor(saved.note)
+      void nextTick(() => {
+        if (host.value) host.value.scrollLeft = saved.scroll
+      })
+      return
+    }
+    const i = pageFor(readingNote.value)
+    if (i !== page.value) page.value = i
+    else center()
+  },
+  { immediate: true },
+)
 watch(
   [
     visible,
@@ -730,11 +832,18 @@ onBeforeUnmount(() => observer.disconnect())
     <div
       ref="host"
       class="paper"
+      :class="{ 'practice-preview': practicePreview }"
       :inert="singleReader && judging"
       v-on="gestures"
       @click.capture="beforeClick"
     >
       <div ref="draw" class="engraving"></div>
+      <CountInSpotlight
+        v-if="countdown && startBar && steps[current]"
+        :countdown="countdown"
+        :bar="steps[current].bar"
+        :box="startBar"
+      />
       <button
         v-for="{ x, top, pad, i, size, markScale, baseline, numbers, signsHeight } in targets"
         :key="i"
@@ -748,7 +857,9 @@ onBeforeUnmount(() => observer.disconnect())
           '--caption': pad - signsHeight - 22 + 'px',
         }"
         :disabled="outside(i) && !selectable"
-        :tabindex="outside(i) ? -1 : undefined"
+        :tabindex="outside(i) && previewNote === undefined ? -1 : undefined"
+        :data-practice="practiceRole(i)"
+        :data-practice-active="practicePreview?.active && practiceRole(i) ? true : undefined"
         :aria-label="noteLabel(i)"
         :data-note="rowMode || (instrument && !secondary) ? globalIndex(i) : undefined"
         :aria-current="(rowMode || instrument) && i === current ? 'true' : undefined"
@@ -764,7 +875,7 @@ onBeforeUnmount(() => observer.disconnect())
           tied: steps[i].tieIn,
         }"
         :title="instrument ? noteLabel(i) : errors?.[i] || (rowMode ? noteLabel(i) : steps[i].name)"
-        @click="!outside(i) && emit('seek', i)"
+        @click="(previewNote !== undefined || !outside(i)) && emit('seek', i)"
       >
         <span
           v-if="flags?.[globalIndex(i)]"
@@ -909,6 +1020,8 @@ onBeforeUnmount(() => observer.disconnect())
   height: 147px;
 }
 .paper button {
+  /* Both ends of a playhead move must change on the beat, without the global button fade. */
+  transition: none;
   position: absolute;
   transform: translateX(-50%);
   width: 48px;
@@ -998,7 +1111,7 @@ onBeforeUnmount(() => observer.disconnect())
   white-space: nowrap;
   border-radius: 6px;
 }
-:is(.row-mode, .single-mode) .paper button:enabled:hover {
+:is(.row-mode, .single-mode) .paper button:enabled:hover:not(.selected) {
   background: #8571c721;
   box-shadow: inset 0 -2px #9176d8;
 }
@@ -1041,6 +1154,36 @@ onBeforeUnmount(() => observer.disconnect())
 .paper button.revised:not(.selected) {
   background: #7953d519;
   box-shadow: inset 0 -3px #997de4;
+}
+/* The hit target spans all visible layers at the final engraved x position.
+   Keep overlays out of layout so ties, beams and the two baselines stay put. */
+.paper button[data-note][data-practice] {
+  opacity: 1;
+}
+.paper button[data-practice]:not(.selected, .issue, :hover) {
+  background: #7753dc13;
+}
+.paper button[data-practice='target']::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  border: 1.5px dashed #724ccf;
+  background: #774add16;
+  z-index: -1;
+}
+.paper button[data-practice='target'][data-practice-active]::before {
+  border-style: solid;
+}
+.practice-preview button[data-note].selected::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 3px auto 3px 0;
+  width: 3px;
+  background: #09715c;
+  border-radius: 2px;
 }
 .paper button[data-grade='good'] {
   --mark-color: #198360;

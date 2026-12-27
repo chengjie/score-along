@@ -1,3 +1,4 @@
+import { standActions } from './stand-actions.mjs'
 import { chromium } from 'playwright'
 import { serveBuild } from './smoke-server.mjs'
 import { vocalSmoke } from './vocal-smoke.mjs'
@@ -29,7 +30,7 @@ try {
       })
     })
     await server.open(page)
-    const click = (t) => page.getByRole('button', { name: t, exact: true }).click()
+    const click = standActions(page)
     return { page, click }
   }
   // The phrase flow saves a take. Give it its own browser storage so the

@@ -434,7 +434,7 @@ const leaveWarning = computed(() =>
 function prepareLeave() {
   if (!record.value || phase.value === 'replay' || phase.value === 'listen') cancel()
 }
-defineExpose({ leaveWarning, prepareLeave })
+defineExpose({ leaveWarning, prepareLeave, audioBusy: computed(() => !!phase.value) })
 function play(action: VocalAction) {
   if (locked.value || !phrase.value) return
   if (action === 'preview') return run(action)

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readTake } from './score-smoke.mjs'
 import { installToneSource, recordedTapes } from './score-test-input.mjs'
 
 export async function phraseRecordingSmoke(page, click, shot, live = false) {
@@ -83,9 +84,9 @@ export async function phraseRecordingSmoke(page, click, shot, live = false) {
   await record.waitFor()
   assert(!(await record.isChecked()))
   await action('直接跟练').click()
-  await page.locator('.beat-label[data-phase=lead]').waitFor()
+  await page.locator('.count-in-spotlight').waitFor()
   assert.equal(await requests(), 0)
-  await action('自由练习').click()
+  await click('自由练习')
   await click('分句慢练')
 
   // A refusal must leave ordinary practice usable. A late grant must be closed.
@@ -111,38 +112,47 @@ export async function phraseRecordingSmoke(page, click, shot, live = false) {
   await action('开始慢练').waitFor({ timeout: 8000 })
   assert.equal(await requests(), 2)
   await action('开始慢练').click()
-  await page.locator('.beat-label[data-phase=lead]').waitFor()
+  await page.locator('.count-in-spotlight').waitFor()
   assert.equal(await requests(), 3)
   await atNote(1)
   await layout('phrase-record-live')
-  await action('回放录音').waitFor({ timeout: 10000 })
+  await action('再练一次').waitFor({ timeout: 10000 })
+  assert.match(await readTake(page), /临时录音/)
   await released()
   assert.deepEqual(await tapes(), [])
 
   await page.setViewportSize({ width: 940, height: 660 })
   await layout('phrase-record-done-compact')
   assert(await action('下一句').isVisible())
-  await action('回放录音').click()
-  await action('停止回放').click()
+  await click('回放录音')
+  await click('停止回放')
   assert.equal(await requests(), 3)
   await action('下一句').click()
   await click('留在此页')
-  await action('回放录音').waitFor()
+  assert.match(await readTake(page), /临时录音/)
   await click('我的曲谱')
   await click('留在此页')
-  await action('回放录音').waitFor()
+  assert.match(await readTake(page), /临时录音/)
   await action('再练一次').click()
   await click('留在此页')
   assert.equal(await requests(), 3)
   // A bookmark saves the playback settings only, never the temporary audio.
-  await action('保存这段练习').click()
-  await action('已保存').waitFor()
+  await click('保存这段练习')
+  await page.getByRole('button', { name: '已存为书签', exact: true }).waitFor()
   assert.deepEqual(await tapes(), [])
-  await action('保存到录音库').click()
+  await click('本次练习')
+  const saveAudio = page.locator('.take-popover .save-audio')
+  const saveBox = await saveAudio.boundingBox()
+  await click('保存到录音库')
   await page
     .getByText(/已保存到录音库/)
     .first()
     .waitFor()
+  assert.deepEqual(await saveAudio.boundingBox(), saveBox)
+  assert(await saveAudio.isDisabled())
+  await page.mouse.click(saveBox.x + saveBox.width / 2, saveBox.y + saveBox.height / 2)
+  assert(await page.getByRole('button', { name: '回放录音', exact: true }).isVisible())
+  assert(await page.getByRole('button', { name: '收起录音', exact: true }).isVisible())
   const saved = await tapes()
   assert.equal(saved.length, 1)
   assert(saved[0].nonSilent)
@@ -151,7 +161,7 @@ export async function phraseRecordingSmoke(page, click, shot, live = false) {
 
   // Another attempt should neither overwrite this take nor create a new saved one.
   await action('再练一次').click()
-  await page.locator('.beat-label[data-phase=lead]').waitFor()
+  await page.locator('.count-in-spotlight').waitFor()
   assert.equal(await requests(), 4)
   await atNote(1)
   await action('暂停跟练').click()
@@ -168,9 +178,9 @@ export async function phraseRecordingSmoke(page, click, shot, live = false) {
   await page.evaluate(() => window.grant())
   await released()
   await action('结束本轮').click()
-  await action('回放录音').click()
-  await action('停止回放').click()
-  await action('放弃录音').click()
+  await click('回放录音')
+  await click('停止回放')
+  await click('放弃录音')
   await click('放弃录音并继续')
   assert.deepEqual(await tapes(), saved)
 
@@ -227,29 +237,52 @@ export async function phraseRecordingSmoke(page, click, shot, live = false) {
   await atNote(13)
   await action('结束本轮').click()
   const second = await released()
-  await action('回放录音').waitFor()
   assert.equal(await requests(), before + 4)
   // Allow input buffering and UI rounding, but no leading or paused beats.
-  const take = await guide.locator('.take-controls').innerText()
+  const take = await readTake(page)
   const seconds = Number(take.match(/([\d.]+)\s*秒/)?.[1])
   assert(Math.abs(seconds - first - second) < 0.3, `${take} vs. ${first} + ${second}s of mic input`)
-  await action('回放录音').click()
-  await action('停止回放').click()
-  await action('放弃录音').click()
+  await click('回放录音')
+  await click('停止回放')
+  await click('放弃录音')
   await click('放弃录音并继续')
   assert.deepEqual(await tapes(), saved)
 
   // Ordinary unscored playback uses the same control. Disarm on a full
   // pause, then confirm the next bar plays without reopening the device.
-  await action('自由练习').click()
+  await click('自由练习')
   await click('回到起点')
   const layoutOfStand = () =>
     page.evaluate(() => {
       const paper = document.querySelector('.paper-scroll').getBoundingClientRect()
-      const start = document.querySelector('.transport .start').getBoundingClientRect()
-      return [paper.top, paper.height, start.x, start.y]
+      const controls = [
+        '.start',
+        '.finish',
+        '.restart',
+        '.demo',
+        '.speed',
+        '.metro',
+        '.repetition',
+        '.input-actions',
+      ]
+      return [
+        paper.top,
+        paper.height,
+        ...controls.map((selector) => {
+          const { x, y, width, height } = document
+            .querySelector('.transport ' + selector)
+            .getBoundingClientRect()
+          return { x, y, width, height }
+        }),
+      ]
     })
   const idle = await layoutOfStand()
+  const controls = idle.slice(2)
+  assert.equal(controls[0].width, 110)
+  assert(
+    controls.every((box) => box.y === controls[0].y && box.height === 40),
+    JSON.stringify(controls),
+  )
   await click('开始练习')
   await page.getByRole('button', { name: '开始录音', exact: true }).waitFor()
   assert.deepEqual(await layoutOfStand(), idle)
@@ -268,7 +301,7 @@ export async function phraseRecordingSmoke(page, click, shot, live = false) {
   assert(await armed.isChecked())
   await armed.uncheck()
   const count = await requests()
-  await click('开始练习')
+  await click('继续练习')
   await page.getByRole('button', { name: '继续录音', exact: true }).waitFor()
   assert.equal(await requests(), count)
   await click('结束本轮')

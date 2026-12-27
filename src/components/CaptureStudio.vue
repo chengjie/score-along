@@ -120,7 +120,7 @@ const leaveWarning = computed(() =>
     batchWarning.value,
   ].join(''),
 )
-defineExpose({ leaveWarning })
+defineExpose({ leaveWarning, audioBusy: recording })
 const locked = computed(() => busy.value || recording.value || !!batchWarning.value)
 const confirmDiscard = shallowRef<(ok: boolean) => void>()
 function canDiscard() {
