@@ -24,6 +24,7 @@ import { fingerings, label } from '../music'
 import { compare, Follower, hasShortNotes, targets } from '../learning/follow'
 import { atBeat } from '../learning/score'
 import { countInBeats, scoreMeter } from '../learning/scoreMeter'
+import type { GradingClock } from '../learning/scorePlayback'
 import {
   registers,
   vocalShift,
@@ -57,7 +58,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   speed: [n: number]
-  clock: [options: { origin: number; audible: boolean }]
+  clock: [options: GradingClock]
   active: [v: boolean]
   position: [beat: number]
   errors: [issues: Record<number, string>]
@@ -354,7 +355,7 @@ let tracker: Follower | undefined,
 function beforeScoring(now: number) {
   return now < origin - Math.min(280, period.value * 0.48)
 }
-const { start, stop, reading, problem, pending } = useAudio(
+const { start, stop, reading, problem, pending, inputContext } = useAudio(
   frame,
   () => {
     // useAudio.stop() is also called while idle, e.g. on a tempo change.
@@ -489,13 +490,14 @@ async function begin() {
       ? new WaitCoach(sheet.steps, left, right, props.tolerance, vocal.value)
       : undefined
   hint.value = ''
-  // Allow the output context to open before the first headphone click.
-  const downbeat = performance.now() + period.value * lead.value + (headphones.value && !wait ? 80 : 0)
+  // Schedule the headphone count-in on the already running capture clock.
+  const output = headphones.value && !wait ? inputContext() : undefined
+  const downbeat = performance.now() + period.value * lead.value + (output ? 80 : 0)
   origin = downbeat + lag.value
   if (!wait) writeSamples = props.record?.(origin, duration.value)
   elapsed.value = -period.value * lead.value
   running.value = true
-  if (!wait) emit('clock', { origin: downbeat, audible: headphones.value })
+  if (!wait) emit('clock', { origin: downbeat, output })
   emit('position', from.value)
 }
 function frame(now: number, hz: number | null) {

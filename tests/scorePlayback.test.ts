@@ -48,7 +48,7 @@ type Options = ConstructorParameters<typeof ScorePlayer>[0]
 
 // Drive both the monotonic clock and the audio clock without platform output.
 // A source records the scheduled onset, not the time it entered the queue.
-function setup(change: Partial<Options> = {}) {
+function setup(change: Partial<Options> = {}, shareInput = false) {
   const routes: Route[] = [],
     events: { time: number; level: Route }[] = []
   const frames = new Map<number, FrameRequestCallback>()
@@ -108,6 +108,7 @@ function setup(change: Partial<Options> = {}) {
     lead: 0,
     loop: false,
     rhythm: readRhythm(null),
+    sharedOutput: shareInput ? (ctx as unknown as AudioContext) : undefined,
     ...change,
   }
   const finish = vi.fn(),
@@ -580,6 +581,18 @@ describe('跟谱时钟', () => {
     expect(p.frames.size).toBe(0)
     expect(p.error).not.toHaveBeenCalled()
     expect(p.ctx.close).toHaveBeenCalledOnce()
+  })
+  it('耳机评分用已启动的采集时钟，保留第一声且结束不关闭麦克风的上下文', async () => {
+    const p = setup({ originMs: 1080, lead: 2 }, true)
+    p.ctx.resume.mockImplementationOnce(async () => p.time(0.125))
+    await p.player.start()
+    expect(p.ctx.resume).not.toHaveBeenCalled()
+    expect(p.onsets()).toEqual([80])
+    p.advance(2.1)
+    expect(p.onsets()).toEqual([80, 580, 1080, 1580])
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.ctx.close).not.toHaveBeenCalled()
+    expect(p.buses()[0].disconnected).toBe(true)
   })
   it('评分显式使用传入的单调时间，静音不启用音频输出', async () => {
     const p = setup({ originMs: 1000, lead: 2, rhythm: { ...readRhythm(null), audible: false } })

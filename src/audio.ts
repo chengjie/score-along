@@ -463,6 +463,8 @@ export function useAudio(
     activeDevice,
     device,
     switchInput,
+    // Borrowed by headphone clicks only while the microphone is active.
+    inputContext: () => (mic.value ? context : undefined),
     mic,
     pending,
     reading,

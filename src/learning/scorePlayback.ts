@@ -68,6 +68,7 @@ export type PlayerFrame = {
   // During the gap the cursor is already at the start of the next pass.
   restRemaining?: number
 }
+export type GradingClock = { origin: number; output?: AudioContext }
 type ClockOptions = {
   meter: Meter
   rhythm: Rhythm
@@ -81,6 +82,7 @@ type ClockOptions = {
   lead: number
   firstBar?: number
   originMs?: number
+  sharedOutput?: AudioContext
   recorder?: PhraseRecorder
   load?: (context: AudioContext, alive: () => boolean) => Promise<DemoVoice>
 }
@@ -237,8 +239,10 @@ export class ScorePlayer {
       // Silent grading needs no output device. For normal practice keep the
       // clock ready for live mute/unmute without changing the playhead.
       if (o.originMs === undefined || o.rhythm.audible) {
-        const c = (this.context = new AudioContext())
-        await c.resume()
+        // Scoring already has a running input context. Opening a second
+        // device here can consume the entire lead time of its first click.
+        const c = (this.context = o.sharedOutput ?? new AudioContext())
+        if (!o.sharedOutput) await c.resume()
         if (this.stopped) return
         if (o.originMs === undefined && !o.recorder) void prepareInput(c)
         if (o.recorder) {
@@ -503,7 +507,8 @@ export class ScorePlayer {
     this.connecting = undefined
     this.options.recorder?.stop()
     this.disconnect()
-    if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {})
+    if (this.context && !this.options.sharedOutput && this.context.state !== 'closed')
+      void this.context.close().catch(() => {})
     this.buffers.clear()
   }
 }

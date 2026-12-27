@@ -59,6 +59,7 @@ import {
   defaultDemoVolume,
   divisions,
   leadLength,
+  type GradingClock,
   type PlayerFrame,
 } from '../learning/scorePlayback'
 import ScoreTransport from './ScoreTransport.vue'
@@ -1438,9 +1439,8 @@ function toggleScoring() {
   standard()
   seek(left.value)
 }
-function gradingClock({ origin, audible }: { origin: number; audible: boolean }) {
-  if (!judging.value) return
-  startClock('grading', { origin, audible })
+function gradingClock(clock: GradingClock) {
+  if (judging.value) startClock('grading', clock)
 }
 const recordingSource = computed(() => ({
   id: sheet.value?.id ?? '',
@@ -1494,10 +1494,7 @@ function playbackSettings(demoOnly: boolean) {
   if (demoOnly) settings.audible = false
   return settings
 }
-function startClock(
-  kind: 'follow' | 'preview' | 'grading',
-  grading?: { origin: number; audible: boolean },
-) {
+function startClock(kind: 'follow' | 'preview' | 'grading', grading?: GradingClock) {
   take.stopReplay()
   const score = meter.value
   const position = kind === 'follow' ? Math.max(0, beat.value - score.start) : 0
@@ -1513,7 +1510,7 @@ function startClock(
         : recordNext.value
   if (kind === 'follow') recordNext.value = false
   if (grading) {
-    settings.audible = grading.audible
+    settings.audible = !!grading.output
     settings.mode = 'beat'
   }
   playerError.value = ''
@@ -1533,6 +1530,7 @@ function startClock(
       lap: kind === 'follow' ? lap.value : 0,
       firstBar,
       originMs: grading?.origin,
+      sharedOutput: grading?.output,
       recorder:
         kind === 'follow' && sheet.value && !recording.seconds && wantsMic
           ? take.start(recordingSource.value)
