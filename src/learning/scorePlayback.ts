@@ -21,6 +21,9 @@ export type Rhythm = {
 }
 const volume = (v: unknown, otherwise: number) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100 ? v : otherwise
+export const defaultClickVolume = 65
+export const defaultDemoVolume = 85
+
 export function readRhythm(raw: string | null): Rhythm {
   let data
   try {
@@ -34,8 +37,8 @@ export function readRhythm(raw: string | null): Rhythm {
     division: [1, 2, 3, 4].includes(data?.division) ? data.division : 1,
     lead: ['bar', 'two', 'off'].includes(data?.lead) ? data.lead : 'bar',
     click: typeof data?.click === 'string' && Object.hasOwn(clicks, data.click) ? data.click : 'wood',
-    volume: volume(data?.volume, 65),
-    demoVolume: volume(data?.demoVolume, 85),
+    volume: volume(data?.volume, defaultClickVolume),
+    demoVolume: volume(data?.demoVolume, defaultDemoVolume),
     voice: ['harmonica', 'piano', 'guitar', 'violin', 'flute'].includes(data?.voice)
       ? data.voice
       : 'auto',

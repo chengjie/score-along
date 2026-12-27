@@ -39,7 +39,9 @@ try {
     page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
   await page.locator('.score-library').waitFor()
   if (process.env.SCOREALONG_SLICE) {
-    if (process.env.SCOREALONG_SLICE === 'steadyControls')
+    if (process.env.SCOREALONG_SLICE === 'practiceSound')
+      await (await import('./practice-sound-smoke.mjs')).practiceSoundSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'steadyControls')
       await (await import('./steady-controls-smoke.mjs')).steadyControlsSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'practiceHistory')
       await (await import('./practice-history-smoke.mjs')).practiceHistorySmoke(page, click, shot)

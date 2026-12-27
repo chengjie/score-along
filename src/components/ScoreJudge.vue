@@ -67,6 +67,7 @@ const emit = defineEmits<{
   freeOctave: [enabled: boolean]
   standard: []
   withoutMic: []
+  enableHeadphones: []
   practice: []
   history: []
   storeSheet: []
@@ -788,7 +789,12 @@ onBeforeUnmount(() => {
       class="choice ears"
       :class="{ on: headphones }"
     >
-      <input type="checkbox" aria-label="耳机节拍" v-model="headphones" />
+      <input
+        type="checkbox"
+        aria-label="耳机节拍"
+        v-model="headphones"
+        @change="headphones && emit('enableHeadphones')"
+      />
       <Headphones :size="15" /><span>耳机节拍</span>
     </label>
     <button v-if="result" class="icon" @click="clear" aria-label="收起评分" title="清除谱上标记">

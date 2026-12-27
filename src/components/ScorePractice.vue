@@ -22,6 +22,7 @@ import {
   ChevronDown,
   BookOpen,
   AudioLines,
+  VolumeX,
   MicVocal,
   Mic,
   Ellipsis,
@@ -54,6 +55,8 @@ import {
   readRhythm,
   rhythmKey,
   clicks,
+  defaultClickVolume,
+  defaultDemoVolume,
   divisions,
   leadLength,
   type PlayerFrame,
@@ -1465,6 +1468,17 @@ function toggleInput() {
   }
   if (player && timing.value) void take.toggleInput(player, recordingSource.value)
 }
+// Apply the same overrides when starting and when changing a live setting.
+// A preview never plays clicks, and guided practice always counts in one bar.
+function playbackSettings(demoOnly: boolean) {
+  const settings = { ...rhythm.value }
+  if (guided.value) {
+    settings.mode = 'beat'
+    settings.lead = 'bar'
+  }
+  if (demoOnly) settings.audible = false
+  return settings
+}
 function startClock(
   kind: 'follow' | 'preview' | 'grading',
   grading?: { origin: number; audible: boolean },
@@ -1472,15 +1486,9 @@ function startClock(
   take.stopReplay()
   const score = meter.value
   const position = kind === 'follow' ? Math.max(0, beat.value - score.start) : 0
-  const settings = { ...rhythm.value }
-  if (guided.value) {
-    // Keep the guided beat and count-in local to this player, not the user's defaults.
-    settings.mode = 'beat'
-    settings.lead = 'bar'
-  }
+  const settings = playbackSettings(kind === 'preview')
   const sound = kind === 'preview' || (kind === 'follow' && settings.mode === 'demo')
   if (kind === 'follow' && !resumePlay.value) firstBar = score.at(position, lap.value).bar
-  if (kind === 'preview') settings.audible = false
   const wantsMic = drill.value
     ? false
     : recording.active
@@ -1797,22 +1805,18 @@ watch(
     if (!document.activeElement?.closest('.beat-settings')) paper.value?.focus()
     if (mode === 'challenge') {
       rhythm.value.audible = true
-      if (!rhythm.value.volume) rhythm.value.volume = 65
+      if (!rhythm.value.volume) rhythm.value.volume = defaultClickVolume
     }
   },
 )
 watch(
   [bpm, loop, rhythm, repeatCount, restSeconds],
   () => {
-    if (guided.value) return
     if (playing.value || preview.value) {
       player?.update(
         bpm.value,
         playing.value && loop.value,
-        {
-          ...rhythm.value,
-          audible: !preview.value && rhythm.value.audible,
-        },
+        playbackSettings(preview.value),
         repeatCount.value,
         restSeconds.value,
       )
@@ -1922,6 +1926,24 @@ function finishRound() {
   if (judging.value || judgeState.value.pending) return judge.value?.stop()
   if (recording.active || guided.value) endTake()
   reset()
+}
+const mutedOutput = computed(() => {
+  if (picking.value || tools.value || recording.error || replayHint.value) return
+  if (preview.value) return rhythm.value.demoVolume === 0 ? 'demo' : undefined
+  if (free.value || scoring.value || drill.value) return
+  if (!guided.value && mode.value === 'demo') return rhythm.value.demoVolume === 0 ? 'demo' : undefined
+  if (!rhythm.value.audible || !rhythm.value.volume) return 'beat'
+})
+function ensureClickVolume() {
+  if (!rhythm.value.volume) rhythm.value.volume = defaultClickVolume
+}
+function restoreSound() {
+  if (mutedOutput.value === 'demo') rhythm.value.demoVolume = defaultDemoVolume
+  else {
+    ensureClickVolume()
+    rhythm.value.audible = true
+  }
+  revealTransport()
 }
 const resultText = computed(() => {
   if (recording.replaying) return '回放中'
@@ -2348,6 +2370,18 @@ onBeforeUnmount(() => {
           "
         >
           <div class="feedback-slot">
+            <button
+              v-if="mutedOutput"
+              class="restore-sound"
+              @click="restoreSound"
+              :title="
+                mutedOutput === 'demo'
+                  ? '示范音量为零，点击恢复示范声'
+                  : '当前只显示拍点，点击开启节拍声'
+              "
+            >
+              <VolumeX :size="15" />{{ mutedOutput === 'demo' ? '恢复示范声' : '开启节拍声' }}
+            </button>
             <span v-if="recording.error && !judge?.dialogOpen" class="pick-hint" role="alert">
               <span :title="recording.error">{{ recording.error }}</span>
               <button class="link" aria-label="关闭录音提示" @click="recording.error = ''">
@@ -2486,6 +2520,7 @@ onBeforeUnmount(() => {
                 @feedback="feedback = $event"
                 @standard="standard"
                 @without-mic="withoutMic"
+                @enable-headphones="ensureClickVolume"
                 :inert="picking"
                 :key="sheet.id"
                 :current-index="current"
@@ -3435,6 +3470,20 @@ onBeforeUnmount(() => {
   margin-right: 10px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+.restore-sound {
+  flex: none;
+  color: var(--green);
+  background: var(--sea);
+  border-radius: 7px;
+  gap: 5px;
+  font-size: 12px;
+  height: 30px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.restore-sound:enabled:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 .judge-host {
   width: 100%;

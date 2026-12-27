@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import { Metronome, VolumeX, ChevronDown, X } from '@lucide/vue'
-import { clicks, divisions, type Rhythm } from '../learning/scorePlayback'
+import { clicks, defaultClickVolume, divisions, type Rhythm } from '../learning/scorePlayback'
 import type { MeterBeat } from '../learning/scoreMeter'
 const rhythm = defineModel<Rhythm>({ required: true })
 const props = defineProps<{
@@ -28,9 +28,16 @@ function toggle() {
   }
   if (free.value) return
   if (rhythm.value.volume === 0) {
-    rhythm.value.volume = 65
+    rhythm.value.volume = defaultClickVolume
     rhythm.value.audible = true
   } else rhythm.value.audible = !rhythm.value.audible
+}
+function changeVolume(event: Event) {
+  const value = (event.target as HTMLInputElement).valueAsNumber
+  rhythm.value.volume = value
+  // A drag is an explicit request for this level. Scoring uses a separate
+  // opt-in for headphone clicks, independent of the practice mute button.
+  if (!props.scoring) rhythm.value.audible = value > 0
 }
 function dismiss(event: Event) {
   if (!root.value?.contains(event.target as Node)) open.value = false
@@ -168,7 +175,8 @@ onBeforeUnmount(remove)
       <label class="volume"
         >节拍音量<input
           aria-label="节拍音量"
-          v-model.number="rhythm.volume"
+          :value="rhythm.volume"
+          @input="changeVolume"
           type="range"
           min="0"
           max="100"
