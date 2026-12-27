@@ -190,9 +190,8 @@ export async function scoreSmoke(page, click, shot) {
   const stable = async () => assert.deepEqual(await practiceLayout(page), layout)
   await click('开麦评分')
   await stable()
-  assert(await arm.isChecked())
+  assert(!(await arm.isChecked()))
   assert.equal(await mic.requests(), 0)
-  await arm.uncheck()
   // At 200 BPM the four-beat count-in lasts 1200 ms. First attack early,
   // then exactly on the note after the written one-beat rest.
   await mic.start(440, { onset: 900 })
@@ -422,7 +421,7 @@ export async function scoreSmoke(page, click, shot) {
   assert(!(await page.getByLabel('循环', { exact: true }).isChecked()))
   await click('开麦评分')
   assert.equal(await page.getByLabel('循环', { exact: true }).isChecked(), true)
-  assert(!(await arm.isChecked()))
+  assert(await arm.isChecked())
   await click('开麦评分')
   assert(await arm.isChecked())
   await mic.start(440, { onset: 1500 })
@@ -480,6 +479,8 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByTitle('短音.musicxml', { exact: true }).waitFor()
   await page.getByLabel('跟谱速度').fill('180')
   await click('开麦评分')
+  assert(!(await arm.isChecked()))
+  await arm.check()
   const fast = async (notes) => {
     assert(await arm.isChecked())
     await mic.start(0, { onset: (2 * 60000) / 180, sequence: { notes, ms: 15000 / 180 } })
@@ -513,6 +514,15 @@ export async function scoreSmoke(page, click, shot) {
   await noteButton(0).click()
   await page.clock.runFor(260)
   assert.equal((await notePlays()).length, clips.length)
+  // A temporary scored take blocks ordinary recording. A follow pass must not
+  // consume the explicit choice for the next scored attempt.
+  await click('开麦评分')
+  const beforeFollow = await mic.requests()
+  await click('开始练习')
+  await click('结束本轮')
+  assert.equal(await mic.requests(), beforeFollow)
+  await click('开麦评分')
+  assert(await arm.isChecked())
   await click('放弃录音')
   await click('放弃录音并继续')
 
@@ -534,7 +544,8 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByTitle('校准.musicxml', { exact: true }).waitFor()
   await page.getByLabel('跟谱速度').fill('70')
   await click('开麦评分')
-  assert(await arm.isChecked())
+  assert(!(await arm.isChecked()))
+  await arm.check()
   const eighth = 30000 / 70
   await mic.start(0, {
     onset: 8 * eighth,

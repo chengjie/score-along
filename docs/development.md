@@ -25,9 +25,10 @@ npm run mac:dev
 | --- | --- |
 | [App.vue](../src/App.vue) | 工作区切换、快捷键与未保存提示 |
 | [ScoreLibrary.vue](../src/components/ScoreLibrary.vue) 和 [ScorePractice.vue](../src/components/ScorePractice.vue) | 选曲、读谱和演奏入口 |
-| [ScoreTransport.vue](../src/components/ScoreTransport.vue)、[PracticeSettings.vue](../src/components/PracticeSettings.vue) 和 [PracticeTools.vue](../src/components/PracticeTools.vue) | 普通跟奏、分句慢练和专项练习共用底栏，练习工具浮在谱面上，可左右停靠 |
+| [scoreModes.ts](../src/learning/scoreModes.ts) 和 [ScoreJudge.vue](../src/components/ScoreJudge.vue) | 自由读谱、逐音练习、跟谱练习和提速训练，按模式决定麦克风用途与评分方式 |
+| [ScoreTransport.vue](../src/components/ScoreTransport.vue)、[PracticeSettings.vue](../src/components/PracticeSettings.vue) 和 [PracticeTools.vue](../src/components/PracticeTools.vue) | 跟谱练习、分句慢练和专项练习共用底栏，练习工具浮在谱面上，可左右停靠 |
 | [scoreFiles.ts](../src/learning/scoreFiles.ts) 和 [scoreRevision.ts](../src/learning/scoreRevision.ts) | 曲谱导入，编辑后重排小节和选段 |
-| [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环与节拍器 |
+| [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环及示范音与节拍器的独立播放 |
 | [MetronomeTool.vue](../src/components/MetronomeTool.vue)、[metronome.ts](../src/learning/metronome.ts) 和 [metronome.rs](../src-tauri/src/metronome.rs) | 独立节拍器、进阶练习、音频时钟和 Mac 置顶迷你条 |
 | [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
 | [practiceReview.ts](../src/learning/practiceReview.ts)、[usePracticeHistory.ts](../src/learning/usePracticeHistory.ts)、[reviewAnalysis.ts](../src/learning/reviewAnalysis.ts) 和 [reviewAudio.ts](../src/learning/reviewAudio.ts) | 谱本识别、评分记录、同条件对比、长期弱点和对照回听 |
@@ -35,6 +36,8 @@ npm run mac:dev
 | [audio.ts](../src/audio.ts) 和 [samples.ts](../src/samples.ts) | 麦克风生命周期、单音检测和采样播放 |
 | [shelf.ts](../src/learning/shelf.ts)、[archive.ts](../src/learning/archive.ts) 和 [storage.rs](../src-tauri/src/storage.rs) | 曲库、完整备份、SQLite 存储和旧数据兼容 |
 | [main.rs](../src-tauri/src/main.rs) 和 [update.rs](../src-tauri/src/update.rs) | 桌面应用入口、本地更新与签名验证 |
+
+读取旧版 `studio.score.rhythm.v1` 偏好时，`readRhythm` 将 `mode: 'demo'` 映射到 `mode: 'beat'` 和 `demoEnabled: true`。示范音与节拍声分别由 `demoEnabled` 和 `audible` 控制。
 
 ## 测试与发布前检查
 
@@ -57,7 +60,7 @@ npm run mac:dev
 
 - [`practiceSound`](../scripts/practice-sound-smoke.mjs) 在音量控制之后用 Web Audio 分析器检测输出。覆盖静音后调高音量、慢练预备时开启节拍、单独恢复示范声和伴奏面板空格启动。
 - [`steadyControls`](../scripts/steady-controls-smoke.mjs) 在 940×660、1220×806 和 1896×1000 下比较顶栏、谱面、底栏及各控件的位置和尺寸，覆盖选段、播放、暂停、麦克风授权拒绝和分句慢练。用相同坐标连续点「下一句」，验证控件不会换位。`practiceTools` 另检查工具浮层左右停靠、专项预览及开始练习时谱面和主按钮的位置。
-- `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。同步录音复用评分收到的原始音频块，按已补偿设备延迟的首拍截取。`import` 核对单次开麦、休止和尾音、回放与手动入库，`register` 覆盖输入中断和离开保护，`rhythm` 检查授权拒绝及自动提速前的录音速度。
+- `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。单独开启「录音」后，同步录音复用评分收到的原始音频块，按已补偿设备延迟的首拍截取。`import` 核对单次开麦、休止和尾音、回放与手动入库，`register` 覆盖输入中断和离开保护，`rhythm` 检查授权拒绝及自动提速前的录音速度。
 - `practiceHistory` 检查练习回顾。评分单独存为 `practiceReview`，完整备份保留记录和谱本标识。旧 `performance` 缺少谱本标识，可随备份恢复，不参与对比。自动记录按曲谱在本机开启，恢复备份时不改变该选择。
 - `metronome` 检查独立节拍器的出声间隔、逐拍设置、主题、迷你条和跟奏互斥。Mac 启动检查另验证置顶窗口的尺寸、通信及关闭。
 - `capture` 会检查实际使用的 AudioWorklet，在录音处理器连接后才开始送入测试音，覆盖延迟授权、底噪校准、短录音和取消。断言失败时先查看采集状态与电平。

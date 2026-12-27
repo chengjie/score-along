@@ -56,7 +56,7 @@ const title = computed(() => {
   if (props.disabled) return '此时无法录音'
   if (!props.idle) return label.value + ' · ' + status.value
   if (props.scoring)
-    return '评分时同步录音，结束后点音符回听原声。只有点「保存到录音库」才会入库。此开关仅影响当前曲谱的后续评分。'
+    return '评分时同步录音，结束后点音符回听原声。只有点「保存到录音库」才会入库。关闭评分后保留当前的录音选择。'
   return checked.value
     ? '跟练时录音，建议戴耳机，结束后可手动保存'
     : '勾选后从跟练开始录音，也可以在跟练中按 R 开始录音'
@@ -206,7 +206,7 @@ const title = computed(() => {
   overflow: hidden;
   clip-path: inset(50%);
 }
-@container stand (max-width: 850px) {
+@container stand (max-width: 905px) {
   .recording-control {
     width: 62px;
   }

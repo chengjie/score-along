@@ -337,27 +337,29 @@ export async function scorePhraseSmoke(page, click, shot) {
   }
   assert.equal(await record.isChecked(), false)
   await click('本句评分')
-  await scoringReady(true)
+  await scoringReady(false)
   await shot('phrase-score-ready-compact')
 
   // Leaving scoring must not enable recording in ordinary practice.
   await click('开麦评分')
   assert.equal(await record.isChecked(), false)
   await mode.selectOption('free')
-  assert.equal(await record.count(), 0)
+  assert.equal(await record.and(page.locator(':enabled')).count(), 0)
+  assert(await page.getByRole('button', { name: '开麦评分', exact: true }).isDisabled())
   await note(16).click()
-  await click('开麦评分')
-  await scoringReady(true)
-
-  // A practice recording choice must not override an explicit scoring opt-out.
-  await record.uncheck()
-  await click('开麦评分')
-  await mode.selectOption('demo')
-  await note(16).click()
-  await record.check()
+  await mode.selectOption('beat')
   await click('开麦评分')
   await scoringReady(false)
+
+  // Scoring uses the explicit recording choice. It suppresses the guide voice
+  // for this take without changing the user's mode or selection.
+  await click('开麦评分')
+  await click('示范音')
+  await note(16).click()
   await record.check()
+  await click('开麦评分')
+  await scoringReady(true)
+  assert(await page.getByRole('button', { name: '示范音', exact: true }).isDisabled())
   await click('开始评分')
   await page
     .locator('.judge')

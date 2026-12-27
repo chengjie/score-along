@@ -51,6 +51,8 @@ async function layout(page) {
       reset: '.transport .restart',
       demo: '.transport .demo',
       speed: '.transport .speed .value',
+      guide: '.transport [aria-label="示范音"]',
+      backing: '.transport [aria-label="伴奏"]',
       metro: '.transport .metro',
       loop: '.transport .repetition',
       record: '.input-actions > :first-child',
@@ -91,7 +93,19 @@ export async function steadyControlsSmoke(page, click, shot) {
     const base = await layout(page)
     const stable = async (state) => assert.deepEqual(await layout(page), base, width + 'px · ' + state)
     assert.equal(base.dock.height, 102)
-    for (const key of ['start', 'stop', 'reset', 'demo', 'speed', 'metro', 'loop', 'record', 'score']) {
+    for (const key of [
+      'start',
+      'stop',
+      'reset',
+      'demo',
+      'speed',
+      'guide',
+      'backing',
+      'metro',
+      'loop',
+      'record',
+      'score',
+    ]) {
       assert.equal(base[key].height, 40, key + ' height')
       assert.equal(base[key].y, base.start.y, key + ' alignment')
     }
@@ -101,6 +115,13 @@ export async function steadyControlsSmoke(page, click, shot) {
       await stable('save')
     }
     await shot('steady-' + width)
+    await click('示范音')
+    await stable('voice enabled')
+    await click('示范音')
+    for (const mode of ['free', 'wait', 'ramp', 'beat']) {
+      await field('曲谱练习模式').selectOption(mode)
+      await stable(mode)
+    }
     await click('开麦评分')
     await stable('scoring')
     if (width === 940) assert((await systems(page)) >= 2)

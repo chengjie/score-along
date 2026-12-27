@@ -83,21 +83,81 @@ export async function toolsSmoke(page, click, shot) {
     await field('分句长度').selectOption('4')
     assert(single > (await sections.count()))
     await sizes('score-sections')
-    await click('伴奏与回听')
+    await click('返回跟谱控制')
+    await click('伴奏')
     await page.getByLabel('选择伴奏音频').setInputFiles({
       name: 'guide.wav',
       mimeType: 'audio/wav',
       buffer: wav,
     })
+    // Stretch the short calibration sample to leave time for live controls.
+    await field('原速').fill('120')
+    await field('原速').press('Tab')
+    await field('首拍秒数').fill('0.08')
+    await field('首拍秒数').press('Tab')
     await click('返回跟谱控制')
     await field('曲谱练习模式').selectOption('beat')
+    await field('跟谱速度').fill('36')
+    const track = page.locator('.score audio')
+    const pressed = (name) =>
+      page.getByRole('button', { name, exact: true }).getAttribute('aria-pressed')
+    assert.equal(await pressed('伴奏'), 'true')
+    const source = await track.getAttribute('src')
+    assert.match(source, /^blob:/)
+    await click('示范音')
+    await click('伴奏')
+    assert.equal(await pressed('伴奏'), 'false')
+    assert.equal(await pressed('示范音'), 'true')
+    assert.equal(await pressed('节拍器'), 'true')
     await click('节拍器设置')
     await field('预备拍').selectOption('off')
     await click('关闭节拍设置')
     await click('开始练习')
-    await page.waitForFunction(() => document.querySelector('.score audio')?.currentTime > 0.05)
+    await page.waitForFunction(() => document.querySelector('.session progress')?.value > 0.25)
+    assert(await track.evaluate((a) => a.paused && a.currentTime === 0))
+    await click('伴奏')
+    await page.waitForFunction(() => {
+      const a = document.querySelector('.score audio')
+      return a && !a.paused && a.currentTime > 0.1
+    })
+    await click('伴奏')
+    await page.waitForFunction(() => document.querySelector('.score audio')?.paused)
+    const stopped = await track.evaluate((a) => a.currentTime)
+    assert.equal(await track.getAttribute('src'), source)
+    assert.equal(await pressed('示范音'), 'true')
+    assert.equal(await pressed('节拍器'), 'true')
+    await click('节拍器')
+    await click('示范音')
+    await click('伴奏')
+    await page.waitForFunction((t) => {
+      const a = document.querySelector('.score audio')
+      return a && !a.paused && a.currentTime > t
+    }, stopped)
+    assert.equal(await pressed('示范音'), 'false')
+    assert.equal(await pressed('节拍器'), 'false')
+    assert.equal(await pressed('伴奏'), 'true')
     await click('暂停')
-    assert(await page.locator('.score audio').evaluate((a) => a.paused))
+    assert(await track.evaluate((a) => a.paused))
+    await click('结束本轮')
+    // A first beat offset below the drift threshold must still apply on restart.
+    await track.evaluate((a) => {
+      a.currentTime = 0
+      const play = a.play.bind(a)
+      a.play = () => {
+        window.backingStart = a.currentTime
+        return play()
+      }
+    })
+    await click('开始练习')
+    await page.waitForFunction(() => window.backingStart !== undefined)
+    assert((await page.evaluate(() => window.backingStart)) >= 0.079)
+    await click('结束本轮')
+    await click('节拍器')
+    await click('开麦评分')
+    assert(await page.getByRole('button', { name: '伴奏', exact: true }).isDisabled())
+    assert.equal(await track.getAttribute('src'), source)
+    await click('开麦评分')
+    assert.equal(await pressed('伴奏'), 'true')
     await click('练习工具')
     await click('伴奏与回听')
     await click('移除伴奏')

@@ -337,6 +337,33 @@ describe('跟练中独立控制录音', () => {
 })
 
 describe('跟练时钟与录音对齐', () => {
+  it('示范音中途开关不重连麦克风，也不改变录音的起止和采样位置', async () => {
+    const off = { ...readRhythm(null), audible: false }
+    const schedule = vi.fn()
+    const p = setup({ rhythm: off, load: async () => ({ schedule }) })
+    await p.player.start()
+    p.feed(0.055, 0.25, 1)
+    p.advance(0.305)
+    p.player.update(120, false, { ...off, demoEnabled: true })
+    await vi.advanceTimersByTimeAsync(0)
+    p.feed(0.305, 0.5, -1)
+    p.advance(0.805)
+    expect(schedule).toHaveBeenCalled()
+    p.player.update(120, false, off)
+    p.feed(0.805, 0.25, 1)
+    p.advance(1.06)
+    expect(p.finish).toHaveBeenCalledOnce()
+    expect(p.getUserMedia).toHaveBeenCalledOnce()
+    expect(p.track.stop).toHaveBeenCalledOnce()
+    const audio = p.recorder.audio!
+    expect(audio).toHaveLength(rate)
+    const first = Math.ceil(rate / 4),
+      last = Math.ceil((3 * rate) / 4)
+    expect(audio.subarray(0, first).every((s) => s === 32767)).toBe(true)
+    expect(audio.subarray(first, last).every((s) => s === -32767)).toBe(true)
+    expect(audio.subarray(last).every((s) => s === 32767)).toBe(true)
+  })
+
   it('句中减速时按实际采样接续，变速前尚未送达的声音仍写回原位', async () => {
     const p = setup()
     await p.player.start()

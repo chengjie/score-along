@@ -9,6 +9,7 @@ const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 const props = defineProps<{
   trackName: string
   canSync: boolean
+  enabled: boolean
   bpm: number
   beat: number
   steps: Step[]
@@ -30,7 +31,8 @@ const emit = defineEmits<{
 const parallel = ref(false)
 const speed = computed(() => props.bpm / trackTempo.value)
 const unavailable = computed(() => {
-  if (!props.canSync) return '选择「节拍跟奏」并关闭评分。慢练和示范期间伴奏暂停。'
+  if (!props.canSync) return '选择「跟谱练习」并关闭评分。慢练和单独试听时伴奏暂停。'
+  if (!props.enabled) return '点底栏「伴奏」即可重新开启，无需重新选文件。'
   if (speed.value < 0.25 || speed.value > 4) return '请将跟奏速度调至伴奏原速的 0.25–4 倍。'
   return ''
 })
@@ -62,7 +64,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
       <small role="status">{{ !trackName ? '未关联' : unavailable ? '已暂停' : '同步就绪' }}</small>
     </div>
     <small v-if="!trackName"
-      >选择有权使用的本机音频。节拍跟奏时关闭评分即可同步，换曲后解除关联。</small
+      >选择有权使用的本机音频。在「跟谱练习」中可用底栏「伴奏」开关控制播放，换曲后解除关联。</small
     >
     <small v-else>{{ unavailable || '开始练习时，伴奏将从对应拍位同步播放。' }}</small>
     <div class="row source">

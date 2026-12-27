@@ -200,13 +200,15 @@ export async function scoreRhythmSmoke(page, click, shot) {
   const currentNote = page.locator('.paper button[data-note="0"]')
   await currentNote.hover()
   assert.equal(await currentNote.evaluate((n) => getComputedStyle(n).backgroundColor), active)
-  assert.deepEqual(await mode.locator('option').evaluateAll((opts) => opts.map((o) => o.value)), [
-    'free',
-    'demo',
-    'beat',
-    'wait',
-    'ramp',
-  ])
+  assert.deepEqual(
+    await mode.locator('option').evaluateAll((opts) => opts.map((o) => [o.value, o.label]).sort()),
+    [
+      ['beat', '跟谱练习'],
+      ['free', '自由读谱'],
+      ['ramp', '提速训练'],
+      ['wait', '逐音练习'],
+    ],
+  )
   const baseTempo = await speed()
   await click('加速')
   assert.equal(await speed(), baseTempo + 1)
@@ -217,7 +219,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert.equal(await speed(), baseTempo)
   assert(await field('循环').isDisabled())
   assert(await button('循环设置').isDisabled())
-  assert(await field('录下本次练习').isChecked())
+  assert(!(await field('录下本次练习').isChecked()))
+  await field('录下本次练习').check()
   await click('开始评分')
   await page
     .locator('.judge')
@@ -226,9 +229,15 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert.equal(await page.locator('.take-controls').count(), 0)
   assert(await field('录下本次练习').isChecked())
   await click('开麦评分')
+  assert(await field('录下本次练习').isChecked())
+  await field('录下本次练习').uncheck()
   await mode.selectOption('wait')
-  assert.equal(await field('录下本次练习').count(), 0)
-  await button('开始等音').waitFor()
+  assert.equal(await field('录下本次练习').and(page.locator(':enabled')).count(), 0)
+  await button('开始逐音').waitFor()
+  assert(await button('开麦评分').isDisabled())
+  assert.equal(await button('开麦评分').getAttribute('aria-pressed'), 'false')
+  assert(await button('示范音').isDisabled())
+  assert(await button('伴奏').isDisabled())
   assert(await button('节拍器').isDisabled())
   assert(await button('节拍器设置').isDisabled())
   assert.equal(await page.getByText(/考核/).count(), 0)
@@ -237,7 +246,9 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert.equal(await speed(), baseTempo)
   assert.equal(await mode.inputValue(), 'beat')
   // Check both sides of the breakpoints where text labels reappear.
-  for (const width of [940, 1051, 1151, 1201, 1728, 1220]) {
+  for (const width of [
+    940, 982, 1000, 1051, 1080, 1090, 1130, 1151, 1160, 1201, 1220, 1380, 1728, 1220,
+  ]) {
     const height = width === 940 ? 660 : 806
     await page.setViewportSize({ width, height })
     await fit()
@@ -333,7 +344,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert(await button('节拍器').isDisabled())
   assert(await button('节拍器设置').isDisabled())
   assert.deepEqual(await events(), [])
-  await mode.selectOption('demo')
+  await mode.selectOption('beat')
+  await click('示范音')
   await click('回到起点')
   await click('节拍器设置')
   await field('预备拍').selectOption('off')
@@ -359,7 +371,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert((await events()).every((e) => !e.click))
   await click('暂停')
   await click('节拍器')
-  await mode.selectOption('beat')
+  await click('示范音')
   await click('节拍器设置')
   await field('静默挑战').check()
   await field('每拍细分').selectOption('1')
@@ -475,7 +487,12 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await field('起始速度').press('Enter')
   assert.equal(await speed(), 98)
   await click('关闭提速设置')
-  assert(!(await field('耳机节拍').isChecked()))
+  const headphoneClicks = () => button('节拍器').getAttribute('aria-pressed')
+  assert.equal(await headphoneClicks(), 'false')
+  assert(await button('开麦评分').isDisabled())
+  assert.equal(await button('开麦评分').getAttribute('aria-pressed'), 'true')
+  assert(!(await field('录下本次练习').isChecked()))
+  await field('录下本次练习').check()
   await fit()
   await page.setViewportSize({ width: 1220, height: 806 })
   await page.evaluate(() => {
@@ -489,7 +506,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   const mic = await installScoreInput(page)
   async function grade(hz = 440) {
     const before = (await events()).length
-    const audible = await field('耳机节拍').isChecked()
+    const audible = (await headphoneClicks()) === 'true'
     assert(await field('录下本次练习').isChecked())
     await mic.start(hz)
     // Let the real output context schedule its first click before advancing input.
@@ -507,7 +524,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await page.getByText(/连续达标 1\/3/).waitFor()
   await grade(330)
   await page.getByText(/连续达标 0\/3/).waitFor()
-  await field('耳机节拍').check()
+  await click('节拍器')
+  assert.equal(await headphoneClicks(), 'true')
   for (let i = 1; i <= 3; i++) {
     await grade()
     if (i < 3) {
@@ -531,7 +549,8 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await field('起始速度').fill('60')
   await field('起始速度').press('Enter')
   await click('关闭提速设置')
-  await field('耳机节拍').uncheck()
+  await click('节拍器')
+  assert.equal(await headphoneClicks(), 'false')
   for (let i = 1; i <= 3; i++) {
     await grade()
     if (i < 3) {

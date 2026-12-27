@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   gradingMode,
   loopSummary,
-  needsMic,
+  practiceControls,
   playbackMode,
   practicePlan,
   practiceModes,
@@ -13,18 +13,37 @@ import {
 import { readRhythm } from '../src/learning/scorePlayback'
 import { resolveTone } from '../src/tones'
 
-test('only deliberate scoring uses the microphone, and the old challenge is a beat setting', () => {
+test('four ways to advance, with independent optional grading only in follow mode', () => {
   const modes = Object.keys(practiceModes) as SessionMode[]
-  expect(modes.filter((mode) => needsMic(mode, false))).toEqual(['wait', 'ramp'])
-  expect(modes.filter((mode) => needsMic(mode, true))).toEqual(['beat', 'wait', 'ramp'])
-  expect(sessionMode('challenge')).toBe('beat')
-  expect(modes.map((m) => playbackMode(m, true))).toEqual(['free', 'demo', 'challenge', 'beat', 'beat'])
-  expect(playbackMode('beat', false)).toBe('beat')
-  expect(modes.filter((m) => needsMic(m, true)).map(gradingMode)).toEqual([
-    '标准跟谱',
-    '等音慢练',
-    '智能提速',
+  expect(Object.values(practiceModes)).toEqual(['自由读谱', '逐音练习', '跟谱练习', '提速训练'])
+  expect(modes.filter((mode) => practiceControls(mode, false).useJudge)).toEqual(['wait', 'ramp'])
+  expect(modes.filter((mode) => practiceControls(mode, true).useJudge)).toEqual([
+    'wait',
+    'beat',
+    'ramp',
   ])
+  expect(modes.filter((mode) => practiceControls(mode, false).scored)).toEqual(['ramp'])
+  expect(modes.filter((mode) => practiceControls(mode, true).scored)).toEqual(['beat', 'ramp'])
+  expect(modes.filter((mode) => practiceControls(mode, false).canScore)).toEqual(['beat'])
+  for (const scoring of [true, false]) {
+    expect(modes.filter((mode) => practiceControls(mode, scoring).canRecord)).toEqual(['beat', 'ramp'])
+    expect(modes.filter((mode) => practiceControls(mode, scoring).canMix)).toEqual(
+      scoring ? [] : ['beat'],
+    )
+  }
+})
+
+test('legacy playback restores as follow, retaining stable identifiers for saved scores', () => {
+  expect(sessionMode(readRhythm('{"mode":"demo"}').mode)).toBe('beat')
+  expect(sessionMode('challenge')).toBe('beat')
+  expect(playbackMode('beat', true)).toBe('challenge')
+  expect(playbackMode('beat', false)).toBe('beat')
+  expect(playbackMode('free', false)).toBe('free')
+  expect(playbackMode('wait', true)).toBe('beat')
+  expect(playbackMode('ramp', true)).toBe('beat')
+  expect(gradingMode('wait')).toBe('等音慢练')
+  expect(gradingMode('beat')).toBe('标准跟谱')
+  expect(gradingMode('ramp')).toBe('智能提速')
 })
 
 test('loop options validate each field independently and preserve legacy continuous practice', () => {

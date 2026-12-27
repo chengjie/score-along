@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PerformanceComment from './PerformanceComment.vue'
 import { critique } from '../learning/critique'
-import { ChevronDown, Gauge, Headphones, Play, Square, X } from '@lucide/vue'
+import { ChevronDown, Gauge, Play, Square, X } from '@lucide/vue'
 import type { NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
 import type { GradeMode } from '../learning/scoreModes'
 import {
@@ -38,6 +38,7 @@ import type { ReviewBook } from '../learning/usePracticeHistory'
 const props = defineProps<{
   book: ReviewBook
   enabled: boolean
+  headphones: boolean
   drilling?: boolean
   topD: boolean
   mode: GradeMode
@@ -68,7 +69,6 @@ const emit = defineEmits<{
   freeOctave: [enabled: boolean]
   standard: []
   withoutMic: []
-  enableHeadphones: []
   practice: []
   history: []
   storeSheet: []
@@ -147,7 +147,6 @@ const currentNote = computed(() => (measured.value === null ? '—' : label(Math
 const mode = computed(() => scoringSettings.value.mode),
   goal = ref(practiceTempo(props.originalBpm ?? props.sheet.bpm)),
   startBpm = ref(rampStart(goal.value)),
-  headphones = ref(false),
   hint = ref('')
 const smart = computed(() => mode.value === '智能提速')
 const streak = ref(0)
@@ -299,7 +298,6 @@ watch(
     dismiss()
     goal.value = practiceTempo(props.originalBpm ?? props.sheet.bpm)
     startBpm.value = rampStart(goal.value)
-    headphones.value = false
     register.value = 'original'
     transpose.value = 0
   },
@@ -491,7 +489,7 @@ async function begin() {
       : undefined
   hint.value = ''
   // Schedule the headphone count-in on the already running capture clock.
-  const output = headphones.value && !wait ? inputContext() : undefined
+  const output = props.headphones && !wait ? inputContext() : undefined
   const downbeat = performance.now() + period.value * lead.value + (output ? 80 : 0)
   origin = downbeat + lag.value
   if (!wait) writeSamples = props.record?.(origin, duration.value)
@@ -523,7 +521,7 @@ function frame(now: number, hz: number | null) {
       emit('position', props.sheet.steps[located.value].start)
     } else {
       const info =
-        '等音完成 · ' +
+        '逐音完成 · ' +
         wait.goals.length +
         ' 音 · ' +
         wait.errors +
@@ -620,9 +618,9 @@ const prompt = computed(() => {
     return (
       '第 ' + outside.value.bar + ' 小节 ' + outside.value.name + ' 超出口琴音域，请先移调或更换选段。'
     )
-  if (mode.value === '等音慢练') return '开麦等待正确音高，同音请重新起音。'
+  if (mode.value === '等音慢练') return '听到正确音高后前进，连续同音请重新起音。'
   if (smart.value && props.bpm > goal.value) return '高于目标，本次按 ' + goal.value + ' BPM 评分。'
-  if (headphones.value)
+  if (props.headphones)
     return '请戴耳机 · ' + (props.meterLabel ? props.meterLabel + ' · ' : '') + leadText.value
   return (
     leadText.value +
@@ -640,7 +638,7 @@ const shortPrompt = computed(() => {
     (smart.value && props.bpm > goal.value)
   )
     return prompt.value
-  if (headphones.value) return '请戴耳机'
+  if (props.headphones) return '请戴耳机'
   return lead.value ? '预备' + leadCount.value + '拍' : '直接开始'
 })
 const notice = computed(() => problem.value || message.value)
@@ -739,7 +737,7 @@ onBeforeUnmount(() => {
       aria-haspopup="dialog"
       @click="openPanel('notice')"
     >
-      <span :role="problem || !message.startsWith('等音完成') ? 'alert' : 'status'">{{ notice }}</span>
+      <span :role="problem || !message.startsWith('逐音完成') ? 'alert' : 'status'">{{ notice }}</span>
     </button>
     <div v-else-if="running" class="live">
       <span class="status" :title="progress">{{ progress }}</span>
@@ -785,20 +783,6 @@ onBeforeUnmount(() => {
         <span class="brief">{{ shortPrompt }}</span>
       </template>
     </span>
-    <label
-      v-if="mode !== '等音慢练' && !busy"
-      title="开麦评分时请戴耳机，避免麦克风收进节拍声。"
-      class="choice ears"
-      :class="{ on: headphones }"
-    >
-      <input
-        type="checkbox"
-        aria-label="耳机节拍"
-        v-model="headphones"
-        @change="headphones && emit('enableHeadphones')"
-      />
-      <Headphones :size="15" /><span>耳机节拍</span>
-    </label>
     <button v-if="result" class="icon" @click="clear" aria-label="收起评分" title="清除谱上标记">
       <X :size="15" />
     </button>
@@ -1084,15 +1068,6 @@ onBeforeUnmount(() => {
 .choice .short {
   display: none;
 }
-.choice.ears {
-  width: 88px;
-  color: var(--muted);
-}
-.choice.ears.on {
-  background: var(--sea);
-  border-color: var(--green);
-  color: var(--green);
-}
 .judge .ramp {
   width: 194px;
   padding: 0;
@@ -1225,10 +1200,6 @@ onBeforeUnmount(() => {
   }
 }
 @container judge (width < 480px) {
-  .judge .ears {
-    width: 30px;
-  }
-  .judge .ears span,
   .choice .long {
     display: none;
   }

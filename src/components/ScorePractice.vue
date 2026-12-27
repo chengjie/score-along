@@ -82,7 +82,7 @@ import {
   gradingMode,
   sessionMode,
   playbackMode,
-  needsMic,
+  practiceControls,
   practiceModes,
   loopSummary,
   practicePlan,
@@ -190,15 +190,17 @@ const instrument = ref<ScoreInstrument>(
   props.forInstrument ?? readInstrument(preferences.getItem(readingKey)),
 )
 const mode = ref<SessionMode>(sessionMode(rhythm.value.mode))
-const mic = ref(false)
+const scoreEnabled = ref(false)
+const headphones = ref(false)
+const controls = computed(() => practiceControls(mode.value, scoreEnabled.value))
+const canMix = computed(() => !guided.value && controls.value.canMix)
+const useJudge = computed(() => !guided.value && controls.value.useJudge)
 const take = usePracticeRecording()
 const recording = take.state
-// Ordinary practice is armed for one take. A scoring choice lasts until
-// the next score is opened and must never arm ordinary practice.
-const recordNext = ref(false)
-const recordScores = ref(true)
+// The recording choice belongs to this sheet. A normal pass consumes it,
+// while scoring can reuse it for consecutive attempts.
+const recordArmed = ref(false)
 const pendingDiscard = shallowRef<() => void>()
-const scoring = computed(() => !guided.value && needsMic(mode.value, mic.value))
 const free = computed(() => !guided.value && mode.value === 'free')
 const judgeState = ref({ pending: false, running: false, ready: true })
 const shift = ref(0),
@@ -369,7 +371,7 @@ const following = computed(() => {
     loop.value &&
     !preview.value &&
     guided.value?.stage !== 'done' &&
-    !scoring.value &&
+    !useJudge.value &&
     (!repeatCount.value || lap.value + 1 < repeatCount.value)
   )
     return left.value
@@ -472,7 +474,7 @@ const meterLabel = computed(
     '%',
 )
 const challenge = computed(
-  () => !guided.value && rhythm.value.mode === 'challenge' && !scoring.value && !preview.value,
+  () => !guided.value && rhythm.value.mode === 'challenge' && !useJudge.value && !preview.value,
 )
 const starting = computed(() => timing.value?.lead ?? 0)
 const beforeFirstTick = computed(
@@ -509,8 +511,16 @@ const backing = ref<HTMLAudioElement>(),
   offsetSeconds = ref(0),
   trackTempo = ref(80),
   trackName = ref('')
+const backingEnabled = ref(false)
 let localAudio = ''
+function toggleBacking() {
+  if (!canMix.value) return
+  if (!trackName.value) return openTools('backing')
+  backingEnabled.value = !backingEnabled.value
+  sync()
+}
 function detachTrack() {
+  backingEnabled.value = false
   backing.value?.pause()
   backing.value?.removeAttribute('src')
   if (localAudio) URL.revokeObjectURL(localAudio)
@@ -523,25 +533,25 @@ function attachTrack(e: Event) {
   detachTrack()
   backing.value.src = localAudio = URL.createObjectURL(f)
   trackName.value = f.name
+  backingEnabled.value = true
   trackTempo.value = bpm.value
   offsetSeconds.value = 0
 }
 const songTime = (pos: number) => offsetSeconds.value + (pos * 60) / trackTempo.value
 function sync() {
   const a = backing.value
-  if (guided.value || timing.value?.restRemaining) {
-    a?.pause()
-    return
-  }
+  if (!a || !localAudio) return
   if (
-    !a ||
-    !localAudio ||
+    !backingEnabled.value ||
+    !canMix.value ||
+    timing.value?.restRemaining ||
     !playing.value ||
     beforeFirstTick.value ||
-    starting.value ||
-    rhythm.value.mode !== 'beat'
-  )
+    starting.value
+  ) {
+    if (!a.paused) a.pause()
     return
+  }
   const time = songTime(beat.value)
   if (
     !Number.isFinite(time) ||
@@ -560,14 +570,23 @@ function sync() {
     return
   }
   a.playbackRate = speed
-  if (Math.abs(a.currentTime - time) > 0.13) a.currentTime = time
-  if (a.paused)
-    void a.play().catch(() => {
-      if (playing.value) {
-        pause()
-        problem.value = '音频未能同步，请检查格式和速度。'
-      }
+  // Rejoin at the exact beat. The drift tolerance only applies to continuous playback.
+  if (a.paused || Math.abs(a.currentTime - time) > 0.13) a.currentTime = time
+  if (a.paused) {
+    const source = localAudio
+    void a.play().catch((error) => {
+      // Muting, pausing, or changing the file can cancel a pending play().
+      if (
+        error?.name === 'AbortError' ||
+        source !== localAudio ||
+        !playing.value ||
+        !backingEnabled.value
+      )
+        return
+      backingEnabled.value = false
+      problem.value = '伴奏未能同步，跟谱继续。请检查格式和速度。'
     })
+  }
 }
 function pause() {
   take.stopReplay()
@@ -746,7 +765,7 @@ const paperMarks = computed(() => {
 const canReplay = (index: number) => !!noteClip.value?.(index)
 watch(noteClip, take.stopNote)
 const replayHint = ref('')
-watch([() => judge.value?.reviewing, picking, recordScores, () => recording.seconds], () => {
+watch([() => judge.value?.reviewing, picking, recordArmed, () => recording.seconds], () => {
   replayHint.value = ''
 })
 const first = ref<number>()
@@ -837,7 +856,7 @@ function point(i: number) {
     replayHint.value = ''
     if (clip) take.cueNote(clip)
     else if (judge.value?.reviewing && !scoreSeconds.value) {
-      replayHint.value = recordScores.value
+      replayHint.value = recordArmed.value
         ? '本遍没有可回听的录音。下次评分已开启录音。'
         : '本遍没有可回听的录音。下次评分前打开「录音」，就能点音符回听。'
     } else if (noteClip.value) replayHint.value = '这个音符超出了本遍的录音范围。'
@@ -1109,7 +1128,12 @@ async function openReader(fromFeatured = false) {
   }
 }
 watch(onStand, (reading) => {
-  if (!reading) recording.enabled = false
+  if (!reading) {
+    // Returning to the same open document can bypass show().
+    recording.enabled = false
+    recordArmed.value = false
+    headphones.value = false
+  }
   if (reading !== props.reader) emit('reader', reading)
 })
 watch(
@@ -1148,8 +1172,8 @@ defineExpose({
   discardEdits,
 })
 function show(data: Sheet, saved = false) {
-  recordNext.value = false
-  recordScores.value = true
+  recordArmed.value = false
+  headphones.value = false
   take.clear()
   recording.enabled = false
   guided.value = undefined
@@ -1157,8 +1181,8 @@ function show(data: Sheet, saved = false) {
   closePanel()
   cancelPick()
   if (sheet.value && sheet.value.id !== data.id) {
-    mic.value = false
-    if (scoring.value) mode.value = 'beat'
+    scoreEnabled.value = false
+    if (useJudge.value) mode.value = 'beat'
   }
   restoreLoop()
   feedback.value = {}
@@ -1404,36 +1428,45 @@ watch(instrument, (i) => {
   }
 })
 watch(
-  [mode, mic],
-  ([m, withMic], [previous]) => {
-    if (m !== previous) recordNext.value = false
+  [mode, scoreEnabled],
+  ([m]) => {
     if (recording.active && !guided.value) endTake()
     pause()
     playerError.value = ''
     lap.value = 0
     resumePlay.value = false
-    rhythm.value.mode = playbackMode(m, !withMic && rhythm.value.mode === 'challenge')
+    rhythm.value.mode = playbackMode(m, rhythm.value.mode === 'challenge')
   },
   { flush: 'sync', immediate: true },
 )
 function standard() {
   mode.value = 'beat'
-  mic.value = true
+  scoreEnabled.value = true
 }
 function withoutMic() {
-  recordNext.value = false
-  mic.value = false
+  recordArmed.value = false
+  scoreEnabled.value = false
   mode.value = 'beat'
   revealTransport()
 }
+const scoreHint = computed(() => {
+  if (drill.value || preparingDrill.value) return '专项练习不评分'
+  if (guided.value) return '保留选段和速度，切换到跟谱练习进行评分'
+  if (mode.value === 'wait') return '逐音练习只核对音高，不计分'
+  if (mode.value === 'free') return '选择跟谱练习后可评分'
+  if (mode.value === 'ramp') return '提速训练根据每遍评分调速，评分始终开启'
+  if (useJudge.value) return '关闭评分，恢复跟谱时的声音设置'
+  return '开启评分，暂时停用示范音和伴奏。点「开始评分」才会打开麦克风。'
+})
 function toggleScoring() {
   tools.value = undefined
-  if (scoring.value) {
-    mic.value = false
+  if (useJudge.value) {
+    scoreEnabled.value = false
     return
   }
   // Keep the displayed phrase and tempo. Exiting
   // via freeReading() would restore the selection from before slow practice.
+  if (guided.value) recordArmed.value = recording.enabled
   if (recording.active) endTake()
   guided.value = undefined
   standard()
@@ -1458,7 +1491,7 @@ function saveTake() {
 const showInput = computed(
   () =>
     !drill.value &&
-    !scoring.value &&
+    !useJudge.value &&
     !preview.value &&
     !recording.seconds &&
     (guided.value
@@ -1472,8 +1505,7 @@ function toggleInput() {
   }
   if (!sheet.value || recording.pending || judging.value) return
   if (!showInput.value) {
-    if (scoring.value) recordScores.value = !recordScores.value
-    else recordNext.value = !recordNext.value
+    recordArmed.value = !recordArmed.value
     return
   }
   if (!playing.value) {
@@ -1491,6 +1523,7 @@ function playbackSettings(demoOnly: boolean) {
     settings.mode = 'beat'
     settings.lead = 'bar'
   }
+  settings.demoEnabled = demoOnly || (canMix.value && settings.demoEnabled)
   if (demoOnly) settings.audible = false
   return settings
 }
@@ -1499,7 +1532,7 @@ function startClock(kind: 'follow' | 'preview' | 'grading', grading?: GradingClo
   const score = meter.value
   const position = kind === 'follow' ? Math.max(0, beat.value - score.start) : 0
   const settings = playbackSettings(kind === 'preview')
-  const sound = kind === 'preview' || (kind === 'follow' && settings.mode === 'demo')
+  const canPlayDemo = kind === 'preview' || (kind === 'follow' && canMix.value)
   if (kind === 'follow' && !resumePlay.value) firstBar = score.at(position, lap.value).bar
   const wantsMic = drill.value
     ? false
@@ -1507,8 +1540,9 @@ function startClock(kind: 'follow' | 'preview' | 'grading', grading?: GradingClo
       ? !recording.paused
       : guided.value
         ? recording.enabled
-        : recordNext.value
-  if (kind === 'follow') recordNext.value = false
+        : recordArmed.value
+  const recordPass = kind === 'follow' && !!sheet.value && !recording.seconds && wantsMic
+  if (recordPass && !guided.value) recordArmed.value = false
   if (grading) {
     settings.audible = !!grading.output
     settings.mode = 'beat'
@@ -1516,7 +1550,7 @@ function startClock(kind: 'follow' | 'preview' | 'grading', grading?: GradingClo
   playerError.value = ''
   preview.value = kind === 'preview'
   playing.value = kind === 'follow'
-  loadingAudio.value = sound
+  loadingAudio.value = !!settings.demoEnabled
   const session = new ScorePlayer(
     {
       meter: score,
@@ -1531,29 +1565,34 @@ function startClock(kind: 'follow' | 'preview' | 'grading', grading?: GradingClo
       firstBar,
       originMs: grading?.origin,
       sharedOutput: grading?.output,
-      recorder:
-        kind === 'follow' && sheet.value && !recording.seconds && wantsMic
-          ? take.start(recordingSource.value)
-          : undefined,
+      recorder: recordPass ? take.start(recordingSource.value) : undefined,
       lead:
         kind === 'preview' || (kind === 'follow' && resumePlay.value)
           ? 0
           : leadLength(score, position, settings.lead),
-      load: sound
-        ? (c, alive) =>
+      load: canPlayDemo
+        ? (c, alive, voice) =>
             prepareDemo(
               c,
               steps.value,
               left.value,
               right.value,
               props.a4,
-              resolveTone(settings.voice, instrument.value),
+              resolveTone(voice, instrument.value),
               recommended.value,
               alive,
             )
         : undefined,
     },
     {
+      demoError:
+        kind === 'follow'
+          ? () => {
+              rhythm.value.demoEnabled = false
+              loadingAudio.value = false
+              playerError.value = '示范音加载失败，跟谱继续。请检查音色后重新开启。'
+            }
+          : undefined,
       move(state) {
         loadingAudio.value = false
         timing.value = state
@@ -1599,6 +1638,8 @@ function demonstrate() {
   if (recording.active) endTake()
   preparePlayer()
   reset()
+  // An explicit audition should be audible even if the last guide was faded out.
+  if (!rhythm.value.demoVolume) rhythm.value.demoVolume = defaultDemoVolume
   startClock('preview')
 }
 // A drill borrows the score player without replacing the take or starting a microphone.
@@ -1767,7 +1808,6 @@ function endTake() {
   if (guided.value?.stage === 'practice') guided.value.stage = recording.seconds ? 'done' : 'ready'
 }
 watch(guided, (session) => {
-  if (session) recordNext.value = false
   if (!session) {
     prepareLeave()
     recording.enabled = false
@@ -1788,7 +1828,7 @@ function toggle() {
     if (!drill.value && guided.value.stage === 'done') return protectTake(followPhrase, true)
     return followPhrase()
   }
-  if (scoring.value) {
+  if (useJudge.value) {
     if (judging.value || judgeState.value.pending) return judge.value?.stop()
     if (recording.saving) return
     pause()
@@ -1900,7 +1940,7 @@ const startDisabled = computed(
     recording.saving ||
     (!preparingDrill.value && (toolsView.value?.preparing || toolsView.value?.browsingHistory)) ||
     (!preparingDrill.value &&
-      scoring.value &&
+      useJudge.value &&
       !judgeState.value.ready &&
       !judging.value &&
       !judgeState.value.pending),
@@ -1914,7 +1954,7 @@ const actionLabel = computed(() => {
   if (preparingDrill.value) return '开始局部练'
   const g = guided.value
   if (!g)
-    return resumePlay.value && !playing.value && !scoring.value && !preview.value && !recording.pending
+    return resumePlay.value && !playing.value && !useJudge.value && !preview.value && !recording.pending
       ? '继续练习'
       : undefined
   if (recording.pending) return '取消连接'
@@ -1943,17 +1983,16 @@ function finishRound() {
 const mutedOutput = computed(() => {
   if (picking.value || tools.value || recording.error || replayHint.value) return
   if (preview.value) return rhythm.value.demoVolume === 0 ? 'demo' : undefined
-  if (free.value || scoring.value || drill.value) return
-  if (!guided.value && mode.value === 'demo') return rhythm.value.demoVolume === 0 ? 'demo' : undefined
+  if (free.value || useJudge.value || drill.value) return
+  if (canMix.value && rhythm.value.demoEnabled)
+    return rhythm.value.demoVolume === 0 ? 'demo' : undefined
+  if (canMix.value && backingEnabled.value) return
   if (!rhythm.value.audible || !rhythm.value.volume) return 'beat'
 })
-function ensureClickVolume() {
-  if (!rhythm.value.volume) rhythm.value.volume = defaultClickVolume
-}
 function restoreSound() {
   if (mutedOutput.value === 'demo') rhythm.value.demoVolume = defaultDemoVolume
   else {
-    ensureClickVolume()
+    if (!rhythm.value.volume) rhythm.value.volume = defaultClickVolume
     rhythm.value.audible = true
   }
   revealTransport()
@@ -2123,16 +2162,9 @@ onBeforeUnmount(() => {
             ><Repeat2 :size="15" />{{ drill ? '专项练习' : '分句慢练' }}</span
           >
           <select v-else aria-label="曲谱练习模式" v-model="mode">
-            <optgroup label="自主练习">
-              <option v-for="k in ['free', 'demo', 'beat'] as const" :value="k" :key="k">
-                {{ practiceModes[k] }}
-              </option>
-            </optgroup>
-            <optgroup label="需要麦克风">
-              <option v-for="k in ['wait', 'ramp'] as const" :value="k" :key="k">
-                {{ practiceModes[k] }}
-              </option>
-            </optgroup>
+            <option v-for="(title, key) in practiceModes" :value="key" :key="key">
+              {{ title }}
+            </option>
           </select>
         </div>
         <div class="bookmark-actions" role="group" aria-label="曲谱与书签">
@@ -2367,7 +2399,8 @@ onBeforeUnmount(() => {
             :beat="beat"
             :bpm="bpm"
             :instrument="instrument"
-            :can-sync="!guided && !scoring && rhythm.mode === 'beat'"
+            :can-sync="canMix"
+            :enabled="backingEnabled"
             @attach="attachTrack"
             @detach="
               pause();
@@ -2428,7 +2461,7 @@ onBeforeUnmount(() => {
             <div
               class="cursor"
               :class="{ 'harp-hold': instrument === 'harmonica' && holdText && !challenge }"
-              v-else-if="!guided && !scoring"
+              v-else-if="!guided && !useJudge"
             >
               <div>
                 <small
@@ -2510,7 +2543,7 @@ onBeforeUnmount(() => {
             <div
               v-show="
                 judge?.dialogOpen ||
-                (scoring && !preparingDrill && !picking && !replayHint && !recording.error)
+                (useJudge && !preparingDrill && !picking && !replayHint && !recording.error)
               "
               class="judge-host"
             >
@@ -2523,13 +2556,13 @@ onBeforeUnmount(() => {
                 :original-bpm="tempoBase"
                 :meter-label="meterLabel"
                 :lead-beats="countIn"
-                :record="scoring && mode !== 'wait' && recordScores ? startScoreTake : undefined"
+                :record="useJudge && controls.scored && recordArmed ? startScoreTake : undefined"
                 :recorded-seconds="preview ? 0 : scoreSeconds"
                 :playing-index="recording.replayIndex"
                 @excerpt="take.replay"
                 @close-report="take.stopReplay"
                 @clock="gradingClock"
-                :enabled="scoring"
+                :enabled="useJudge"
                 :drilling="!!drill"
                 @practice="openTools('focus', true)"
                 :instrument="instrument"
@@ -2540,7 +2573,7 @@ onBeforeUnmount(() => {
                 @feedback="feedback = $event"
                 @standard="standard"
                 @without-mic="withoutMic"
-                @enable-headphones="ensureClickVolume"
+                :headphones="headphones && rhythm.volume > 0"
                 :inert="picking"
                 :key="sheet.id"
                 :current-index="current"
@@ -2770,7 +2803,7 @@ onBeforeUnmount(() => {
             :settings-locked="!!guided && !preparingDrill && (playing || preview || !!drill?.joined)"
             :start-disabled="startDisabled"
             v-model:bpm="transportSpeed"
-            :recording="recording.active && !scoring"
+            :recording="recording.active && !useJudge"
             v-model:loop="loop"
             v-model:count="repeatCount"
             v-model:rest="restSeconds"
@@ -2783,7 +2816,13 @@ onBeforeUnmount(() => {
             :preview="preview"
             :loading="loadingAudio"
             :silent="!!timing?.silent"
-            :scoring="scoring && !preparingDrill"
+            :scoring="useJudge && !preparingDrill"
+            v-model:headphones="headphones"
+            :can-mix="canMix && !preparingDrill"
+            :track="trackName"
+            :backing="backingEnabled"
+            :can-attach="!toolsBlocked"
+            @toggle-backing="toggleBacking"
             :pending="judgeState.pending || recording.pending"
             :busy="judging"
             @toggle="activateTransport"
@@ -2811,14 +2850,14 @@ onBeforeUnmount(() => {
                 v-if="
                   !drill &&
                   !preparingDrill &&
-                  (guided || (!free && mode !== 'wait' && (scoring || !recording.seconds)))
+                  (guided || (controls.canRecord && (useJudge || !recording.seconds)))
                 "
                 :recording="recording"
                 :playing="playing"
-                :scoring="scoring"
+                :scoring="useJudge"
                 :judging="judging"
-                :counting-in="scoring ? !recording.elapsed : !!starting"
-                :armed="guided ? recording.enabled : scoring ? recordScores : recordNext"
+                :counting-in="useJudge ? !recording.elapsed : !!starting"
+                :armed="guided ? recording.enabled : recordArmed"
                 :idle="!showInput"
                 :disabled="preview || loadingAudio || recording.saving"
                 :label="guided?.stage === 'done' ? '再练时录音' : '录下本次练习'"
@@ -2835,11 +2874,11 @@ onBeforeUnmount(() => {
               <button
                 class="mic-choice"
                 :aria-label="guided ? '本句评分' : '开麦评分'"
-                :aria-pressed="scoring"
+                :aria-pressed="!guided && !preparingDrill && controls.scored"
                 :disabled="
                   !!drill ||
                   preparingDrill ||
-                  (!guided && (mode === 'ramp' || mode === 'wait')) ||
+                  (!guided && !controls.canScore) ||
                   recording.saving ||
                   recording.pending ||
                   judging ||
@@ -2847,13 +2886,7 @@ onBeforeUnmount(() => {
                   playing ||
                   preview
                 "
-                :title="
-                  scoring
-                    ? mode === 'wait' || mode === 'ramp'
-                      ? '此模式需要麦克风'
-                      : '关闭评分，返回节拍跟奏'
-                    : '保留选段和速度，切换到节拍跟奏。点「开始评分」才会打开麦克风。'
-                "
+                :title="scoreHint"
                 @click="toggleScoring"
               >
                 <Mic :size="15" />评分
@@ -4052,11 +4085,13 @@ onBeforeUnmount(() => {
     padding-inline: 5px;
   }
 }
-@container stand (max-width: 850px) {
+@container stand (max-width: 905px) {
   .input-actions {
     grid-template-columns: repeat(2, 62px);
-    gap: 4px;
+    gap: var(--transport-gap);
   }
+}
+@container stand (max-width: 850px) {
   .practice-area {
     padding-inline: 7px;
   }

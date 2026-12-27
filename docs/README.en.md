@@ -25,8 +25,8 @@ For a locally signed build, run `npm run mac:build` and then `npm run mac:run`. 
 ## A first practice session
 
 1. Open **我的曲谱** and choose one of six graded examples or import a MusicXML, MXL or MIDI file. View staff notation and numbered notation together.
-2. Double-click a note to select a measure. Choose **练法 → 分句慢练** below the score. The bottom bar keeps playback controls on the left, tempo, metronome and loop settings in the middle, and recording and scoring on the right.
-3. Choose **评分** at the bottom right, then **开始评分** on the left to turn on the microphone. Scoring records a temporary take by default. Click a notehead or the number below it to hear your performance of that note. Click your score at the top right of the bottom bar to open **演奏点评** and replay a longer passage. Only **保存到录音库** saves the audio.
+2. Double-click a note to select a measure. Choose **跟谱练习** (play along) at the top. Click **试听** for a single preview or switch on **示范音** to hear the melody as you play. Toggle **节拍器** (metronome) and **伴奏** (backing track) independently. Use **练法 → 分句慢练** to slow down a phrase.
+3. In **跟谱练习**, turn on **评分** (scoring). For playback, also turn on **录音** (recording). Click **开始评分** to enable the microphone. Click your score to open **演奏点评** and review your timing and pitch. If you recorded the take, click a notehead or number to hear that note. Choose **保存到录音库** to keep the recording.
 4. Select **保存本次评分** to save the assessment. Open **工具 → 回顾** to compare takes recorded under the same conditions. Click a recurring problem to practise that passage on the score. Automatic assessment saving is optional for each piece and off by default.
 
 The app also includes lyric-synced vocal practice, octave options, a metronome and virtual instruments for piano, guitar and 12-hole chromatic harmonica. The default build uses lightweight local analysis. Optional voice model weights are excluded. See [model setup](development.md#可选的歌唱分析模型).

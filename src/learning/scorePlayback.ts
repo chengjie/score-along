@@ -11,14 +11,15 @@ import {
 
 type Meter = ScoreMeter
 const epsilon = 1e-9
-export const modes = { free: '自由读谱', demo: '示范跟奏', beat: '节拍跟奏', challenge: '静默挑战' }
-export type PracticeMode = keyof typeof modes
+export const modes = { free: '自由读谱', beat: '跟谱练习', challenge: '静默挑战' }
+export type PracticeMode = keyof typeof modes | 'demo' // Legacy preference only.
 export const clicks = { wood: '木鱼', tap: '轻敲', tick: '短响' }
 export const divisions = ['每拍', '二等分', '三连音', '四等分']
 export const rhythmKey = 'studio.score.rhythm.v1'
 export type Rhythm = {
   mode: PracticeMode
   audible: boolean
+  demoEnabled: boolean
   division: Division
   lead: 'bar' | 'two' | 'off'
   click: keyof typeof clicks
@@ -41,6 +42,8 @@ export function readRhythm(raw: string | null): Rhythm {
   return {
     mode: typeof data?.mode === 'string' && Object.hasOwn(modes, data.mode) ? data.mode : 'beat',
     audible: typeof data?.audible === 'boolean' ? data.audible : true,
+    // Before 1.0.3, playing the melody was a separate mode.
+    demoEnabled: data?.mode === 'demo' || data?.demoEnabled === true,
     division: [1, 2, 3, 4].includes(data?.division) ? data.division : 1,
     lead: ['bar', 'two', 'off'].includes(data?.lead) ? data.lead : 'bar',
     click: typeof data?.click === 'string' && Object.hasOwn(clicks, data.click) ? data.click : 'wood',
@@ -84,13 +87,15 @@ type ClockOptions = {
   originMs?: number
   sharedOutput?: AudioContext
   recorder?: PhraseRecorder
-  load?: (context: AudioContext, alive: () => boolean) => Promise<DemoVoice>
+  load?: (context: AudioContext, alive: () => boolean, voice: Rhythm['voice']) => Promise<DemoVoice>
 }
 type Callbacks = {
   move: (frame: PlayerFrame) => void
   finish: () => void
   error: (message?: string) => void
+  demoError?: () => void
 }
+type DemoRequest = { voice?: DemoVoice; cancel?: () => void }
 
 // The clock includes any silent break after each pass. Only time inside a
 // pass advances the score or the two-on/two-off exercise.
@@ -175,7 +180,7 @@ export function strength(tick: MeterTick) {
 
 export class ScorePlayer {
   private context?: AudioContext
-  private voice?: DemoVoice
+  private demo?: DemoRequest
   private clicks?: GainNode
   private notes?: GainNode
   private buffers = new Map<Rhythm['click'], AudioBuffer>()
@@ -249,7 +254,9 @@ export class ScorePlayer {
           await o.recorder.connect(c, (reason) => this.fail(reason))
           if (this.stopped) return
         }
-        this.voice = await o.load?.(c, () => !this.stopped)
+        // Only a melody requested at start may delay the first attack.
+        // Disabling it during preload releases the count-in immediately.
+        if (o.load && o.rhythm.demoEnabled) await this.loadDemo()
         if (this.stopped) return
       }
       const rest = o.lap > 0 ? Math.min(this.rest, Math.max(0, o.restRemaining || 0)) : 0
@@ -287,10 +294,7 @@ export class ScorePlayer {
     if (ctx) {
       this.clicks = ctx.createGain()
       this.clicks.connect(ctx.destination)
-      if (this.voice) {
-        this.notes = ctx.createGain()
-        this.notes.connect(ctx.destination)
-      }
+      this.connectDemo()
       this.levels()
     }
   }
@@ -329,6 +333,43 @@ export class ScorePlayer {
     this.options.recorder = undefined
     this.recordingEnd = Infinity
   }
+  private async loadDemo() {
+    const { load } = this.options
+    const ctx = this.context
+    if (!load || !ctx) return
+    // The voice keeps its liveness predicate for later scheduling. A late
+    // load must never take over a newer request, even after a quick off/on.
+    while (!this.stopped && this.options.rhythm.demoEnabled && !this.demo) {
+      const demo: DemoRequest = {}
+      this.demo = demo
+      const alive = () => this.demo === demo && !this.stopped
+      const cancelled = new Promise<void>((resolve) => (demo.cancel = resolve))
+      try {
+        const voice = await Promise.race([load(ctx, alive, this.options.rhythm.voice), cancelled])
+        if (!voice || !alive()) continue
+        demo.voice = voice
+        demo.cancel = undefined
+        if (this.ready) this.connectDemo()
+      } catch {
+        if (!alive()) continue
+        this.demo = undefined
+        if (this.callbacks.demoError) this.callbacks.demoError()
+        else this.fail()
+        return
+      }
+    }
+  }
+  private connectDemo() {
+    const ctx = this.context
+    if (!ctx || !this.demo?.voice || !this.options.rhythm.demoEnabled || this.notes) return
+    this.notes = ctx.createGain()
+    this.notes.gain.value = this.options.rhythm.demoVolume / 100
+    this.notes.connect(ctx.destination)
+    // Join an already queued window at the current position. Include a
+    // sustained note, but leave all click and recorder scheduling untouched.
+    this.resume = true
+    this.scheduleDemo(this.queued)
+  }
   private levels() {
     const r = this.options.rhythm
     if (this.clicks) this.clicks.gain.value = r.audible ? r.volume / 100 : 0
@@ -360,6 +401,15 @@ export class ScorePlayer {
     const prior = this.ready && rebase ? this.cursor(offset) : undefined
     const oldRest = this.rest
     const unmuting = !o.rhythm.audible && rhythm.audible
+    const newTone = o.rhythm.voice !== rhythm.voice
+    if (!rhythm.demoEnabled || newTone) {
+      this.notes?.disconnect()
+      this.notes = undefined
+      if (newTone || !this.demo?.voice) {
+        this.demo?.cancel?.()
+        this.demo = undefined
+      }
+    }
     Object.assign(o, { bpm, loop, rhythm, repeatCount, restSeconds })
     if (!this.ready) return
     if (prior) {
@@ -381,6 +431,7 @@ export class ScorePlayer {
       const remaining = prior.restRemaining ? Math.max(0, prior.restRemaining + this.rest - oldRest) : 0
       this.align(prior.position, prior.lap, Math.max(0, -offset) * this.period, remaining)
     } else {
+      this.connectDemo()
       this.levels()
       if (offset < 0 && o.lead > 0)
         this.leadTicks = o.meter.countTicks(this.anchor % this.cycle, rhythm.division)
@@ -391,6 +442,7 @@ export class ScorePlayer {
         this.scheduleClicks(this.queued)
       }
     }
+    if (rhythm.demoEnabled && !this.demo) void this.loadDemo()
   }
   private click(tick: MeterTick, absolute: number) {
     const ctx = this.context
@@ -435,24 +487,29 @@ export class ScorePlayer {
   private schedule(end: number) {
     if (end <= this.queued) return
     this.scheduleClicks(end)
-    const cycle = this.cycle
-    const { voice, notes } = this
-    if (voice && notes)
-      scheduleRange(cycle, Math.max(this.anchor, this.queued), end, (lap, a, b) => {
-        b = Math.min(this.options.meter.length, b)
-        if (a >= b) return
-        const start = lap * cycle
-        voice.schedule(
-          a,
-          b,
-          this.origin + (start - this.anchor) * this.period,
-          this.period,
-          notes,
-          this.resume,
-        )
-        this.resume = false
-      })
+    this.scheduleDemo(end)
     this.queued = end
+  }
+  private scheduleDemo(end: number) {
+    const cycle = this.cycle
+    const voice = this.demo?.voice,
+      notes = this.notes
+    if (!voice || !notes) return
+    const from = this.resume ? this.anchor + (this.now() - this.origin) / this.period : this.queued
+    scheduleRange(cycle, Math.max(this.anchor, from), end, (lap, a, b) => {
+      b = Math.min(this.options.meter.length, b)
+      if (a >= b) return
+      const start = lap * cycle
+      voice.schedule(
+        a,
+        b,
+        this.origin + (start - this.anchor) * this.period,
+        this.period,
+        notes,
+        this.resume,
+      )
+      this.resume = false
+    })
   }
   private tick = () => {
     if (this.stopped) return
@@ -468,7 +525,7 @@ export class ScorePlayer {
       // recording (or a take draining its tail) has its own input watchdog.
       if (
         late &&
-        (!this.options.recorder || (current < end && (this.options.rhythm.audible || this.voice)))
+        (!this.options.recorder || (current < end && (this.options.rhythm.audible || this.notes)))
       )
         return this.fail()
       if (current >= end - epsilon) {
@@ -497,11 +554,14 @@ export class ScorePlayer {
   }
   private disconnect() {
     this.notes?.disconnect()
+    this.notes = undefined
     this.clicks?.disconnect()
   }
   stop() {
     if (this.stopped) return
     this.stopped = true
+    this.demo?.cancel?.()
+    this.demo = undefined
     cancelAnimationFrame(this.frame)
     this.connecting?.stop()
     this.connecting = undefined
