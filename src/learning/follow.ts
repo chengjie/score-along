@@ -1,6 +1,22 @@
 import { atBeat, type Step } from './score'
 import type { Item } from './shelf'
 import { pitchDistance, vocalShift, type VocalSettings } from './vocalShift'
+import { performanceName } from './notation'
+import { label } from '../music'
+
+// This is a property of the take, not the written score or the detected pitch.
+// Older harmonica takes used the exact written MIDI (no octave shift).
+export type ScoringPitch = VocalSettings & { harmonicaShift?: number }
+export function targetShift(pitch: ScoringPitch) {
+  return pitch.harmonicaShift ?? vocalShift(pitch.register ?? 'original', pitch.transpose ?? 0)
+}
+export function targetName(step: Step, pitch: ScoringPitch) {
+  const shift = targetShift(pitch)
+  if (step.midi === null || (!shift && pitch.register !== 'free')) return step.name
+  if (pitch.harmonicaShift) return performanceName(step.name, shift)
+  return label(step.midi + shift, pitch.register !== 'free')
+}
+
 export type Sound = { begin: number; end: number; midi: number; ms: number }
 export type NoteResult = {
   index: number
@@ -35,10 +51,10 @@ export function targets(
   left: number,
   right: number,
   bpm: number,
-  vocal: VocalSettings = {},
+  pitch: ScoringPitch = {},
 ) {
   const out: Target[] = []
-  const shift = vocalShift(vocal.register ?? 'original', vocal.transpose ?? 0)
+  const shift = targetShift(pitch)
   for (let i = left; i <= right; i++) {
     const s = steps[i]
     if (s.midi === null) continue
@@ -99,10 +115,10 @@ export function compare(
   bpm: number,
   tolerance: number,
   sounds: Sound[],
-  vocal: VocalSettings = {},
+  pitch: ScoringPitch = {},
 ) {
-  const goals = targets(steps, left, right, bpm, vocal)
-  const free = vocal.register === 'free'
+  const goals = targets(steps, left, right, bpm, pitch)
+  const free = pitch.register === 'free'
   const unit = 60000 / bpm,
     used = new Set<number>(),
     results = new Map<number, NoteResult>()
@@ -210,10 +226,10 @@ export class Follower {
     readonly right: number,
     readonly bpm: number,
     readonly a4: number,
-    vocal: VocalSettings = {},
+    pitch: ScoringPitch = {},
   ) {
-    this.goals = targets(steps, left, right, bpm, vocal)
-    this.free = vocal.register === 'free'
+    this.goals = targets(steps, left, right, bpm, pitch)
+    this.free = pitch.register === 'free'
   }
   // Only shorten confirmation close to a written short attack. In a mixed
   // passage retain full protection against brief jumps inside longer notes.

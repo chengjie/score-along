@@ -1,6 +1,6 @@
 import type { Step } from './score'
-import { targets, type PerformanceRow } from './follow'
-import { pitchDistance, sameVocalSettings, type VocalSettings } from './vocalShift'
+import { targets, type PerformanceRow, type ScoringPitch } from './follow'
+import { pitchDistance, sameVocalSettings } from './vocalShift'
 export class WaitCoach {
   goals: ReturnType<typeof targets>
   at = 0
@@ -16,10 +16,10 @@ export class WaitCoach {
     left: number,
     right: number,
     private tolerance: number,
-    vocal: VocalSettings = {},
+    pitch: ScoringPitch = {},
   ) {
-    this.goals = targets(steps, left, right, 60, vocal)
-    this.free = vocal.register === 'free'
+    this.goals = targets(steps, left, right, 60, pitch)
+    this.free = pitch.register === 'free'
   }
   get current() {
     return this.goals[this.at]
@@ -67,16 +67,15 @@ export function rampStart(goal: number) {
   return practiceTempo(practiceTempo(goal) * 0.6)
 }
 
-type ScoringContext = Pick<
-  PerformanceRow,
-  'sheet' | 'instrument' | 'left' | 'right' | 'bpm' | 'a4' | 'tolerance' | 'register' | 'transpose'
->
+type ScoringContext = ScoringPitch &
+  Pick<PerformanceRow, 'sheet' | 'instrument' | 'left' | 'right' | 'bpm' | 'a4' | 'tolerance'>
 
 export function sameScoringContext(a: ScoringContext, b: ScoringContext) {
   return (
     a.sheet === b.sheet &&
     a.instrument === b.instrument &&
     (a.instrument !== 'voice' || sameVocalSettings(a, b)) &&
+    (a.instrument !== 'harmonica' || (a.harmonicaShift ?? 0) === (b.harmonicaShift ?? 0)) &&
     a.left === b.left &&
     a.right === b.right &&
     a.bpm === b.bpm &&

@@ -8,7 +8,8 @@ import type { ScoreInstrument } from '../learning/scoreGuide'
 import { compareReviews, mismatch, reliable, weakSpots } from '../learning/reviewAnalysis'
 import { scoreMeter } from '../learning/scoreMeter'
 import { noteAdvice, noteComparison, scoreFeedback } from '../learning/scoreFeedback'
-import { vocalLabel, vocalShift } from '../learning/vocalShift'
+import { vocalLabel } from '../learning/vocalShift'
+import { targetName, targetShift } from '../learning/follow'
 import ReviewAudio from './ReviewAudio.vue'
 
 const props = defineProps<{
@@ -60,19 +61,31 @@ const when = (t: number) =>
   })
 function where(index: number) {
   const s = props.steps[index]
-  return '第 ' + s.bar + ' 小节第 ' + grid.value.at(s.start - grid.value.start).beat + ' 拍 · ' + s.name
+  return (
+    '第 ' +
+    s.bar +
+    ' 小节第 ' +
+    grid.value.at(s.start - grid.value.start).beat +
+    ' 拍 · ' +
+    targetName(s, selected.value ?? {})
+  )
 }
 const rows = computed(() => {
   const { saved, live, recorded } = props.book
   return live && !recorded ? [live, ...saved] : saved
 })
-const selected = computed(
-  () =>
+const selected = computed(() => {
+  const matches = rows.value.filter(
+    (r) => r.version === props.book.version && r.instrument === props.instrument,
+  )
+  return (
     rows.value.find((r) => r.id === chosen.value) ??
     props.book.live ??
-    rows.value.find((r) => r.version === props.book.version && r.instrument === props.instrument) ??
-    rows.value[0],
-)
+    matches.find((r) => r.instrument !== 'harmonica' || targetShift(r) === props.shift) ??
+    matches[0] ??
+    rows.value[0]
+  )
+})
 const older = computed(() => {
   const a = selected.value
   return a ? rows.value.filter((r) => r.id !== a.id && r.time <= a.time) : []
@@ -100,10 +113,11 @@ const playbackWarning = computed(() => {
   if (r.instrument !== props.instrument)
     return '切换跟谱对象到' + instruments[r.instrument] + '后即可练习。'
   if (r.instrument === 'harmonica' && r.topD !== props.topD) return '当前口琴末孔与记录不同，请先核对。'
+  if (r.instrument === 'harmonica' && targetShift(r) !== props.shift)
+    return '当前口琴演奏音区与记录不同，可回顾分数和录音。'
   if (
     r.instrument === 'voice' &&
-    ((r.register === 'free') !== props.freeOctave ||
-      vocalShift(r.register ?? 'original', r.transpose ?? 0) !== props.shift)
+    ((r.register === 'free') !== props.freeOctave || targetShift(r) !== props.shift)
   )
     return '切回记录中的人声音区和移调后即可练习。'
   return ''
@@ -149,9 +163,7 @@ function info(r: PracticeReview) {
     r.instrument === 'voice'
       ? vocalLabel(r)
       : r.instrument === 'harmonica'
-        ? r.topD
-          ? '末孔 D7'
-          : '末孔 C♯7'
+        ? (r.harmonicaShift ? '比原谱高八度' : '原谱音高') + ' · ' + (r.topD ? '末孔 D7' : '末孔 C♯7')
         : ''
   return [
     instruments[r.instrument],

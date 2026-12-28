@@ -21,18 +21,19 @@ import type { ScoreSamples } from '../learning/scoreInput'
 import { WaitCoach, practiceTempo, rampStart, sameScoringContext, rampStep } from '../learning/coach'
 import { latency } from '../learning/studio'
 import { fingerings, label } from '../music'
-import { compare, Follower, hasShortNotes, targets } from '../learning/follow'
+import {
+  compare,
+  Follower,
+  hasShortNotes,
+  targetName,
+  targets,
+  targetShift,
+  type ScoringPitch,
+} from '../learning/follow'
 import { atBeat } from '../learning/score'
 import { countInBeats, scoreMeter } from '../learning/scoreMeter'
 import type { GradingClock } from '../learning/scorePlayback'
-import {
-  registers,
-  vocalShift,
-  pitchDistance,
-  vocalLabel,
-  type VocalRegister,
-  type VocalSettings,
-} from '../learning/vocalShift'
+import { registers, pitchDistance, vocalLabel, type VocalRegister } from '../learning/vocalShift'
 import type { Sheet } from '../learning/scoreFiles'
 import type { ReviewBook } from '../learning/usePracticeHistory'
 const props = defineProps<{
@@ -43,6 +44,7 @@ const props = defineProps<{
   topD: boolean
   mode: GradeMode
   instrument: ScoreInstrument
+  harmonicaShift?: number
   currentIndex?: number
   sheet: Sheet
   left: number
@@ -84,12 +86,20 @@ const instrument = computed(() => props.instrument),
 const voice = computed(() => instrument.value === 'voice')
 const register = ref<VocalRegister>('original')
 const transpose = ref(0)
-const vocal = computed<VocalSettings>(() =>
-  voice.value ? { register: register.value, transpose: transpose.value } : {},
-)
-const shift = computed(() => (voice.value ? vocalShift(register.value, transpose.value) : 0))
+const pitch = computed<ScoringPitch>(() => {
+  if (voice.value) return { register: register.value, transpose: transpose.value }
+  if (instrument.value === 'harmonica' && props.harmonicaShift)
+    return { harmonicaShift: props.harmonicaShift }
+  return {}
+})
+const shift = computed(() => targetShift(pitch.value))
 const freeOctave = computed(() => voice.value && register.value === 'free')
-watch(shift, (n) => emit('shift', n), { immediate: true })
+// The parent already owns the harmonica offset. Only send vocal changes back.
+watch(
+  () => (voice.value ? shift.value : 0),
+  (n) => emit('shift', n),
+  { immediate: true },
+)
 watch(freeOctave, (free) => emit('freeOctave', free), { immediate: true })
 const offsets = Array.from({ length: 25 }, (_, n) => n - 12)
 const shortRegister = { original: '原谱', lower: '低八度', higher: '高八度', free: '自由' }
@@ -118,7 +128,7 @@ const canScore = computed(() => props.enabled && !props.drilling)
 const context = computed(() => ({
   sheet: props.sheet.id,
   instrument: instrument.value,
-  ...vocal.value,
+  ...pitch.value,
   left: scoringSettings.value.left,
   right: scoringSettings.value.right,
   bpm: scoringSettings.value.bpm,
@@ -230,9 +240,7 @@ const targetIndex = computed(() => {
 })
 function targetLabel(i: number) {
   const s = props.sheet.steps[i]
-  if (!s) return '—'
-  if (!voice.value || s.midi === null || (shift.value === 0 && !freeOctave.value)) return s.name
-  return label(s.midi + shift.value, !freeOctave.value)
+  return s ? targetName(s, pitch.value) : '—'
 }
 const targetMidi = computed(() => props.sheet.steps[targetIndex.value].midi)
 const deviationCents = computed(() => {
@@ -377,7 +385,8 @@ const outside = computed(() => {
   for (let i = props.left; i <= props.right; i++) {
     const step = props.sheet.steps[i]
     if (step.midi === null || playable.has(step.midi)) continue
-    if (!fingerings(step.midi, props.topD).length) return step
+    if (!fingerings(step.midi + shift.value, props.topD).length)
+      return { bar: step.bar, name: targetLabel(i) }
     playable.add(step.midi)
   }
 })
@@ -468,7 +477,7 @@ async function begin() {
   clear()
   const ticket = generation
   const { sheet, left, right, bpm, a4 } = props
-  const goals = targets(sheet.steps, left, right, bpm, vocal.value)
+  const goals = targets(sheet.steps, left, right, bpm, pitch.value)
   if (!goals.length) {
     message.value = '选段只有休止，请加入可演奏的音符。'
     return
@@ -477,7 +486,7 @@ async function begin() {
   emit('active', true)
   const shortNotes = mode.value !== '等音慢练' && hasShortNotes(goals)
   if (!(await start(shortNotes)) || ticket !== generation || !capturing) return
-  tracker = new Follower(sheet.steps, left, right, bpm, a4, vocal.value)
+  tracker = new Follower(sheet.steps, left, right, bpm, a4, pitch.value)
   if (voice.value) vocalTrace = new VocalTrace()
   located.value = null
   last = undefined
@@ -485,7 +494,7 @@ async function begin() {
   heardPitch = false
   wait =
     mode.value === '等音慢练'
-      ? new WaitCoach(sheet.steps, left, right, props.tolerance, vocal.value)
+      ? new WaitCoach(sheet.steps, left, right, props.tolerance, pitch.value)
       : undefined
   hint.value = ''
   // Schedule the headphone count-in on the already running capture clock.
@@ -526,7 +535,7 @@ function frame(now: number, hz: number | null) {
         ' 音 · ' +
         wait.errors +
         ' 处曾偏离目标' +
-        (voice.value ? ' · ' + vocalLabel(vocal.value) : '') +
+        (voice.value ? ' · ' + vocalLabel(pitch.value) : '') +
         (wait.errors ? ' · 可先单练偏离的音，再连回原句。' : ' · 音高都找到了，可以跟节拍试一次。')
       stop()
       message.value = info
@@ -559,7 +568,7 @@ function frame(now: number, hz: number | null) {
     return
   }
   const { sheet, left, right, bpm, tolerance } = props
-  const output = compare(sheet.steps, left, right, bpm, tolerance, data.sounds, vocal.value)
+  const output = compare(sheet.steps, left, right, bpm, tolerance, data.sounds, pitch.value)
   result.value = { ...context.value, ...output }
   if (commentary.value?.check) {
     streak.value = 0

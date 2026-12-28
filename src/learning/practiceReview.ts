@@ -1,12 +1,12 @@
-import type { NoteResult } from './follow'
+import type { NoteResult, ScoringPitch } from './follow'
 import type { Step } from './score'
 import type { Sheet } from './scoreFiles'
 import type { ScoreInstrument } from './scoreGuide'
-import { validVocalSettings, type VocalSettings } from './vocalShift'
+import { validVocalSettings } from './vocalShift'
 
 // A separate document keeps old, unversioned performance logs out of comparisons.
 // Only an explicitly saved recording can be linked, and it can expire independently.
-export type PracticeReview = VocalSettings & {
+export type PracticeReview = ScoringPitch & {
   kind: 'practiceReview'
   id: string
   time: number
@@ -83,6 +83,7 @@ const fields = new Set([
   'tape',
   'register',
   'transpose',
+  'harmonicaShift',
 ])
 const noteFields = new Set(['index', 'score', 'issues', 'delay', 'cents', 'duration'])
 const issues = new Set(['错音', '偏高', '偏低', '拖拍', '抢拍', '时值短', '时值长', '漏音', '多奏'])
@@ -142,6 +143,8 @@ export function validPracticeReview(value: unknown): value is PracticeReview {
     /^[a-f0-9]{64}$/.test(r.version) &&
     ['harmonica', 'voice', 'piano', 'guitar'].includes(r.instrument) &&
     validVocalSettings(r) &&
+    (r.harmonicaShift === undefined ||
+      (r.instrument === 'harmonica' && (r.harmonicaShift === 0 || r.harmonicaShift === 12))) &&
     (r.mode === '标准跟谱' || r.mode === '智能提速') &&
     typeof r.topD === 'boolean' &&
     Number.isFinite(r.bpm) &&

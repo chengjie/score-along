@@ -1,13 +1,12 @@
-import { fingerings, label } from '../music'
-import { targets, type NoteResult } from './follow'
+import { fingerings } from '../music'
+import { targetName, targets, type NoteResult, type ScoringPitch } from './follow'
 import type { Step } from './score'
 import { scoreMeter } from './scoreMeter'
 import { heardNote } from './scoreFeedback'
 import { barAt } from './scoreSession'
 import type { ScoreInstrument } from './scoreGuide'
-import type { VocalSettings } from './vocalShift'
 
-type Context = VocalSettings & {
+type Context = ScoringPitch & {
   bpm: number
   tolerance: number
   source: 'recording' | 'live'
@@ -77,10 +76,7 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
     const n = resultAt(g.index)
     const matched = n.cents !== null && n.delay !== null && n.duration > 0
     const held = g.end - g.begin
-    const name =
-      context.register === 'free' || steps[g.index].midi !== g.midi
-        ? label(g.midi, context.register !== 'free')
-        : steps[g.index].name
+    const name = targetName(steps[g.index], context)
     const issues = new Set(n.issues)
     for (let i = g.index + 1; i <= g.last; i++)
       if (resultAt(i).issues.includes('多奏')) issues.add('多奏')

@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest'
 import { decode, encode } from '../src/learning/archive'
-import { compare, type PerformanceRow } from '../src/learning/follow'
+import { compare, targets, type PerformanceRow } from '../src/learning/follow'
 import { makeSteps } from '../src/learning/phrasing'
 import { scoreVersion, validPracticeReview, type PracticeReview } from '../src/learning/practiceReview'
+import { recordingSteps } from '../src/learning/review'
+import { mismatch } from '../src/learning/reviewAnalysis'
 import type { Sheet } from '../src/learning/scoreFiles'
 import { canStore, put, saveGroup } from '../src/learning/shelf'
 import { makeTape } from '../src/learning/tape'
@@ -131,9 +133,75 @@ test('新评分记录兼容实际跟谱结果、非整数速度、人声音区�
   const tape = { ...makeTape(new Int16Array(100), '模拟录音', row.bpm, sheet.id), reviewId: row.id }
   row.tape = tape.id
   expect((await decode(archive(sheet, row, tape))).items).toEqual([sheet, row, tape])
+  const shifted = { ...row, harmonicaShift: 12 }
+  const recording = { ...tape, harmonicaShift: 12 }
+  expect((await decode(archive(sheet, shifted, recording))).items).toEqual([sheet, shifted, recording])
+  await expect(decode(archive({ ...tape, harmonicaShift: -12 }))).rejects.toThrow()
   await expect(decode(archive({ ...tape, reviewId: '' }))).rejects.toThrow()
   // A removed or expired tape does not invalidate the rest of the backup.
   expect((await decode(archive(row))).items).toEqual([row])
+})
+
+test('恢复 C5 备份时同步旧口琴评分和录音，保留音高、偏差、成绩和书签，重复恢复不再移调', async () => {
+  const old = structuredClone(sheet)
+  old.tonicOctave = 5
+  old.star = true
+  old.marks = [{ name: '重点', bpm: 56, left: 1, right: 2, loop: true }]
+  Object.assign(old.steps[4], { name: 'D♯4', chord: [67, 70], chordNames: ['G4', 'B♭4'], grace: 64 })
+  const row = { ...(await recorded()), version: await scoreVersion(old), tape: 'clip' }
+  const tape = {
+    ...makeTape(new Int16Array([1, 2, 3]), '模拟录音', row.bpm, old.id),
+    id: row.tape,
+    reviewId: row.id,
+  }
+  const standalone = { ...tape, id: 'audio-only', reviewId: 'unsaved' }
+  // A tape can occur before either its review or its sheet in an archive.
+  const { items } = await decode(archive(tape, standalone, row, old))
+  const converted = items.find((v) => v.kind === 'sheet')!
+  const review = items.find((v) => v.kind === 'practiceReview')!
+  const clip = items.find((v) => v.kind === 'tape')!
+  expect(converted).toMatchObject({
+    id: old.id,
+    time: old.time,
+    marks: old.marks,
+    star: true,
+    tonicOctave: 4,
+  })
+  expect(converted.steps[4]).toMatchObject({
+    midi: 51,
+    name: 'D♯3',
+    chord: [55, 58],
+    chordNames: ['G3', 'B♭3'],
+    grace: 52,
+  })
+  expect(converted.parts![0].steps[0].midi).toBe(51)
+  expect(recordingSteps(clip, converted)).toEqual(old.steps)
+  expect(clip).toEqual({ ...tape, harmonicaShift: 12 })
+  expect(items[1]).toEqual({ ...standalone, harmonicaShift: 12 })
+  const version = await scoreVersion(converted)
+  expect(version).not.toBe(row.version)
+  expect(review).toEqual({ ...row, version, harmonicaShift: 12 })
+  expect(mismatch(review, { ...row, id: 'next', version, harmonicaShift: 12 })).toBe('')
+  expect(targets(converted.steps, 1, 5, row.bpm, review)).toEqual(
+    targets(old.steps, 1, 5, row.bpm, row),
+  )
+  expect((await decode(archive(...items))).items).toEqual(items)
+})
+
+test('其他谱本、其他乐器、已移调成绩和普通 C4 谱的评分维持原样', async () => {
+  const old = { ...sheet, tonicOctave: 5 as const }
+  const row = await recorded()
+  const tape = { ...makeTape(new Int16Array(8), '原录音', row.bpm, old.id), reviewId: row.id }
+  const previous = { ...row, version: 'f'.repeat(64), tape: tape.id }
+  const piano = { ...row, instrument: 'piano' as const, id: 'piano' }
+  const shifted = { ...row, harmonicaShift: 12, id: 'already-shifted' }
+  const rows = [previous, tape, piano, shifted]
+  expect((await decode(archive(old, ...rows))).items.slice(1)).toEqual(rows)
+  expect((await decode(archive(sheet, row))).items).toEqual([sheet, row])
+  const low = structuredClone(old)
+  low.parts![0].steps[0].grace = 11
+  const lowRow = { ...row, version: await scoreVersion(low) }
+  expect((await decode(archive(low, lowRow))).items).toEqual([low, lowRow])
 })
 
 test('保留旧评分，缩短谱面后仍能恢复旧谱版本的评分快照', async () => {
@@ -182,6 +250,8 @@ test('拒绝不完整、错位或含有额外原声数据的评分记录，写�
     { instrument: 'unknown' },
     { mode: '等音慢练' },
     { transpose: 7 },
+    { harmonicaShift: 7 },
+    { harmonicaShift: 12, instrument: 'voice' },
     { notes: new Array(row.notes.length) },
     { notes: [...row.notes].reverse() },
     { audio: 'raw' },

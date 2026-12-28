@@ -6,8 +6,10 @@ import {
   rampStart,
   practiceTempo,
 } from '../src/learning/coach'
-import { Follower, compare } from '../src/learning/follow'
+import { Follower, compare, targetName, targets } from '../src/learning/follow'
 import { critique } from '../src/learning/critique'
+import { makeSteps } from '../src/learning/phrasing'
+import { harp, reference } from '../src/music'
 const steps = [0, 1].map((start) => ({
   bar: '1',
   midi: 69,
@@ -29,6 +31,65 @@ it('wait mode ignores lost frames and requires rearticulation', () => {
   w.push(1800, null)
   for (let t = 1820; t < 2100; t += 20) w.push(t, 69)
   expect(w.current).toBeUndefined()
+})
+
+it('口琴跟奏以第 5 孔的实际频率为准，低八度不跟随也不能通过逐音练习', () => {
+  const pitch = { harmonicaShift: 12 }
+  const written = makeSteps([[60, 1]])
+  const first = harp({ hole: 1, draw: false, slide: false })
+  const fifth = harp({ hole: 5, draw: false, slide: false })
+  const grade = (midi: number) => {
+    const follower = new Follower(written, 0, 0, 60, 442, pitch)
+    for (let ms = 0; ms < 1000; ms += 20) follower.push(ms, reference(midi, 442))
+    return { position: follower.position, ...compare(written, 0, 0, 60, 25, follower.sounds, pitch) }
+  }
+  expect(targetName(written[0], pitch)).toBe('C5')
+  expect(targetName({ ...written[0], midi: 61, name: 'D♭4' }, pitch)).toBe('D♭5')
+  expect(grade(fifth)).toMatchObject({ position: 0, score: 100 })
+  const low = grade(first)
+  expect(low.position).toBeNull()
+  expect(low.notes[0]).toMatchObject({ cents: -1200, issues: ['错音'] })
+  const report = critique(written, low.notes, {
+    ...pitch,
+    instrument: 'harmonica',
+    source: 'live',
+    bpm: 60,
+    tolerance: 25,
+  })
+  expect(report.observation).toContain('C5，听到的音接近 C4')
+  expect(report.observation).toContain('低约一个八度')
+  const wait = new WaitCoach(written, 0, 0, 25, pitch)
+  for (let ms = 0; ms < 500; ms += 20) wait.push(ms, first)
+  expect(wait.current.midi).toBe(fifth)
+  expect(wait.errors).toBe(1)
+  for (let ms = 500; ms < 1000; ms += 20) wait.push(ms, fifth)
+  expect(wait.current).toBeUndefined()
+  expect(written[0]).toMatchObject({ midi: 60, name: 'C4' })
+})
+
+it('保留休止与连音位置，按实际吹吸、推键和末孔音高评分，C5 记谱不再上移', () => {
+  const pitch = { harmonicaShift: 12 }
+  const written = makeSteps([
+    [null, 1],
+    [63, 1],
+    [63, 1],
+    [86, 1],
+  ])
+  written[1].tieOut = written[2].tieIn = true
+  const slide = harp({ hole: 5, draw: true, slide: true })
+  const top = harp({ hole: 12, draw: true, slide: true }, true)
+  const sounds = [
+    { begin: 1000, end: 3000, ms: 2000, midi: slide },
+    { begin: 3000, end: 4000, ms: 1000, midi: top },
+  ]
+  const result = compare(written, 0, 3, 60, 25, sounds, pitch)
+  expect(result.score).toBe(100)
+  expect(result.notes.map((n) => n.cents)).toEqual([null, 0, 0, 0])
+  const context = { ...pitch, instrument: 'harmonica', source: 'live', bpm: 60, tolerance: 25 } as const
+  expect(critique(written, result.notes, context).observation).toContain('D7 超出当前口琴音域')
+  expect(critique(written, result.notes, { ...context, topD: true }).check).toBeFalsy()
+  expect(targets(makeSteps([[72, 1]]), 0, 0, 60, { harmonicaShift: 0 })[0].midi).toBe(72)
+  expect(targets(makeSteps([[60, 1]]), 0, 0, 60)[0].midi).toBe(60)
 })
 it('detects a second onset and offers contextual remediation', () => {
   const f = new Follower(steps, 0, 1, 60, 440)
@@ -80,9 +141,11 @@ it('提速仅适用于本次的同谱、同选段、同速度、同演奏条件'
     tolerance: 25,
   }
   expect(sameScoringContext(active, { ...active })).toBe(true)
+  expect(sameScoringContext(active, { ...active, harmonicaShift: 0 })).toBe(true)
   for (const change of [
     { sheet: 'b' },
     { instrument: 'voice' },
+    { harmonicaShift: 12 },
     { left: 1 },
     { right: 0 },
     { bpm: 61 },

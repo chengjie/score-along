@@ -24,10 +24,11 @@ import { atBeat } from '../learning/score'
 import type { Sheet } from '../learning/scoreFiles'
 import TakeReport from './TakeReport.vue'
 import Mixer from './Mixer.vue'
-import { recordingMeasures, splice } from '../learning/review'
+import { recordingMeasures, recordingSteps, splice } from '../learning/review'
 import { spectrum } from '../capture/monitor'
 import { label } from '../music'
-const props = defineProps<{ a4: number; tolerance: number; context?: { sheet: Sheet; bpm: number } }>()
+type RecordingContext = { sheet: Sheet; bpm: number; harmonicaShift?: number }
+const props = defineProps<{ a4: number; tolerance: number; context?: RecordingContext }>()
 const devices = ref<MediaDeviceInfo[]>([]),
   lag = ref(latency(device.value)),
   db = ref(-100),
@@ -60,6 +61,20 @@ const audio = computed(() => (current.value ? samples(current.value.audio) : new
 const duration = computed(() => audio.value.length / rate),
   points = computed(() => plot(audio.value, props.a4))
 const sheet = computed(() => sheets.value.find((s) => s.id === current.value?.sheet))
+// A different score has its own written register. Keep the offset only for
+// the original link, including when the user undoes an unsaved reassignment.
+let originalLink: Pick<Tape, 'sheet' | 'harmonicaShift'> = {}
+function rememberLink({ sheet, harmonicaShift }: Tape) {
+  originalLink = { sheet, harmonicaShift }
+}
+const linkedSheet = computed({
+  get: () => current.value?.sheet,
+  set(id: string | undefined) {
+    if (!current.value) return
+    current.value.sheet = id
+    current.value.harmonicaShift = id === originalLink.sheet ? originalLink.harmonicaShift : undefined
+  },
+})
 // The selected score origin is local to this listening session. Keep it
 // separate from the saved audio offset, which is measured in seconds.
 const first = ref(0)
@@ -72,7 +87,7 @@ watch(
 )
 const measures = computed(() => (sheet.value ? recordingMeasures(sheet.value.steps) : []))
 const excerpt = computed(() => {
-  const steps = sheet.value?.steps ?? []
+  const steps = sheet.value && current.value ? recordingSteps(current.value, sheet.value) : []
   const origin = steps[first.value]?.start ?? 0
   return steps.slice(first.value).map((s) => ({ ...s, start: s.start - origin }))
 })
@@ -132,6 +147,8 @@ function trim(cut: boolean) {
     if (!cut && prev.start >= left && prev.start < right) {
       current.value!.start = prev.start - left
       current.value!.sheet = prev.sheet
+      current.value!.harmonicaShift = prev.harmonicaShift
+      rememberLink(prev)
     }
     msg.value = '已生成独立草稿，原录音保留。请核对同步位置。'
   } catch {
@@ -255,6 +272,7 @@ function prepareLeave() {
 defineExpose({ leaveWarning, prepareLeave, audioBusy: computed(() => !!busy.value || live.value) })
 function open(t: Tape, fresh = false) {
   pause()
+  rememberLink(t)
   current.value = { ...t }
   draft.value = fresh
   head.value = a.value = 0
@@ -264,12 +282,14 @@ function open(t: Tape, fresh = false) {
   keep.value = t.expires ? Math.max(1, Math.ceil((t.expires - Date.now()) / 86400000)) : 0
   savedDetails.value = details()
 }
-function create(p: Int16Array, title: string, linked?: { sheet: Sheet; bpm: number }) {
+function create(p: Int16Array, title: string, linked?: RecordingContext) {
   if (p.length < rate * 0.25) {
     msg.value = '可用录音不足 0.25 秒。'
     return
   }
-  open(makeTape(p, title, linked?.bpm ?? 80, linked?.sheet.id), true)
+  const tape = makeTape(p, title, linked?.bpm ?? 80, linked?.sheet.id)
+  if (linked?.harmonicaShift) tape.harmonicaShift = linked.harmonicaShift
+  open(tape, true)
 }
 let overdubAt: number | undefined
 function end(save = false, notice = '') {
@@ -458,6 +478,7 @@ async function save() {
     const saved: Tape = { ...t, reviewId }
     await put(saved)
     if (t !== current.value) return
+    rememberLink(saved)
     t.reviewId = reviewId
     savedDetails.value = snapshot
     draft.value = false
@@ -703,7 +724,7 @@ onBeforeUnmount(() => {
       </div>
       <small>变速保持原音高，变调会联动速度。导出保留原速原调。</small>
       <div class="tools">
-        <select v-model="current.sheet" aria-label="同步曲谱">
+        <select v-model="linkedSheet" aria-label="同步曲谱">
           <option :value="undefined">关联曲谱</option>
           <option v-for="s in sheets" :key="s.id" :value="s.id">{{ s.name }}</option>
         </select>

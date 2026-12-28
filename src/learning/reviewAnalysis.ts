@@ -15,6 +15,8 @@ export function mismatch(a: PracticeReview, b: PracticeReview): string {
   if (a.a4 !== b.a4) return '标准音不同'
   if (a.tolerance !== b.tolerance) return '音准容差不同'
   if (a.instrument === 'voice' && !sameVocalSettings(a, b)) return '人声音区或移调不同'
+  if (a.instrument === 'harmonica' && (a.harmonicaShift ?? 0) !== (b.harmonicaShift ?? 0))
+    return '口琴演奏音区不同'
   if (a.instrument === 'harmonica' && a.topD !== b.topD) return '口琴末孔设置不同'
   return ''
 }

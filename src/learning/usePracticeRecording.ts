@@ -7,7 +7,14 @@ import type { ScorePlayer } from './scorePlayback'
 import { put } from './shelf'
 import { makeTape, rate, tapeUrl } from './tape'
 
-type Source = { id: string; title: string; range: string; bpm: number; guided: boolean }
+type Source = {
+  id: string
+  title: string
+  range: string
+  bpm: number
+  guided: boolean
+  harmonicaShift?: number
+}
 
 export function usePracticeRecording() {
   const state = reactive({
@@ -217,6 +224,7 @@ export function usePracticeRecording() {
         info.id === sheetId ? sheetId : undefined,
         info.guided ? '分句慢练' : state.scored ? '跟谱评分' : '看谱练习',
       )
+      if (info.harmonicaShift) tape.harmonicaShift = info.harmonicaShift
       if (take.reviewId) tape.reviewId = take.reviewId
       await put(tape)
       if (clip === take) {

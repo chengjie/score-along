@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
+import { upgradeRegisters } from './registerMigration'
 export const revision = ref(0)
 // Unversioned logs remain import-only. Reviews have a separate schema.
 export function canStore(kind: string) {
@@ -13,7 +14,16 @@ function open() {
       const r = indexedDB.open('studio-learning', 1)
       r.onupgradeneeded = () =>
         r.result.createObjectStore('items', { keyPath: 'id' }).createIndex('kind', 'kind')
-      r.onsuccess = () => resolve(r.result)
+      r.onsuccess = () => {
+        const connection = r.result
+        // The old register remains playable if the atomic conversion fails
+        // (for example, when local storage is full). Retry on the next launch.
+        void upgradeRegisters(connection)
+          .catch(() => {
+            console.warn('曲谱音区转换未完成，已保留原谱和历史记录。')
+          })
+          .then(() => resolve(connection))
+      }
       r.onerror = () => reject(r.error)
     })
     db.catch(() => {

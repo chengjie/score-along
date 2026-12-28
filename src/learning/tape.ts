@@ -13,6 +13,7 @@ export type Tape = Item & {
   note: string
   sheet?: string
   reviewId?: string
+  harmonicaShift?: number
   bpm: number
   start: number
 }
@@ -24,6 +25,7 @@ export function retainedReview(saved: Tape | undefined, draft: Tape) {
     saved?.reviewId &&
     saved.id === draft.id &&
     saved.sheet === draft.sheet &&
+    (saved.harmonicaShift ?? 0) === (draft.harmonicaShift ?? 0) &&
     saved.start === draft.start &&
     saved.bpm === draft.bpm &&
     saved.audio === draft.audio
