@@ -3,7 +3,7 @@ import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { makeSteps } from '../src/learning/phrasing'
 import { scoreVersion } from '../src/learning/practiceReview'
 import type { Sheet } from '../src/learning/scoreFiles'
-import { getItem, put, removePracticeReviews } from '../src/learning/shelf'
+import { getItem, put, removePracticeReviews, removeScoreWithReviews } from '../src/learning/shelf'
 import { rate } from '../src/learning/tape'
 import { usePracticeHistory, type CompletedReview } from '../src/learning/usePracticeHistory'
 
@@ -177,4 +177,20 @@ test.each(['erase', 'eraseSheet'] as const)('%s 后立即切歌，只关闭原�
   expect(book.enabled).toBe(false)
   await select(other)
   expect(book.enabled).toBe(true)
+})
+
+test('从曲库删除另一首谱时按确认的版本操作，保留当前曲目的自动记录和成绩', async () => {
+  const { book, select } = await setup()
+  await select(other)
+  book.toggle(true)
+  await select(first)
+  book.toggle(true)
+  book.finish(result)
+  await book.open()
+  expect(await book.eraseLibrarySheet(other)).toBe(true)
+  expect(removeScoreWithReviews).toHaveBeenCalledWith(other.id, other)
+  expect(book.enabled).toBe(true)
+  expect(book.live?.sheet).toBe(first.id)
+  await select(other)
+  expect(book.enabled).toBe(false)
 })

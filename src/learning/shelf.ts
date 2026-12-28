@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
+import type { Sheet } from './scoreFiles'
 import { upgradeRegisters } from './registerMigration'
 export const revision = ref(0)
 // Unversioned logs remain import-only. Reviews have a separate schema.
@@ -67,6 +68,31 @@ export async function put(item: Item) {
   if (!writable(item)) return
   await tx('readwrite', (s) => s.put(JSON.parse(JSON.stringify(item))))
 }
+
+// Reading a sheet, checking its history and asking the player for confirmation
+// can span multiple transactions. Recheck the exact snapshot in the write
+// transaction, including metadata that doesn't change the edition timestamp.
+export async function putSheetIfCurrent(sheet: Sheet, previous?: Sheet) {
+  const data = JSON.parse(JSON.stringify(sheet))
+  let matched = false
+  await tx('readwrite', (store) => {
+    const current = store.get(sheet.id)
+    current.onsuccess = () => {
+      matched = JSON.stringify(current.result) === JSON.stringify(previous)
+      if (!matched) return
+      // Some storage engines reject a write synchronously inside the request
+      // callback. Abort so the editor can keep the pending draft for retry.
+      try {
+        store.put(data)
+      } catch {
+        store.transaction.abort()
+      }
+    }
+    return current
+  })
+  return matched
+}
+
 export async function saveGroup(items: Item[]) {
   items = items.filter(writable)
   if (!items.length) return
@@ -110,13 +136,20 @@ export async function listPracticeReviews(sheet: string): Promise<PracticeReview
 export async function removePracticeReviews(sheet: string, id?: string) {
   await tx('readwrite', (store) => reviewsFor(store, sheet, (cursor) => cursor.delete(), id))
 }
-export async function removeScoreWithReviews(sheet: string) {
+export async function removeScoreWithReviews(sheet: string, expected?: Sheet) {
   await tx('readwrite', (store) => {
     const current = store.get(sheet)
     current.onsuccess = () => {
+      // A library dialog can remain open while a different window edits the
+      // score. Never delete newer work or its reviews using a stale selection.
+      if (expected && JSON.stringify(current.result) !== JSON.stringify(expected)) {
+        store.transaction.abort()
+        return
+      }
       if (current.result?.kind === 'sheet') store.delete(sheet)
+      reviewsFor(store, sheet, (cursor) => cursor.delete())
     }
-    return reviewsFor(store, sheet, (cursor) => cursor.delete())
+    return current
   })
 }
 

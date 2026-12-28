@@ -157,9 +157,15 @@ export function usePracticeHistory(
       saved.value = id ? saved.value.filter((r) => r.id !== id) : []
     }, '删除失败，原评分记录仍然保留。')
   }
-  function eraseSheet() {
+  async function eraseLibrarySheet(target: Sheet) {
+    if (target.id === sheet.value?.id) return eraseSheet(target)
+    await removeScoreWithReviews(target.id, target)
+    setAutomatic(target.id, false)
+    return true
+  }
+  function eraseSheet(expected?: Sheet) {
     return run(async (s, active) => {
-      await removeScoreWithReviews(s.id)
+      await removeScoreWithReviews(s.id, expected)
       setAutomatic(s.id, false)
       if (active()) {
         saved.value = []
@@ -184,5 +190,6 @@ export function usePracticeHistory(
     toggle,
     erase,
     eraseSheet,
+    eraseLibrarySheet,
   })
 }
