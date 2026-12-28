@@ -38,7 +38,7 @@ function resetAdvanced() {
         <Search :size="16" aria-hidden="true" />
         <input
           ref="query"
-          :placeholder="graded ? '搜索曲名、标签、作曲家或难点' : '搜索曲名、分类或标签'"
+          :placeholder="graded ? '搜索曲名、介绍、标签或作曲家' : '搜索曲名、介绍、分类或标签'"
           :aria-label="graded ? '分级筛选' : '搜索曲谱'"
           v-model="filters.query"
         />

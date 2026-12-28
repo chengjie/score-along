@@ -116,7 +116,7 @@ const result = computed(() => {
       group: '曲谱',
       icon: FileMusic,
       title: b.name,
-      extra: b.category + ' ' + (b.tags ?? []).join(' '),
+      extra: [b.category, ...(b.tags ?? []), b.introduction].join(' '),
       run: () => emit('sheet', b),
     })),
     ...props.entries.map((m) => ({
@@ -189,7 +189,7 @@ onBeforeUnmount(() => dialog.value?.close())
           ref="input"
           type="text"
           aria-label="全局搜索"
-          placeholder="搜索曲名、标签、乐器或工具"
+          placeholder="搜索曲名、介绍、标签、乐器或工具"
           v-model="q"
           @input="
             idx = 0;

@@ -64,7 +64,7 @@ import {
   type Mark,
   type Part,
 } from '../learning/scoreFiles'
-import { saveGroup, list, put, putSheetIfCurrent } from '../learning/shelf'
+import { saveGroup, list, putSheetIfCurrent } from '../learning/shelf'
 import { usePracticeHistory } from '../learning/usePracticeHistory'
 const ScorePaper = defineAsyncComponent(() => import('./ScorePaper.vue'))
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
@@ -125,6 +125,7 @@ import {
 } from '../learning/scoreModes'
 import { practiceTempo } from '../learning/coach'
 import { catalog, pitchRange, study, edition } from '../learning/repertoire'
+import { defaultIntroduction } from '../learning/scoreIntroduction'
 import ScoreJudge from './ScoreJudge.vue'
 const props = defineProps<{
   topD: boolean
@@ -434,6 +435,9 @@ const lap = ref(0)
 let firstBar = 0
 const resumePlay = ref(false)
 const work = computed(() => catalog.find((c) => 'edition-' + c.id === sheet.value?.id))
+const introduction = computed(
+  () => sheet.value && (sheet.value.introduction || defaultIntroduction(sheet.value)),
+)
 function chooseEdition(s: Sheet) {
   if (s.id === sheet.value?.id) return returnToScore()
   show(s, true)
@@ -1363,12 +1367,17 @@ async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段
   problem.value = ''
   const data = { ...sheet.value, ...change }
   try {
-    await put(data)
+    const previous = sheets.value.find((s) => s.id === data.id)
+    if (previous) data.introduction = previous.introduction
+    if (!(await putSheetIfCurrent(data, previous))) {
+      problem.value = '曲谱已变化，请重新打开后再试。'
+      return
+    }
+    await refresh()
     if (sheet.value?.id === data.id) {
       sheet.value = data
       notice.value = msg
     }
-    await refresh()
     return sheet.value?.id === data.id
   } catch {
     if (sheet.value?.id === data.id) problem.value = '保存失败，请检查存储空间。'
@@ -1505,17 +1514,19 @@ async function deleteFromLibrary(target: Sheet) {
   }
   await refresh()
 }
-async function updateLibrary(changes: Sheet[], previous?: Sheet) {
-  if (previous) {
-    if (changes.length !== 1 || !(await putSheetIfCurrent(changes[0], previous)))
+async function updateLibrary(changes: Sheet[], previous?: Sheet | null) {
+  // A null snapshot expects an unsaved edition. Never overwrite a concurrent save.
+  if (previous !== undefined) {
+    if (changes.length !== 1 || !(await putSheetIfCurrent(changes[0], previous ?? undefined)))
       throw Error('曲谱已变化，请重新打开后再试。')
-  } else await saveGroup(changes)
+  } else await saveGroup(changes, sheets.value)
   // Merge metadata only. A preview can have unsaved breath marks and an active loop.
   const active = changes.find((s) => s.id === sheet.value?.id)
   if (sheet.value && active) {
     sheet.value = {
       ...sheet.value,
       category: active.category,
+      introduction: active.introduction,
       star: active.star,
       tags: active.tags,
       name: active.name,
@@ -3019,11 +3030,12 @@ onBeforeUnmount(() => {
             <button aria-label="关闭曲目信息" @click="songInfo?.close()"><X :size="18" /></button>
           </div>
           <p class="info-stats">谱面音域 {{ pitchRange(sheet) }}　·　原速 {{ tempoBase }} BPM</p>
-          <template v-if="work">
-            <p>{{ work.author }} · {{ work.source }} · {{ work.form }}</p>
-            <p>{{ study[work.id][3] }} {{ work.guide }} {{ work.harmony }}</p>
-            <p v-if="instrument === 'harmonica'"><b>难点与换气　</b>{{ study[work.id][2] }}</p>
-          </template>
+          <p v-if="work">{{ work.author }} · {{ work.source }} · {{ work.form }}</p>
+          <section>
+            <h3>曲谱介绍</h3>
+            <p class="score-introduction">{{ introduction }}</p>
+          </section>
+          <p v-if="work && instrument === 'harmonica'"><b>难点与换气　</b>{{ study[work.id][2] }}</p>
         </div>
       </dialog>
       <dialog
@@ -3364,7 +3376,9 @@ onBeforeUnmount(() => {
   color: var(--green);
 }
 .song-info {
-  width: min(420px, 90vw);
+  width: min(460px, 90vw);
+  max-height: 85vh;
+  overflow-wrap: anywhere;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -3388,6 +3402,14 @@ onBeforeUnmount(() => {
 }
 .song-info .info-heading h2 {
   max-width: none;
+}
+.song-info h3 {
+  font-size: 14px;
+  margin: 0 0 5px;
+}
+.song-info .score-introduction {
+  white-space: pre-wrap;
+  font-size: 14px;
 }
 .info-heading button {
   flex: none;

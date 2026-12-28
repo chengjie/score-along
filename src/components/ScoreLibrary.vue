@@ -64,7 +64,7 @@ const props = defineProps<{
     markCount?: number
     star?: boolean
   }
-  saveSheets: (changes: Sheet[], previous?: Sheet) => Promise<void>
+  saveSheets: (changes: Sheet[], previous?: Sheet | null) => Promise<void>
   deleteSheet: (s: Sheet) => Promise<void>
 }>()
 const emit = defineEmits<{
@@ -90,18 +90,30 @@ watch(grid, (value) => {
     // Keep the current layout usable even if the WebView cannot persist it.
   }
 })
-const quick = shallowRef<{ entry: LibraryEntry; trigger: HTMLElement }>()
+const quick = shallowRef<{ id: string; trigger: HTMLElement }>()
+const previewEntry = computed(
+  () => quick.value && entries.value.find((entry) => entry.sheet.id === quick.value?.id),
+)
 function peek(entry: LibraryEntry, event: Event) {
-  if (event.currentTarget instanceof HTMLElement) quick.value = { entry, trigger: event.currentTarget }
+  if (event.currentTarget instanceof HTMLElement)
+    quick.value = { id: entry.sheet.id, trigger: event.currentTarget }
 }
 function finishPeek(action?: 'open' | 'edit' | 'compose') {
   const target = quick.value
-  if (!target) return
+  const entry = previewEntry.value
+  if (!target || !entry) return
   quick.value = undefined
-  if (action === 'open') emit('open', target.entry.sheet)
-  else if (action === 'edit') emit('edit', target.entry.sheet)
-  else if (action === 'compose') emit('compose', target.entry.sheet)
-  else void nextTick(() => target.trigger.focus({ preventScroll: true }))
+  if (action === 'open') emit('open', entry.sheet)
+  else if (action === 'edit') emit('edit', entry.sheet)
+  else if (action === 'compose') emit('compose', entry.sheet)
+  else
+    void nextTick(() => {
+      if (target.trigger.isConnected) target.trigger.focus({ preventScroll: true })
+      else resetFocus()
+    })
+}
+function resetFocus() {
+  document.querySelector<HTMLInputElement>('.score-library .search input')?.focus()
 }
 const batchBusy = ref(false)
 const batchStatus = ref(importEditorDraft())
@@ -424,9 +436,10 @@ function source(s: Sheet) {
     <VocalImport v-if="analyzing" :a4="a4" :inert="batchBusy" @close="closeAudio" @save="saveMelody" />
   </dialog>
   <ScoreQuickLook
-    v-if="quick"
-    :sheet="quick.entry.sheet"
-    :local="quick.entry.local"
+    v-if="previewEntry"
+    :sheet="previewEntry.sheet"
+    :local="previewEntry.local"
+    @introduce="actions?.show(previewEntry, false, true)"
     @close="finishPeek()"
     @open="finishPeek('open')"
     @edit="finishPeek('edit')"
@@ -646,6 +659,7 @@ function source(s: Sheet) {
                         source(entry.sheet),
                         meter(entry.sheet),
                         entry.work && entry.sheet.category !== entry.work.grade && entry.sheet.category,
+                        entry.sheet.introduction?.split('\n', 1)[0],
                         ...(entry.sheet.tags ?? []),
                       ]
                         .filter(Boolean)

@@ -18,7 +18,7 @@ import {
 import { importEditorDraft } from './compositionLegacy'
 import { getItem, listPracticeReviews, putSheetIfCurrent } from './shelf'
 import { scoreVersion } from './practiceReview'
-import type { Sheet } from './scoreFiles'
+import { validIntroduction, type Sheet } from './scoreFiles'
 import { normalizeSheet } from './scoreRegister'
 import { draftRevision, stepIds, trackNotes } from './compositionMapping'
 import type { ScoreRevision } from './scoreRevision'
@@ -85,6 +85,7 @@ export function useComposition(
       published &&
       saved &&
       !d.raw &&
+      d.originalIntroduction === undefined &&
       d.name === published.name &&
       d.category === published.category &&
       m.notes === saved.notes &&
@@ -143,6 +144,38 @@ export function useComposition(
     if (saving.value || draft.value.name === name) return
     draft.value = changed({ ...draft.value, name })
     persist()
+  }
+  async function refreshIntroduction() {
+    const d = draft.value
+    if (d.savedAt === undefined || d.originalIntroduction !== undefined || saving.value) return
+    try {
+      const sheet = await getItem<Sheet>(d.sheetId ?? d.id)
+      if (
+        sheet?.kind === 'sheet' &&
+        sheet.time === d.savedAt &&
+        draft.value === d &&
+        !saving.value &&
+        d.introduction !== sheet.introduction
+      )
+        draft.value = { ...d, introduction: sheet.introduction }
+    } catch {
+      // Keep the draft readable. Saving checks the library again before writing.
+    }
+  }
+  function setIntroduction(text: string) {
+    if (saving.value || !validIntroduction(text)) return false
+    const value = text.trim()
+    const d = draft.value
+    if ((d.introduction ?? '') === value) return true
+    const next = { ...d, introduction: value }
+    if (d.savedAt !== undefined) {
+      const original = d.originalIntroduction ?? d.introduction ?? ''
+      if (original === value) delete next.originalIntroduction
+      else next.originalIntroduction = original
+    }
+    draft.value = changed(next)
+    persist()
+    return true
   }
   function setRaw(text: string) {
     if (saving.value || text === (draft.value.raw ?? '')) return
@@ -240,6 +273,7 @@ export function useComposition(
     copy: boolean,
     practice?: ScoreInstrument,
     confirmed = false,
+    copyIntroduction?: string,
   ) {
     if (saving.value || !canSave.value) return
     saving.value = true
@@ -252,10 +286,17 @@ export function useComposition(
       }
       delete d.preview
       if (copy) {
+        // Wording entered only in Save As must not modify the source draft.
+        if (copyIntroduction !== undefined) d.introduction = copyIntroduction
+        else if (d.savedAt !== undefined && d.originalIntroduction === undefined) {
+          const source = await getItem<Sheet>(d.sheetId ?? d.id)
+          if (source?.kind === 'sheet') d.introduction = source.introduction
+        }
         d.id = newComposition().id
         delete d.savedAt
         delete d.sheetId
         delete d.legacy
+        delete d.originalIntroduction
       }
       // If the library upgrade was deferred, compare against the same written
       // register as the draft. A no-op save must not change score history.
@@ -268,17 +309,27 @@ export function useComposition(
       if (old && name === old.name) d.name = old.name
       const result = compositionSheet(d, old)
       if (result !== old) {
-        if (stored && !confirmed && (await listPracticeReviews(stored.id)).length) {
+        if (
+          stored &&
+          result.time !== stored.time &&
+          !confirmed &&
+          (await listPracticeReviews(stored.id)).length
+        ) {
           const [before, after] = await Promise.all([scoreVersion(stored), scoreVersion(result)])
           if (before !== after) throw new ReviewWarning()
         }
         if (!(await putSheetIfCurrent(result, stored))) throw new CompositionConflict()
       }
       const clean = !d.raw
+      delete d.originalIntroduction
+      if (result.introduction) d.introduction = result.introduction
+      else delete d.introduction
       const needsDraft =
         clean !== draft.value.clean ||
         result !== old ||
         failed.value ||
+        draft.value.originalIntroduction !== undefined ||
+        d.introduction !== draft.value.introduction ||
         d.practice !== draft.value.practice ||
         d.name !== draft.value.name ||
         d.category !== draft.value.category
@@ -320,6 +371,8 @@ export function useComposition(
     persist,
     discardFailed,
     rename,
+    setIntroduction,
+    refreshIntroduction,
     setRaw,
     open,
     remove,

@@ -72,34 +72,48 @@ export async function put(item: Item) {
 // Reading a sheet, checking its history and asking the player for confirmation
 // can span multiple transactions. Recheck the exact snapshot in the write
 // transaction, including metadata that doesn't change the edition timestamp.
+function checkedWrite(
+  store: IDBObjectStore,
+  data: Item,
+  previous: Sheet | undefined,
+  conflict: () => void,
+) {
+  const current = store.get(data.id)
+  current.onsuccess = () => {
+    if (JSON.stringify(current.result) !== JSON.stringify(previous)) return conflict()
+    // Some storage engines reject a write synchronously inside the request
+    // callback. Abort so the editor can keep the pending draft for retry.
+    try {
+      store.put(data)
+    } catch {
+      store.transaction.abort()
+    }
+  }
+  return current
+}
 export async function putSheetIfCurrent(sheet: Sheet, previous?: Sheet) {
   const data = JSON.parse(JSON.stringify(sheet))
-  let matched = false
-  await tx('readwrite', (store) => {
-    const current = store.get(sheet.id)
-    current.onsuccess = () => {
-      matched = JSON.stringify(current.result) === JSON.stringify(previous)
-      if (!matched) return
-      // Some storage engines reject a write synchronously inside the request
-      // callback. Abort so the editor can keep the pending draft for retry.
-      try {
-        store.put(data)
-      } catch {
-        store.transaction.abort()
-      }
-    }
-    return current
-  })
+  let matched = true
+  await tx('readwrite', (store) =>
+    checkedWrite(store, data, previous, () => {
+      matched = false
+    }),
+  )
   return matched
 }
 
-export async function saveGroup(items: Item[]) {
+export async function saveGroup(items: Item[], previous?: Sheet[]) {
   items = items.filter(writable)
   if (!items.length) return
+  const snapshots = previous && new Map(previous.map((s) => [s.id, s]))
   await tx('readwrite', (s) => {
-    let req = s.put(JSON.parse(JSON.stringify(items[0])))
-    for (const item of items.slice(1)) req = s.put(JSON.parse(JSON.stringify(item)))
-    return req
+    // A tag or favorite change must not replace newer library metadata.
+    const requests = items.map((item) => {
+      const data = JSON.parse(JSON.stringify(item))
+      if (!snapshots) return s.put(data)
+      return checkedWrite(s, data, snapshots.get(item.id), () => s.transaction.abort())
+    })
+    return requests[0]
   })
 }
 export async function remove(id: string) {

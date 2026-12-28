@@ -1,40 +1,57 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef } from 'vue'
-import { Copy, Download, FolderPen, PencilLine, Trash2, X } from '@lucide/vue'
-import type { Sheet } from '../learning/scoreFiles'
+import { Copy, Download, FolderPen, NotebookPen, PencilLine, Trash2, X } from '@lucide/vue'
+import { withIntroduction, type Sheet } from '../learning/scoreFiles'
+import { customIntroduction, defaultIntroduction } from '../learning/scoreIntroduction'
+import IntroductionField from './IntroductionField.vue'
 import type { LibraryEntry } from '../learning/scoreLibrary'
 import { exportScore } from '../learning/exportScore'
 
 const props = defineProps<{
   categories: string[]
-  saveSheets: (changes: Sheet[], previous?: Sheet) => Promise<void>
+  saveSheets: (changes: Sheet[], previous?: Sheet | null) => Promise<void>
   deleteSheet: (sheet: Sheet) => Promise<void>
 }>()
 const emit = defineEmits<{ copy: [sheet: Sheet]; message: [text: string] }>()
 const dialog = ref<HTMLDialogElement>()
 const field = ref<HTMLInputElement>()
+const introductionField = ref<InstanceType<typeof IntroductionField>>()
 const entry = shallowRef<LibraryEntry>()
 const sheet = computed(() => entry.value?.sheet)
 const busy = ref(false)
 const hasDraft = ref(false)
-type Field = 'name' | 'category'
-const titles = { name: '重命名曲谱', category: '编辑分类', delete: '删除曲谱' }
+type Field = 'name' | 'category' | 'introduction'
+const titles = {
+  name: '重命名曲谱',
+  category: '编辑分类',
+  introduction: '编辑介绍',
+  delete: '删除曲谱',
+}
+const labels = { name: '保存曲名', category: '保存分类', introduction: '保存介绍' }
+const fallback = computed(() => (sheet.value ? defaultIntroduction(sheet.value) : ''))
+const introduction = computed(() => customIntroduction(input.value, fallback.value))
 const mode = ref<'options' | 'delete' | Field>('options')
 const input = ref('')
 const changed = computed(() => {
   const key = mode.value
-  if (!sheet.value || (key !== 'name' && key !== 'category')) return false
+  if (!sheet.value || key === 'options' || key === 'delete') return false
+  if (key === 'introduction') return introduction.value !== (sheet.value.introduction ?? '')
   const value = input.value.trim()
   return (key === 'category' || !!value) && value !== sheet.value[key]
 })
 const problem = ref('')
-async function show(target: LibraryEntry, pending: boolean) {
+async function show(target: LibraryEntry, pending: boolean, introduce = false) {
   entry.value = target
   mode.value = 'options'
   hasDraft.value = pending
   problem.value = ''
+  if (introduce) {
+    input.value = target.sheet.introduction || fallback.value
+    mode.value = 'introduction'
+  }
   await nextTick()
   dialog.value?.showModal()
+  if (introduce) introductionField.value?.select()
 }
 function close() {
   if (busy.value) return
@@ -44,10 +61,11 @@ function close() {
 async function edit(key: Field) {
   if (!sheet.value) return
   problem.value = ''
-  input.value = sheet.value[key]
+  input.value = key === 'introduction' ? sheet.value.introduction || fallback.value : sheet.value[key]
   mode.value = key
   await nextTick()
   field.value?.select()
+  introductionField.value?.select()
 }
 function copy() {
   const source = sheet.value
@@ -65,6 +83,11 @@ async function submit() {
     else if (mode.value === 'delete') {
       await props.deleteSheet(source)
       emit('message', '已删除「' + source.name + '」的本机曲谱')
+    } else if (mode.value === 'introduction') {
+      if (!changed.value) return
+      const updated = withIntroduction(source, introduction.value)
+      await props.saveSheets([updated], entry.value?.local ? source : null)
+      emit('message', updated.introduction ? '曲谱介绍已保存' : '已恢复默认介绍')
     } else {
       if (!changed.value) return
       const key = mode.value
@@ -87,7 +110,13 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="actions-title" @cancel.prevent="close" @click.self="close">
+  <dialog
+    ref="dialog"
+    aria-labelledby="actions-title"
+    :class="{ introducing: mode === 'introduction' }"
+    @cancel.prevent="close"
+    @click.self="close"
+  >
     <div v-if="sheet">
       <div class="caption">
         <h2 id="actions-title">
@@ -101,6 +130,9 @@ defineExpose({ show })
         </button>
         <button v-if="entry?.local" :disabled="busy" @click="edit('category')">
           <FolderPen :size="16" />编辑分类
+        </button>
+        <button :disabled="busy" @click="edit('introduction')">
+          <NotebookPen :size="16" />编辑介绍
         </button>
         <button :disabled="busy" @click="copy"><Copy :size="16" />另存副本</button>
         <button :disabled="busy" @click="submit"><Download :size="16" />导出 MusicXML</button>
@@ -142,6 +174,16 @@ defineExpose({ show })
           <p v-if="entry?.work">内置谱例仍保留「{{ entry.work.grade }}」难度。</p>
           <p v-if="hasDraft">此曲还有未保存的修改。更改分类后，旧版草稿需要另存副本。</p>
         </template>
+        <template v-else-if="mode === 'introduction'">
+          <p class="sheet-name">{{ sheet.name }}</p>
+          <IntroductionField
+            ref="introductionField"
+            v-model="input"
+            :fallback="fallback"
+            :disabled="busy"
+          />
+          <p v-if="!entry?.local">保存后会在本机保留这首内置谱例，曲库中仍只显示一份。</p>
+        </template>
         <template v-else>
           <p>
             确定删除「{{
@@ -153,7 +195,7 @@ defineExpose({ show })
         <footer>
           <button type="button" :disabled="busy" @click="close">取消</button>
           <button v-if="mode !== 'delete'" class="save" type="submit" :disabled="busy || !changed">
-            {{ mode === 'name' ? '保存曲名' : '保存分类' }}
+            {{ labels[mode] }}
           </button>
           <button v-else class="danger" type="submit" :disabled="busy">确认删除曲谱</button>
         </footer>
@@ -176,6 +218,13 @@ dialog {
 }
 dialog::backdrop {
   background: #08091399;
+}
+dialog.introducing {
+  width: min(460px, 90vw);
+}
+.sheet-name {
+  margin: 0 6px;
+  font-size: 13px;
 }
 dialog > div {
   padding: 16px;

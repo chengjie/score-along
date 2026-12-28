@@ -87,6 +87,7 @@ test('曲谱版本只跟随谱面和声部变化，个人标记与标题不影�
     star: true,
     category: '新分类',
     tags: ['收藏'],
+    introduction: '改写介绍不会改变评分版本',
     marks: [{ name: '重点', bpm: 55, left: 1, right: 2, loop: true }],
     breaths: [1],
     locks: { 1: 'a' },

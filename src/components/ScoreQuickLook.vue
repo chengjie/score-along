@@ -2,13 +2,15 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { BookOpen, Copy, Eye, PenLine, X } from '@lucide/vue'
 import type { Sheet } from '../learning/scoreFiles'
+import { defaultIntroduction } from '../learning/scoreIntroduction'
 import { describeFigure, figuresFor, writtenLength } from '../learning/notation'
 import { paperRows } from '../learning/paperRows'
 import { barAt } from '../learning/scoreSession'
 
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 const props = defineProps<{ sheet: Sheet; local: boolean }>()
-const emit = defineEmits<{ close: []; open: []; edit: []; compose: [] }>()
+const emit = defineEmits<{ close: []; open: []; edit: []; compose: []; introduce: [] }>()
+const introduction = computed(() => props.sheet.introduction || defaultIntroduction(props.sheet))
 const dialog = ref<HTMLDialogElement>()
 const paper = ref<HTMLElement>()
 const width = ref(0)
@@ -97,6 +99,15 @@ function shortcut(event: KeyboardEvent) {
         <button class="close-preview" aria-label="关闭快速预览" @click="emit('close')">
           <X :size="18" aria-hidden="true" />
         </button>
+      </div>
+      <div class="preview-intro">
+        <div>
+          <h3>曲谱介绍</h3>
+          <button aria-haspopup="dialog" @click="emit('introduce')">
+            <PenLine :size="14" />编辑介绍
+          </button>
+        </div>
+        <p class="score-introduction">{{ introduction }}</p>
       </div>
       <div
         ref="paper"
@@ -197,6 +208,36 @@ function shortcut(event: KeyboardEvent) {
 .close-preview:hover {
   background: var(--sea);
   color: var(--green);
+}
+.preview-intro > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.preview-intro h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.preview-intro button {
+  color: var(--green);
+  font-size: 13px;
+  min-height: 26px;
+  gap: 5px;
+  border-radius: var(--control-radius);
+}
+.preview-intro button:hover {
+  background: var(--sea);
+}
+.score-introduction {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: 6.6em; /* Four complete lines before scrolling. */
 }
 .quick-look-paper {
   min-height: 144px;

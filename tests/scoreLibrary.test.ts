@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { newComposition } from '../src/learning/composition'
 import { makeSteps } from '../src/learning/phrasing'
-import { catalog, edition, stages } from '../src/learning/repertoire'
+import { catalog, edition, stages, study } from '../src/learning/repertoire'
+import { customIntroduction, defaultIntroduction } from '../src/learning/scoreIntroduction'
 import type { Sheet } from '../src/learning/scoreFiles'
 import {
   filterEntries,
@@ -34,6 +35,45 @@ const imported: Sheet = {
   steps: makeSteps([[null, 4]]),
   bpm: 80,
 }
+
+it('内置介绍按谱例编号匹配，同名导入谱只分析当前谱面', () => {
+  for (const work of catalog) {
+    const text = defaultIntroduction(edition(work))
+    expect(text).toContain(study[work.id][3])
+    expect(text).toContain(work.guide)
+  }
+  const text = defaultIntroduction(imported)
+  expect(text).toContain('只有休止符')
+  expect(text).not.toContain(mozart.guide)
+  expect(customIntroduction('  ' + text + '\n', text)).toBe('')
+  expect(customIntroduction('  两句\n分开练  ', text)).toBe('两句\n分开练')
+})
+
+it('默认介绍按实际小节定位变拍和跳进，保留弱起和重复小节编号', () => {
+  const steps = makeSteps([
+    [60, 4],
+    [72, 4],
+    [null, 4],
+  ])
+  steps[0].bar = '0'
+  steps[1].bar = '1'
+  steps[2].bar = '1'
+  const sheet = { ...imported, steps }
+  expect(defaultIntroduction(sheet)).toMatch(/3 小节.*第 1 小节上行跳进 12 个半音/)
+  steps[2].beats = 3
+  expect(defaultIntroduction(sheet)).toMatch(/4\/4.*第 1 小节拍号变为 3\/4/)
+  steps[2].bar = '特别长的小节编号'.repeat(100)
+  expect(defaultIntroduction(sheet).length).toBeLessThan(500)
+  expect(defaultIntroduction({ ...sheet, steps: [] })).toContain('还没有音符')
+})
+
+it('全部曲谱和收藏可搜索手写介绍，不混淆同名曲谱', () => {
+  const entries = libraryEntries([saved, { ...imported, star: true, introduction: '第一行\n慢练换气' }])
+  for (const graded of [true, false]) {
+    const matches = filterEntries(entries, { ...initialFilters(), query: '慢练换气' }, graded)
+    expect(matches.map((e) => e.sheet.id)).toEqual([imported.id])
+  }
+})
 
 it('keeps the edition grade and recognizes only explicit difficulty categories on imports', () => {
   expect(scoreGrade({ sheet: saved, work: mozart, local: true })).toBe(mozart.grade)

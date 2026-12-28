@@ -44,6 +44,12 @@ function problem(step: Step, reason: string): never {
   throw Error('第 ' + step.bar + ' 小节' + reason + '，无法原样复制。')
 }
 
+function describeCopy(draft: Composition, sheet: Sheet, selection?: ScoreSpan) {
+  draft.name = sheet.name.replace(/\.(musicxml|mxl|xml|midi?)$/i, '').slice(0, 85) + ' · 改编'
+  draft.category = '改编'
+  if (!selection && sheet.introduction) draft.introduction = sheet.introduction
+}
+
 // Rebase before flattening so barline ties can merge even after an earlier
 // pickup. Reject any loss of timing or notation rather than silently rounding.
 export function compositionSource(sheet: Sheet, selection?: ScoreSpan) {
@@ -103,8 +109,7 @@ export function compositionSource(sheet: Sheet, selection?: ScoreSpan) {
   }
   if (copy.length !== part.length) problem(steps[right], '的音符跨越了不完整小节')
   const draft = newComposition()
-  draft.name = sheet.name.replace(/\.(musicxml|mxl|xml|midi?)$/i, '').slice(0, 85) + ' · 改编'
-  draft.category = '改编'
+  describeCopy(draft, sheet, selection)
   draft.music = {
     ...draft.music,
     notes,
@@ -167,8 +172,7 @@ export function copyComposition(sheet: Sheet, selection?: ScoreSpan) {
           }
         : sheet,
     )
-    draft.name = sheet.name.replace(/\.(musicxml|mxl|xml|midi?)$/i, '').slice(0, 85) + ' · 改编'
-    draft.category = '改编'
+    describeCopy(draft, sheet, selection)
     return { draft, left, right }
   }
 }
@@ -223,6 +227,10 @@ export function editComposition(sheet: Sheet, stored = true, position?: number):
       draft.clean = true
     } else draft.preview = { id: sheet.id, time: sheet.time }
     draft.basis = stepIds(draft.music, prepare(draft.music))
+  }
+  if (stored && draft.originalIntroduction === undefined) {
+    if (sheet.introduction) draft.introduction = sheet.introduction
+    else delete draft.introduction
   }
   if (position !== undefined && draft.music.notes.length) {
     const plan = prepare(draft.music)

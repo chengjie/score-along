@@ -9,6 +9,7 @@ import {
   FolderOpen,
   Library,
   Minus,
+  NotebookPen,
   Pause,
   PenLine,
   Play,
@@ -714,6 +715,18 @@ defineExpose({
         placeholder="未命名"
         @keydown.enter="finishInput"
       />
+      <button
+        class="icon edit-introduction"
+        aria-label="编辑介绍"
+        title="编辑曲谱介绍"
+        aria-haspopup="dialog"
+        @click="
+          prepareLeave();
+          files?.introduce()
+        "
+      >
+        <NotebookPen :size="16" /><span>介绍</span>
+      </button>
       <button v-if="failed" class="error" @click="editor.persist">
         <CircleAlert :size="14" />草稿未保存 · 重试
       </button>
@@ -1235,6 +1248,7 @@ defineExpose({
 }
 .state,
 .feedback,
+.edit-introduction,
 .back {
   color: var(--muted);
 }
@@ -1457,6 +1471,7 @@ defineExpose({
   }
 }
 @media (max-width: 900px) {
+  .edit-introduction span,
   .inputbar small,
   .state {
     display: none;

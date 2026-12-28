@@ -12,7 +12,7 @@ import { list, mergeItems } from './shelf'
 import { listBanks, exportBank, mergeBanks } from '../capture/library'
 import { unpack } from '../capture/bank'
 import type { Tape } from './tape'
-import type { Sheet } from './scoreFiles'
+import { validIntroduction, type Sheet } from './scoreFiles'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
 import { normalizeArchive } from './registerMigration'
 import { loopCounts, restTimes } from './scoreModes'
@@ -132,6 +132,7 @@ function valid(r: ArchiveItem, validateLegacy?: ValidateLegacy): boolean {
       n <= 5000 &&
       text(r.name) &&
       text(r.category) &&
+      validIntroduction(r.introduction) &&
       (r.tonicOctave === undefined || r.tonicOctave === 4 || r.tonicOctave === 5) &&
       (r.tags === undefined || (Array.isArray(r.tags) && r.tags.every(text))) &&
       (r.parts === undefined ||

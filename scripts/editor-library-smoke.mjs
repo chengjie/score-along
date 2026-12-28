@@ -30,6 +30,8 @@ export async function editorLibrarySmoke(page, click, shot) {
   const renamed = '已改名的曲谱'
   const other = '第二份草稿'
   const fileDialog = page.locator('dialog.composition-files[open]')
+  const intro = fileDialog.getByLabel('曲谱介绍', { exact: true })
+  const firstIntro = '跟着节拍器数拍。\n注意起音。'
   const title = field('作品名称')
   const showDrafts = async () => {
     await click('草稿')
@@ -70,21 +72,41 @@ export async function editorLibrarySmoke(page, click, shot) {
   await click('写入')
   await click('C4')
   await note.waitFor()
+  await click('编辑介绍')
+  assert.equal(await intro.getAttribute('maxlength'), '500')
+  assert.match(await intro.inputValue(), /1 小节/)
+  await intro.fill(firstIntro)
+  await layout('introduction')
+  await click('完成')
   await editor.getByText('草稿已自动保存', { exact: true }).waitFor()
   await click('返回上一页')
+  await page.reload()
   await click('全部曲谱')
   await click('继续编辑')
   assert.equal(await title.inputValue(), original)
   assert.match(await note.getAttribute('aria-label'), /C4，简谱 1/)
+  await click('编辑介绍')
+  assert.equal(await intro.inputValue(), firstIntro)
+  await click('恢复默认')
+  await click('取消')
   await save()
   const [saved] = await librarySheets(page)
   assert.equal(saved.name, original)
+  assert.equal(saved.introduction, firstIntro)
   assert.equal(saved.steps[0].midi, 60)
   await click('返回上一页')
   await showDrafts()
   await page.getByText('还没有草稿').waitFor()
   await click('全部曲谱')
   await click('编辑曲谱 · ' + original)
+  await click('编辑介绍')
+  assert.equal(await intro.inputValue(), firstIntro)
+  await intro.fill('先听，再演奏。')
+  await click('完成')
+  await click('保存')
+  await editor.getByText('曲谱已保存', { exact: true }).first().waitFor()
+  saved.introduction = '先听，再演奏。'
+  assert.deepEqual(await librarySheets(page), [saved])
   await note.click()
   await click('收起乐器')
   await click('音级 2')
@@ -156,6 +178,7 @@ export async function editorLibrarySmoke(page, click, shot) {
   await click('保存')
   await fileDialog.getByRole('button', { name: '另存副本', exact: true }).click()
   await fileDialog.getByLabel('曲名').fill(revised)
+  await intro.fill('仅用于改编版的介绍。')
   await fileDialog.getByRole('button', { name: '保存', exact: true }).click()
   await fileDialog.waitFor({ state: 'hidden' })
   const rows = await librarySheets(page)
@@ -165,6 +188,7 @@ export async function editorLibrarySmoke(page, click, shot) {
     current,
   )
   assert.equal(rows.find((s) => s.id !== current.id).steps[0].midi, 61)
+  assert.equal(rows.find((s) => s.id !== current.id).introduction, '仅用于改编版的介绍。')
   await click('返回上一页')
   await click('全部曲谱')
   await click('更多操作 · ' + renamed)
@@ -197,6 +221,7 @@ export async function editorLibrarySmoke(page, click, shot) {
   const newer = {
     ...rows.find((s) => s.id !== current.id),
     name: '另一窗口的新版本',
+    introduction: '另一窗口更新的介绍',
     time: Date.now() + 1,
   }
   await page.evaluate(async (sheet) => {
@@ -227,4 +252,7 @@ export async function editorLibrarySmoke(page, click, shot) {
   assert.equal(await field('曲谱分类').inputValue(), '新分类')
   assert.deepEqual(await librarySheets(page), [newer])
   await click('取消')
+  await click('收藏 ' + revised)
+  await page.getByText('收藏状态未能保存，请重试。').waitFor()
+  assert.deepEqual(await librarySheets(page), [newer])
 }

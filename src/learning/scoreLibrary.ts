@@ -44,12 +44,12 @@ export function libraryEntries(saved: Sheet[]): LibraryEntry[] {
   return [...Array.from(local.values(), (sheet) => ({ sheet, local: true })), ...classics]
 }
 
-export function keyName(s: Sheet) {
+export function keyName(s: Pick<Sheet, 'steps'>) {
   const fifths = s.steps[0]?.fifths
   if (fifths == null) return ''
   return signature[7 + fifths]?.replace('b', '♭').replace('#', '♯') ?? ''
 }
-export function meter(s: Sheet) {
+export function meter(s: Pick<Sheet, 'steps'>) {
   const step = s.steps[0]
   return step?.beats && step.unit ? step.beats + '/' + 4 / step.unit : ''
 }
@@ -62,7 +62,7 @@ export function filterEntries(entries: LibraryEntry[], f: LibraryFilters, graded
     if (f.category && f.category !== (s.category || '未分类') && f.category !== work?.grade)
       return false
     if (term) {
-      const fields = [s.name, s.category, ...(s.tags ?? []), keyName(s), meter(s)]
+      const fields = [s.name, s.category, ...(s.tags ?? []), keyName(s), meter(s), s.introduction]
       if (work) fields.push(work.key, work.author, work.style, work.skill, work.grade)
       if (!fields.join(' ').toLowerCase().includes(term)) return false
     }
@@ -111,7 +111,7 @@ export function filterDrafts(drafts: LibraryDraft[], query: string) {
   const term = query.trim().toLowerCase()
   if (!term) return drafts
   return drafts.filter(({ draft, sheet, label }) =>
-    [draft.name, draft.category, label, sheet?.name, ...(sheet?.tags ?? [])]
+    [draft.name, draft.category, draft.introduction, label, sheet?.name, ...(sheet?.tags ?? [])]
       .join(' ')
       .toLowerCase()
       .includes(term),

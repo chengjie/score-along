@@ -4,7 +4,7 @@ import { keepPractice } from './compositionMapping'
 import { trimSlur, type Step } from './score'
 import { reviseScore, type ScoreChange } from './scoreRevision'
 import { canLowerSteps, lowerPart, normalizeSheet } from './scoreRegister'
-import type { Part, Sheet } from './scoreFiles'
+import { validIntroduction, withIntroduction, type Part, type Sheet } from './scoreFiles'
 import type { ScoreInstrument } from './scoreGuide'
 import type { Tuning } from './instruments'
 import type { PracticeSound } from '../tones'
@@ -49,6 +49,9 @@ export type Composition = {
   id: string
   name: string
   category: string
+  introduction?: string
+  // Present only while editing a linked introduction. Empty means it was automatic.
+  originalIntroduction?: string
   modified: number
   savedAt?: number
   clean?: boolean
@@ -355,6 +358,12 @@ export function readCompositionDraft(id: string, prepare = compositionLayout): C
       !/^composition-[\da-f-]{36}$/.test(d.id) ||
       typeof d.name !== 'string' ||
       typeof d.category !== 'string' ||
+      !validIntroduction(d.introduction) ||
+      (d.originalIntroduction !== undefined &&
+        (d.savedAt === undefined ||
+          d.introduction === undefined ||
+          d.clean ||
+          !validIntroduction(d.originalIntroduction))) ||
       !Number.isSafeInteger(d.modified) ||
       (d.clean !== undefined && typeof d.clean !== 'boolean') ||
       (d.basis !== undefined && !validIds(d.basis)) ||
@@ -420,6 +429,18 @@ export function compositionSheet(draft: Composition, source?: Sheet): Sheet {
   ) {
     throw new CompositionConflict()
   }
+  // Library edits don't change the edition timestamp. Only a deliberate
+  // change in this draft may replace the current text, including clearing it.
+  const { originalIntroduction } = draft
+  const introduction =
+    existing && originalIntroduction === undefined ? existing.introduction : draft.introduction
+  if (
+    existing &&
+    originalIntroduction !== undefined &&
+    originalIntroduction !== (existing.introduction ?? '') &&
+    (introduction ?? '') !== (existing.introduction ?? '')
+  )
+    throw new CompositionConflict('曲库中的介绍已修改，请另存副本。')
   // Imported scores may omit defaults, use named bars, or include ordinary
   // tuplet ratios of 1. A metadata-only save must keep their original steps.
   const written = JSON.stringify(steps)
@@ -453,8 +474,8 @@ export function compositionSheet(draft: Composition, source?: Sheet): Sheet {
     category === existing.category &&
     bpm === existing.bpm
   )
-    return existing
-  return {
+    return withIntroduction(existing, introduction)
+  const result: Sheet = {
     star: false,
     marks: [],
     ...(existing ? {} : { tonicOctave }),
@@ -468,4 +489,5 @@ export function compositionSheet(draft: Composition, source?: Sheet): Sheet {
     bpm,
     time: Math.max(Date.now(), (existing?.time ?? 0) + 1),
   }
+  return withIntroduction(result, introduction)
 }

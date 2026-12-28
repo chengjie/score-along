@@ -9,6 +9,7 @@ const description = computed(() => {
   const { work, sheet } = props.entry
   const info = [
     work && sheet.category !== work.grade && sheet.category,
+    sheet.introduction?.split('\n', 1)[0],
     work?.author,
     ...(sheet.tags ?? []),
   ]

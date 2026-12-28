@@ -425,6 +425,134 @@ function librarySheet(): Sheet {
   }
 }
 
+test('完整备份兼容无介绍的旧谱，保留换行并拒绝无效或过长的介绍', async () => {
+  const old = librarySheet()
+  const sheet = { ...old, id: 'local', introduction: '甲\n' + '乙'.repeat(498) }
+  expect((await restoreSheets(old, sheet)).items).toEqual([old, sheet])
+  for (const introduction of [sheet.introduction + '丙', 5, null]) {
+    await expect(restoreSheets({ ...old, introduction } as Sheet)).rejects.toThrow('备份内容无效')
+  }
+})
+
+test('只写介绍的空白草稿可恢复，有旋律后练习一并入库', async () => {
+  const s = useComposition(true)
+  expect(s.setIntroduction('长'.repeat(501))).toBe(false)
+  expect(s.listDrafts()).toEqual([])
+  expect(s.setIntroduction('  练习目标\n保持拍速  ')).toBe(true)
+  const text = '练习目标\n保持拍速'
+  const resumed = useComposition(false, undefined, s.draft.value.id)
+  expect(resumed.draft.value.introduction).toBe(text)
+  expect(resumed.notes.value).toEqual([])
+  expect(resumed.canSave.value).toBe(false)
+  resumed.edit(writeNote(resumed.music.value, tone))
+  expect(await resumed.save('练习稿', '原创', false, 'piano')).toMatchObject({ introduction: text })
+  expect(resumed.draft.value.clean).toBe(true)
+})
+
+test('只改介绍不改变曲谱时间、书签和评分，恢复默认后不保存空字段', async () => {
+  const original = {
+    ...librarySheet(),
+    introduction: '初稿',
+    marks: [{ name: '重点', left: 0, right: 0, bpm: 80, loop: false }],
+  }
+  const s = useComposition(true, editComposition(original))
+  s.setIntroduction('临时说明')
+  expect(s.draft.value.clean).toBe(false)
+  s.setIntroduction('初稿')
+  expect(s.draft.value.clean).toBe(true)
+  expect(s.draft.value.originalIntroduction).toBeUndefined()
+  s.setIntroduction('修改后的说明')
+  vi.mocked(getItem).mockResolvedValueOnce(original)
+  const saved = (await s.save(original.name, original.category, false, 'guitar'))!
+  expect(saved).toEqual({ ...original, introduction: '修改后的说明' })
+  expect(putSheetIfCurrent).toHaveBeenCalledWith(saved, original)
+  expect(s.draft.value.clean).toBe(true)
+  s.setIntroduction('  ')
+  const resumed = useComposition(false, undefined, s.draft.value.id)
+  expect(resumed.draft.value.introduction).toBe('')
+  vi.mocked(getItem).mockResolvedValueOnce(saved)
+  const restored = (await resumed.save(original.name, original.category, false))!
+  expect(restored).not.toHaveProperty('introduction')
+  expect(restored.time).toBe(original.time)
+  expect(resumed.draft.value.originalIntroduction).toBeUndefined()
+  expect(listPracticeReviews).not.toHaveBeenCalled()
+})
+
+test('旧稿读最新曲库介绍，编辑冲突时保护双方文字并允许另存', async () => {
+  const original = librarySheet()
+  const s = useComposition(true, editComposition(original))
+  const newer = { ...original, introduction: '曲库新介绍' }
+  vi.mocked(getItem).mockResolvedValueOnce(newer)
+  await s.refreshIntroduction()
+  expect(s.draft.value.introduction).toBe(newer.introduction)
+  expect(editComposition(newer).introduction).toBe(newer.introduction)
+  s.setIntroduction('编辑器未保存')
+  const competing = { ...original, introduction: '曲库又有更新' }
+  const reopened = useComposition(true, editComposition(competing))
+  await reopened.refreshIntroduction()
+  expect(reopened.draft.value.introduction).toBe('编辑器未保存')
+  vi.mocked(getItem).mockResolvedValueOnce(competing)
+  await expect(reopened.save(original.name, original.category, false)).rejects.toThrow('另存副本')
+  expect(putSheetIfCurrent).not.toHaveBeenCalled()
+  expect((await reopened.save('新副本', '改编', true))?.introduction).toBe('编辑器未保存')
+  expect(reopened.draft.value.originalIntroduction).toBeUndefined()
+})
+
+test('空介绍可识别并发修改，相同文字合并为未改动的已保存谱', async () => {
+  const original = librarySheet()
+  const s = useComposition(true, editComposition(original))
+  s.setIntroduction('手写')
+  expect(s.draft.value.originalIntroduction).toBe('')
+  const competing = { ...original, introduction: '新内容' }
+  vi.mocked(getItem).mockResolvedValue(competing)
+  await expect(s.save(original.name, original.category, false)).rejects.toThrow('另存副本')
+  s.setIntroduction('新内容')
+  expect(await s.save(original.name, original.category, false)).toBe(competing)
+  expect(s.draft.value.clean).toBe(true)
+  expect(putSheetIfCurrent).not.toHaveBeenCalled()
+})
+
+test('另存时单独改写或清空介绍，不修改原谱草稿', async () => {
+  const original = { ...librarySheet(), introduction: '原谱介绍' }
+  for (const text of ['新副本介绍', '']) {
+    const s = useComposition(true, editComposition(original))
+    const before = s.draft.value
+    const copy = (await s.save('副本', '改编', true, undefined, false, text))!
+    expect(copy.introduction).toBe(text || undefined)
+    expect(compositionDrafts().find((d) => d.id === before.id)).toEqual(before)
+  }
+})
+
+test('改写曲谱介绍后原草稿可续写，重存与另存都采用最新介绍，清空后不带回旧文字', async () => {
+  const original = { ...librarySheet(), introduction: '旧介绍' }
+  const s = useComposition(true, editComposition(original))
+  s.edit({ bpm: 100 })
+  const revised = { ...original, introduction: '新介绍' }
+  expect(editComposition(revised).id).toBe(s.draft.value.id)
+  vi.mocked(getItem).mockResolvedValueOnce(revised)
+  const updated = (await s.save(original.name, original.category, false))!
+  expect(updated).toMatchObject({ introduction: '新介绍', bpm: 100 })
+  const latest = { ...updated, introduction: '另存前更新' }
+  vi.mocked(getItem).mockResolvedValueOnce(latest)
+  const copy = (await s.save('另存', original.category, true))!
+  expect(copy.introduction).toBe(latest.introduction)
+  delete copy.introduction
+  vi.mocked(getItem).mockResolvedValueOnce(copy)
+  s.edit({ bpm: 110 })
+  expect(await s.save(copy.name, copy.category, false)).not.toHaveProperty('introduction')
+})
+
+test('完整副本的自定义介绍随草稿恢复，选段使用新介绍，异常草稿不影响其他副本', () => {
+  const source = { ...librarySheet(), introduction: '段落提示' }
+  const { draft } = copyComposition(source)
+  storeComposition(draft)
+  storeComposition({ ...newComposition(), introduction: '长'.repeat(501) })
+  expect(compositionDrafts()).toEqual([draft])
+  expect(compositionSheet(compositionDrafts()[0]).introduction).toBe(source.introduction)
+  const excerpt = copyComposition(source, { left: 0, right: 0 })
+  expect(compositionSheet(excerpt.draft)).not.toHaveProperty('introduction')
+})
+
 test('曲谱备份兼容旧谱，C5 口琴稿全谱、选段、重开及更新只转换一次', async () => {
   const old = librarySheet()
   const sheet = {
@@ -1097,11 +1225,18 @@ test('弱起、变拍变调与延音共用原谱节拍，音高修改保留声�
   expect(current.revision.value).toMatchObject({ first: [0, 1, 2, 4], last: [0, 1, 3, 4] })
   expect(steps[1]).toMatchObject({ midi: 60, tieIn: true })
   expect(steps[2].length).toBe(1)
-  const copy = copyComposition(original).draft
-  expect(compositionSheet(copy)).toMatchObject({ steps, parts: original.parts, marks: [] })
-  const selected = copyComposition(original, { left: 2, right: 3 })
+  const described = { ...original, introduction: '弱起小节' }
+  const copy = copyComposition(described).draft
+  expect(compositionSheet(copy)).toMatchObject({
+    steps,
+    parts: original.parts,
+    marks: [],
+    introduction: '弱起小节',
+  })
+  const selected = copyComposition(described, { left: 2, right: 3 })
   expect(selected).toMatchObject({ left: 0, right: 3 })
   expect(compositionSheet(selected.draft).parts).toBeUndefined()
+  expect(compositionSheet(selected.draft)).not.toHaveProperty('introduction')
   expect(compositionSheet(selected.draft).id).not.toBe(original.id)
 })
 

@@ -7,6 +7,8 @@ import type { Sheet } from '../learning/scoreFiles'
 import type { ScoreInstrument } from '../learning/scoreGuide'
 import { playable } from '../learning/compositionInstruments'
 import { harmonicaOffset } from '../learning/notation'
+import { customIntroduction, defaultIntroduction } from '../learning/scoreIntroduction'
+import IntroductionField from './IntroductionField.vue'
 
 const props = defineProps<{
   editor: ReturnType<typeof useComposition>
@@ -25,7 +27,10 @@ const emit = defineEmits<{
 const { draft, saving, failed, canSave } = props.editor
 const dialog = ref<HTMLDialogElement>()
 const title = ref<HTMLInputElement>()
-const mode = ref<'drafts' | 'save' | 'delete'>('drafts')
+const mode = ref<'drafts' | 'save' | 'delete' | 'introduction'>('drafts')
+const introductionField = ref<InstanceType<typeof IntroductionField>>()
+const introduction = ref('')
+const fallback = ref('')
 const drafts = shallowRef<Composition[]>([])
 const removing = shallowRef<Composition>()
 const name = ref(''),
@@ -46,6 +51,31 @@ const outside = computed(() =>
     : -1,
 )
 
+async function prepareIntroduction() {
+  await props.editor.refreshIntroduction()
+  const d = draft.value
+  fallback.value = defaultIntroduction({
+    id: copy.value ? '' : (d.sheetId ?? d.id),
+    steps: props.editor.plan.value.steps,
+  })
+  introduction.value = d.introduction || fallback.value
+}
+async function introduce() {
+  if (saving.value) return
+  copy.value = false
+  warning.value = ''
+  error.value = ''
+  await prepareIntroduction()
+  mode.value = 'introduction'
+  await nextTick()
+  dialog.value?.showModal()
+  introductionField.value?.select()
+}
+function applyIntroduction() {
+  if (!props.editor.setIntroduction(customIntroduction(introduction.value, fallback.value))) return
+  dialog.value?.close()
+  emit('focus')
+}
 function browse() {
   if (saving.value) return
   drafts.value = props.editor.listDrafts()
@@ -70,13 +100,18 @@ function remove() {
   if (drafts.value.some((d) => d.id === removing.value?.id)) error.value = '未能删除草稿。'
 }
 function fork() {
+  const previous = fallback.value
   copy.value = true
+  fallback.value = defaultIntroduction({ id: '', steps: props.editor.plan.value.steps })
+  if (introduction.value === previous) introduction.value = fallback.value
   warning.value = ''
   error.value = ''
   void nextTick(() => title.value?.select())
 }
-async function submit() {
+async function submit(quick = false) {
   if (saving.value || warning.value === 'conflict') return
+  const text = customIntroduction(introduction.value, fallback.value)
+  if (!quick && !copy.value && !props.editor.setIntroduction(text)) return
   const reviewed = warning.value === 'review'
   warning.value = ''
   error.value = ''
@@ -87,6 +122,7 @@ async function submit() {
       copy.value,
       practice.value ? instrument.value : undefined,
       reviewed,
+      copy.value ? text : undefined,
     )
     if (!result) return
     dialog.value?.close()
@@ -120,14 +156,15 @@ async function save(openPractice: boolean, asCopy: boolean, choose = false) {
     !asCopy &&
     (props.fromPractice || !openPractice || (!choose && draft.value.practice && outside.value < 0))
   ) {
-    await submit()
+    await submit(true)
     if (!error.value) return
   }
+  await prepareIntroduction()
   dialog.value?.showModal()
   await nextTick()
   if (!warning.value) title.value?.select()
 }
-defineExpose({ browse, save })
+defineExpose({ browse, save, introduce })
 </script>
 
 <template>
@@ -138,7 +175,8 @@ defineExpose({ browse, save })
     @cancel.prevent="!saving && dialog?.close()"
   >
     <div class="row">
-      <h2 id="composition-files-title">
+      <h2 v-if="mode === 'introduction'" id="composition-files-title">编辑介绍</h2>
+      <h2 v-else id="composition-files-title">
         {{
           mode === 'drafts'
             ? '我的草稿'
@@ -197,6 +235,14 @@ defineExpose({ browse, save })
         <button @click="browse">取消</button><button class="primary" @click="remove">删除草稿</button>
       </div>
     </template>
+    <form v-else-if="mode === 'introduction'" @submit.prevent="applyIntroduction">
+      <IntroductionField ref="introductionField" v-model="introduction" :fallback="fallback" />
+      <p>点「完成」写入草稿，保存曲谱后同步到「我的曲谱」。</p>
+      <div class="buttons">
+        <button type="button" @click="dialog?.close()">取消</button>
+        <button class="primary">完成</button>
+      </div>
+    </form>
     <form v-else @submit.prevent="!warning && submit()">
       <p v-if="draft.savedAt && !copy && !warning">将更新原谱。想保留两个版本，可选择「另存副本」。</p>
       <label
@@ -214,6 +260,12 @@ defineExpose({ browse, save })
           maxlength="40"
           placeholder="原创"
       /></label>
+      <IntroductionField
+        v-model="introduction"
+        :fallback="fallback"
+        :disabled="saving || warning === 'conflict'"
+        compact
+      />
       <template v-if="practice && !fromPractice">
         <label
           >练习对象<select
@@ -252,7 +304,7 @@ defineExpose({ browse, save })
         <button type="button" :disabled="saving" @click="dialog?.close()">取消</button>
         <template v-if="warning === 'review'">
           <button type="button" @click="fork">另存副本</button>
-          <button type="button" class="primary" @click="submit">确认更新原谱</button>
+          <button type="button" class="primary" @click="submit()">确认更新原谱</button>
         </template>
         <button v-else class="primary" :disabled="saving">
           {{
