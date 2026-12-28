@@ -12,6 +12,7 @@ import {
 } from '../learning/compositionPaper'
 import { writtenLength } from '../learning/notation'
 import { paperRows } from '../learning/paperRows'
+import { firstIndex, rowForNote } from '../learning/reading'
 import { barAt } from '../learning/scoreSession'
 import { useScoreSelection, type ScoreSpan } from '../learning/useScoreSelection'
 import StaffView from './StaffView.vue'
@@ -76,7 +77,7 @@ const sheet = computed(() => {
 const caret = computed(() => (props.cursor < props.steps.length ? props.cursor : sheet.value.insertion))
 const current = computed(() => (props.playing >= 0 ? props.playing : props.selected))
 const activeRow = computed(() =>
-  sheet.value.rows.findIndex(({ end }) => end >= (current.value < 0 ? caret.value : current.value)),
+  rowForNote(sheet.value.rows, current.value < 0 ? caret.value : current.value),
 )
 const preview = shallowRef<ReturnType<typeof compositionPitch> & { index: number }>()
 
@@ -149,10 +150,14 @@ const range = shallowRef({ from: 0, to: 10 })
 function locate() {
   const el = viewport.value
   if (!el || sheet.value.rows.length <= 12) return
-  const rows = Array.from(el.children) as HTMLElement[]
-  const first = rows.findIndex((r) => r.offsetTop + r.offsetHeight > el.scrollTop)
-  const after = rows.findIndex((r) => r.offsetTop > el.scrollTop + el.clientHeight)
-  range.value = { from: first - 3, to: after < 0 ? rows.length : after + 3 }
+  const rows = el.children as HTMLCollectionOf<HTMLElement>
+  const top = el.scrollTop
+  const bottom = top + el.clientHeight
+  const first = firstIndex(rows.length, (i) => rows[i].offsetTop + rows[i].offsetHeight > top)
+  const after = firstIndex(rows.length, (i) => rows[i].offsetTop > bottom)
+  const from = Math.max(0, first - 3)
+  const to = Math.min(rows.length - 1, after + 3)
+  if (from !== range.value.from || to !== range.value.to) range.value = { from, to }
 }
 function follow() {
   const el = viewport.value
@@ -252,7 +257,7 @@ function beatLabel(step: Step) {
           :tonic-octave="tonicOctave"
           :blank-from="steps.length"
           :harmony-lane="lane"
-          :current="current - row.start"
+          :current="r === activeRow && current >= 0 ? current - row.start : -1"
           :hold-beat="playing >= row.start && playing <= row.end ? holdBeat : undefined"
           :left="0"
           :right="row.steps.length - 1"
