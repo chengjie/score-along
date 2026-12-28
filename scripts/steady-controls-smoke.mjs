@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { pianoGuideSmoke } from './piano-guide-smoke.mjs'
 
 // A two-bar finger exercise repeated eight times, with enough systems to scroll.
 const noteLetter = ['C', 'D', 'E', 'F', 'G', 'F', 'E', 'D']
@@ -41,6 +42,7 @@ async function layout(page) {
       bookmark: '.bookmark-actions',
       instrument: '.object-picker',
       sheet: '.paper-scroll',
+      keyboard: '.mini-piano',
       dock: '.practice-area',
       previous: '.range-row [aria-label="上一句"]',
       next: '.range-row [aria-label="下一句"]',
@@ -115,6 +117,17 @@ export async function steadyControlsSmoke(page, click, shot) {
       await stable('save')
     }
     await shot('steady-' + width)
+    if (width === 940) {
+      await click('练习工具')
+      const tool = await page.locator('.tool-dock').boundingBox()
+      assert(tool.y + tool.height <= base.keyboard.y)
+      await page.keyboard.press('Escape')
+      await stable('tools closed')
+      await field('迷你键盘').uncheck()
+      assert.deepEqual(await page.locator('.practice-area').boundingBox(), base.dock)
+      await field('迷你键盘').check()
+      await stable('keyboard restored')
+    }
     await click('示范音')
     await stable('voice enabled')
     await click('示范音')
@@ -165,4 +178,5 @@ export async function steadyControlsSmoke(page, click, shot) {
     await click('回到起点')
     await stable('restore')
   }
+  await pianoGuideSmoke(page, click)
 }

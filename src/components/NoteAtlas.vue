@@ -6,6 +6,7 @@ import { lookupNote, tonicName } from '../learning/encyclopedia'
 import { pitchName } from '../learning/notation'
 import type { Step } from '../learning/score'
 import { positions, type Tuning } from '../learning/instruments'
+import { pianoKey, pianoNotes } from '../learning/piano'
 import NumberGlyph from './NumberGlyph.vue'
 import Keyboard from './Keyboard.vue'
 import Frets from './Frets.vue'
@@ -22,7 +23,7 @@ const view = computed(() => views[instrument.value])
 const tonic = defineModel<number>('tonic', { required: true })
 const tuning = defineModel<Tuning>('tuning', { required: true })
 const visibleFret = computed(() => positions(tuning.value).some((p) => p.midi === props.target))
-const visibleKey = computed(() => props.target >= 36 && props.target <= 108)
+const visibleKey = computed(() => !!pianoKey(props.target))
 const reeds = computed(() => fingerings(props.target, props.topD))
 const playable = computed(
   () => [reeds.value.length > 0, visibleKey.value, visibleFret.value][instrument.value],
@@ -30,7 +31,7 @@ const playable = computed(
 const Staff = defineAsyncComponent(() => import('./StaffView.vue'))
 const note = computed(() => lookupNote(props.target, tonic.value, props.step))
 const tones = computed(() => {
-  const notes = Array.from({ length: 73 }, (_, i) => i + 36)
+  const notes = [...pianoNotes]
   const original = props.step?.midi ?? props.target
   if (!notes.includes(original)) notes.push(original)
   return notes

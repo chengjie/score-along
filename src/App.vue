@@ -36,6 +36,7 @@ import { useAudio } from './audio'
 import { useInstrumentKeys } from './useInstrumentKeys'
 import { restoreDesk, restoreAtlas, deskKey, atlasKey } from './learning/continuity'
 import { positions, type Tuning, type KeyLights } from './learning/instruments'
+import { pianoKey } from './learning/piano'
 import type { Sheet } from './learning/scoreFiles'
 import type { Step } from './learning/score'
 import { reference, harp, reedText, fingerings, type Reed } from './music'
@@ -84,7 +85,6 @@ const requested = shallowRef<Sheet>()
 const scoreInstrument = ref<'voice'>()
 const vocalSheet = shallowRef<Sheet>()
 const recordContext = shallowRef<{ sheet: Sheet; bpm: number }>()
-const atlas = ref(60)
 const atlasStep = shallowRef<Step>()
 const entry = ref(0)
 const lights = ref<KeyLights | null>(null)
@@ -136,11 +136,12 @@ const { enabled: keyboardEnabled, notes: heldKeys, stringNo, activeReed } = keys
 const selectedReed = computed(() => (instrument.value === 0 ? activeReed.value : null))
 const target = computed(() => (selectedReed.value ? harp(selectedReed.value, topD.value) : other.value))
 const lastAtlas = restoreAtlas(localStorage.getItem(atlasKey))
+const atlas = ref(lastAtlas.target)
 const atlasInstrument = ref(lastAtlas.instrument)
 const atlasTonic = ref(lastAtlas.tonic)
 const atlasTuning = ref(lastAtlas.tuning)
-watch([atlasInstrument, atlasTonic, atlasTuning], ([instrument, tonic, tuning]) => {
-  localStorage.setItem(atlasKey, JSON.stringify({ instrument, tonic, tuning }))
+watch([atlasInstrument, atlasTonic, atlasTuning, atlas], ([instrument, tonic, tuning, target]) => {
+  localStorage.setItem(atlasKey, JSON.stringify({ instrument, tonic, tuning, target }))
 })
 watch(
   [instrument, tuning, reed, other],
@@ -180,6 +181,7 @@ function preview() {
   audition(goal.value, selectedReed.value ?? undefined)
 }
 function chooseMidi(m: number) {
+  if (instrument.value === 1 && !pianoKey(m)) return
   keys.stopNotes()
   other.value = m
   preview()
@@ -311,7 +313,11 @@ function showAtlas(midi: number, view: number, tonic?: number, step?: Step) {
 function playNote(midi: number) {
   const i = atlasInstrument.value
   const position = fingerings(midi, topD.value)[0]
-  if ((i === 0 && !position) || (i === 2 && !positions(atlasTuning.value).some((p) => p.midi === midi)))
+  if (
+    (i === 0 && !position) ||
+    (i === 1 && !pianoKey(midi)) ||
+    (i === 2 && !positions(atlasTuning.value).some((p) => p.midi === midi))
+  )
     return
   go('play')
   instrument.value = i

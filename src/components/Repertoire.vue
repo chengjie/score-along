@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { Search, SlidersHorizontal, X } from '@lucide/vue'
 import { label } from '../music'
+import { pianoLow, pianoHigh } from '../learning/piano'
 import { initialFilters, rangeError, type LibraryFilters } from '../learning/scoreLibrary'
 
 defineProps<{ graded: boolean; categories: string[] }>()
@@ -10,6 +11,7 @@ const query = ref<HTMLInputElement>()
 const advanced = ref(false)
 const preset = computed(() => {
   const name = filters.value.instrument
+  if (name === '钢琴') return { low: pianoLow, high: pianoHigh }
   return {
     low: name === '口琴' ? 60 : name ? 36 : 0,
     high: name === '人声' ? 81 : name ? 98 : 127,

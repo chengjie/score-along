@@ -125,7 +125,60 @@ export async function instrumentKeysSmoke(page, click, shot) {
   await keys.press('Minus')
   await keys.press('KeyZ')
   assert.equal(await pitch(), 'C3')
-  await keys.press('Equal')
+  await keys.press('Minus')
+  await click('低八度')
+  const piano = page.locator('.instrument .keys')
+  const full = page.getByRole('button', { name: '88 键', exact: true })
+  assert(await page.getByRole('button', { name: '低八度', exact: true }).isDisabled())
+  assert.equal(await piano.locator('button').count(), 28)
+  for (const [code, note] of [
+    ['Comma', 'A0'],
+    ['KeyL', 'A♯0'],
+    ['Period', 'B0'],
+    ['KeyZ', 'C1'],
+    ['KeyI', 'C3'],
+  ]) {
+    await keys.down(code)
+    assert.equal(await pressed().getAttribute('aria-label'), note)
+    assert.equal(await pitch(), note.replace('♯', '#'))
+    await keys.up(code)
+  }
+  await capture('piano-low-940')
+  await full.click()
+  assert.equal(await full.getAttribute('aria-pressed'), 'true')
+  await capture('piano-full-940')
+  // Check the actual left-to-right arrangement, including black keys and both endpoints.
+  const labels = await piano.locator('button').evaluateAll((buttons) =>
+    buttons
+      .map((button) => {
+        const box = button.getBoundingClientRect()
+        return { name: button.getAttribute('aria-label'), center: box.left + box.width / 2 }
+      })
+      .sort((a, b) => a.center - b.center)
+      .map((key) => key.name),
+  )
+  const octave = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+  assert.deepEqual(labels, [
+    'A0',
+    'A♯0',
+    'B0',
+    ...Array.from({ length: 7 }, (_, i) => octave.map((n) => n + (i + 1))).flat(),
+    'C8',
+  ])
+  assert.equal(await piano.locator('button.black').count(), 36)
+  await piano.getByRole('button', { name: 'A0', exact: true }).click()
+  assert.equal(await pitch(), 'A0')
+  for (let i = 0; i < 5; i++) await keys.press('Equal')
+  assert(await page.getByRole('button', { name: '高八度', exact: true }).isDisabled())
+  await keys.press('KeyI')
+  assert.equal(await pitch(), 'C8')
+  assert.equal(await piano.locator('.selected').getAttribute('aria-label'), 'C8')
+  await full.click()
+  assert.equal(await piano.locator('button').count(), 25)
+  assert.equal(await piano.locator('.selected').getAttribute('aria-label'), 'C8')
+  await keys.press('Minus')
+  await keys.press('Minus')
+  await quiet()
   await page.setViewportSize({ width: 1220, height: 806 })
   await click('切换深色')
   await capture('piano')

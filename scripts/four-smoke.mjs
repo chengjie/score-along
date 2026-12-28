@@ -539,8 +539,26 @@ export async function toolsSmoke(page, click, shot) {
       .getByText(/大三和弦 · 第一转位/)
       .waitFor()
     await click('停止专项跟练')
+    await click('88 键')
+    await page.evaluate(() =>
+      Object.assign(window.keyboard, {
+        down: [21, 108],
+        held: [22],
+        pedal: true,
+        velocity: { 21: 74, 108: 81 },
+      }),
+    )
+    const piano = page.locator('.instrument .keys')
+    await piano.locator('button.black.sustained[aria-label="A♯0"]').waitFor()
+    assert.deepEqual(
+      await piano
+        .locator('button.pressed')
+        .evaluateAll((keys) => keys.map((b) => b.getAttribute('aria-label'))),
+      ['A0', 'C8'],
+    )
     await page.getByLabel('MIDI 输入设备').selectOption('0')
     await page.waitForFunction(() => window.keyboard.device === 0)
+    await piano.locator('.pressed, .sustained').first().waitFor({ state: 'detached' })
     await click('吉他')
     await click('开始换和弦')
     await click('确认换位 0/8')

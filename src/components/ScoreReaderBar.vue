@@ -1,5 +1,6 @@
 <script setup lang="ts">
 defineProps<{ names: string[]; tip?: string; hasLyrics: boolean }>()
+const miniPiano = defineModel<boolean | undefined>('miniPiano', { default: undefined })
 const lines = defineModel<boolean[]>('lines', { required: true })
 const lyrics = defineModel<boolean>('lyrics', { required: true })
 </script>
@@ -17,6 +18,13 @@ const lyrics = defineModel<boolean>('lyrics', { required: true })
           v-model="lines[i]"
           :disabled="lines[i] && lines.filter(Boolean).length === 1"
         />{{ name }}
+      </label>
+      <label
+        v-if="miniPiano !== undefined"
+        :class="{ checked: miniPiano }"
+        title="在谱面下方显示 88 键钢琴，跟随当前音符高亮"
+      >
+        <input type="checkbox" v-model="miniPiano" />迷你键盘
       </label>
       <label v-if="hasLyrics" :class="{ checked: lyrics }"
         ><input type="checkbox" v-model="lyrics" />歌词</label

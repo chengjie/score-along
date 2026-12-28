@@ -3,6 +3,9 @@ import { GUITAR_TUNINGS } from '../utils/guitarTunings'
 import type { Step } from './score'
 import type { Mark } from './scoreFiles'
 import { validFinger } from './scoreMarks'
+import { pianoKey } from './piano'
+
+export { pianoKey }
 
 export type ScoreInstrument = 'harmonica' | 'voice' | 'piano' | 'guitar'
 export type { NoteFeedback } from './scoreFeedback'
@@ -53,11 +56,6 @@ export function fretFor(midi: number | null) {
     const fret = midi - opens[i]
     if (fret >= 0 && fret <= 20) return { string: 6 - i, fret }
   }
-}
-
-export function pianoKey(midi: number | null) {
-  if (midi !== null && midi >= 21 && midi <= 108)
-    return { number: midi - 20, black: [1, 3, 6, 8, 10].includes(midi % 12) }
 }
 
 export function singingGuide(midi: number | null, shift = 0, freeOctave = false) {

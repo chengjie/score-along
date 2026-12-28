@@ -90,6 +90,7 @@ const props = defineProps<{
   right: number
   errors?: Record<number, string>
 }>()
+const miniPiano = defineModel<boolean | undefined>('miniPiano', { default: undefined })
 const emit = defineEmits<{ seek: [n: number]; range: [left: number, right: number]; multi: [] }>()
 const {
   lines: layerSettings,
@@ -789,6 +790,8 @@ onBeforeUnmount(() => observer.disconnect())
       :names="names"
       :tip="tip"
       :has-lyrics="hasLyrics"
+      :mini-piano="instrument === 'piano' ? miniPiano : undefined"
+      @update:mini-piano="miniPiano = $event"
     >
       <button class="mode" aria-label="多行看谱" title="多行看谱" @click="emit('multi')">
         <Rows3 :size="15" />多行看谱
@@ -1271,7 +1274,7 @@ onBeforeUnmount(() => observer.disconnect())
   padding: 0 3px;
   white-space: nowrap;
 }
-.key-guide small.black {
+.paper button .key-guide small.black {
   background: #252337;
   color: #fff;
 }

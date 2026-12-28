@@ -76,7 +76,14 @@ import {
   type NoteFeedback,
   type ScoreInstrument,
 } from '../learning/scoreGuide'
-import { readingKey, readInstrument, storeInstrument } from '../learning/reading'
+import MiniPiano from './MiniPiano.vue'
+import {
+  readingKey,
+  readInstrument,
+  storeInstrument,
+  readMiniPiano,
+  storeMiniPiano,
+} from '../learning/reading'
 import { practicePhrases, practicePhraseIndex } from '../learning/practicePhrases'
 import {
   gradingMode,
@@ -189,6 +196,14 @@ const instruments = { harmonica: '口琴', piano: '钢琴单音', guitar: '吉�
 const instrument = ref<ScoreInstrument>(
   props.forInstrument ?? readInstrument(preferences.getItem(readingKey)),
 )
+const miniPiano = ref(readMiniPiano(preferences.getItem(readingKey)))
+watch(miniPiano, (enabled) => {
+  try {
+    preferences.setItem(readingKey, storeMiniPiano(preferences.getItem(readingKey), enabled))
+  } catch {
+    notice.value = '无法保存迷你键盘设置。'
+  }
+})
 const mode = ref<SessionMode>(sessionMode(rhythm.value.mode))
 const scoreEnabled = ref(false)
 const headphones = ref(false)
@@ -2284,6 +2299,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <ScorePaper
+            v-model:mini-piano="miniPiano"
             :practice-preview="toolPreview"
             :can-replay="canReplay"
             :replaying-index="noteClip ? recording.replayIndex : null"
@@ -2315,6 +2331,7 @@ onBeforeUnmount(() => {
             <div class="single-reader">
               <StaffView
                 single-reader
+                v-model:mini-piano="miniPiano"
                 :practice-preview="toolPreview"
                 :can-replay="canReplay"
                 :replaying-index="noteClip ? recording.replayIndex : null"
@@ -2345,6 +2362,11 @@ onBeforeUnmount(() => {
             :value="beat - from"
             aria-label="跟谱进度"
           ></progress>
+          <MiniPiano
+            v-if="instrument === 'piano' && miniPiano"
+            :step="active"
+            :preparing="awaitingEntry"
+          />
         </div>
         <PracticeTools
           v-if="tools && sheet && onStand && !revising"
@@ -3490,7 +3512,7 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto 102px;
+  grid-template-rows: minmax(0, 1fr) auto auto 102px;
 }
 .score .score-head .tool-button[aria-expanded='true'] {
   background: var(--sea);
@@ -3506,6 +3528,7 @@ onBeforeUnmount(() => {
   outline-offset: -2px;
 }
 .practice-area {
+  grid-row: 4;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: 42px 58px;
@@ -3679,6 +3702,14 @@ onBeforeUnmount(() => {
   display: block;
   accent-color: var(--green);
   border: 0;
+}
+@media (max-height: 710px) {
+  .stand:has(.mini-piano) > progress {
+    margin-block: 3px;
+  }
+  .stand:has(.mini-piano) :deep(.paper-system) {
+    padding-block: 1px;
+  }
 }
 .stand > progress::-webkit-progress-bar {
   background: var(--surface);
