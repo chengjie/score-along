@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { PianoKeys } from './musicIcons'
+import { RefreshCw } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PlayAlong from './PlayAlong.vue'
 import Hands from './Hands.vue'
@@ -117,7 +119,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="panel lesson" id="special">
     <div class="row">
-      <h2>MIDI 同时按键</h2>
+      <h2><PianoKeys />MIDI 同时按键</h2>
       <select
         :value="selected"
         aria-label="MIDI 输入设备"
@@ -126,7 +128,7 @@ onBeforeUnmount(() => {
         <option :value="0">未连接</option>
         <option v-for="[id, name] in sources" :value="id" :key="id">{{ name || '设备 ' + id }}</option>
       </select>
-      <button class="link" @click="refresh">刷新设备</button>
+      <button class="link" @click="refresh"><RefreshCw :size="15" />刷新设备</button>
     </div>
     <p v-if="message">{{ message }}</p>
     <div class="sources">

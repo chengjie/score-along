@@ -26,16 +26,23 @@ export async function toolsSmoke(page, click, shot) {
   }
 
   async function printAndRestore() {
-    await click('简谱与五线谱编辑')
-    await field('编辑曲名').fill('断点恢复测试')
+    await click('新建曲谱')
+    await field('作品名称').fill('断点恢复测试')
     // Existing calibration fixture: a held note spanning a bar line, then a rest.
-    await field('简谱输入').fill('(1:4~1) 0')
-    await click('追加简谱')
+    await click('输入简谱')
+    await field('数字简谱').fill('(1:4~1) 0')
+    await click('确认插入')
+    await click('更多操作')
+    await click('整曲移调')
     await field('移调半音').fill('2')
+    await click('确认移调')
     await reloadLibrary()
-    await click('简谱与五线谱编辑')
-    assert.equal(await field('编辑曲名').inputValue(), '断点恢复测试')
-    await page.locator('.editor .engraving svg').first().waitFor()
+    await click('继续编辑')
+    assert.equal(await field('作品名称').inputValue(), '断点恢复测试')
+    assert.match(await page.locator('.composer button[data-note="0"]').getAttribute('aria-label'), /D4/)
+    await click('更多操作')
+    await click('导出与打印')
+    await page.locator('.output-preview .engraving svg').first().waitFor()
     await page.evaluate(
       () =>
         (window.print = () => {
@@ -65,14 +72,16 @@ export async function toolsSmoke(page, click, shot) {
       [2, 1, ['1', '1', '0'], 0, [1, 1, 1, 1]],
     )
     await sizes('editor')
-    await click('另存并练习')
+    await click('关闭')
+    await click('练习')
+    await page.locator('dialog.composition-files').getByRole('button', { name: '练习' }).click()
     await page.locator('.score-title h2').filter({ hasText: '断点恢复测试' }).waitFor()
     await reloadLibrary()
     await savedBooks.filter({ hasText: '断点恢复测试' }).waitFor()
   }
 
   async function scoreTools() {
-    await click('分级曲库')
+    await click('全部曲谱')
     await page.getByLabel('曲谱难度').selectOption('高级')
     await page.locator('.tile').filter({ hasText: '平安夜' }).first().click()
     await click('练习工具')
@@ -178,7 +187,7 @@ export async function toolsSmoke(page, click, shot) {
       note('G', '', 2) +
       '</measure></part></score-partwise>'
     const f = { name: '和弦.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) }
-    await click('曲谱选项')
+    await click('曲谱库')
     await page.getByLabel('选择 MusicXML').setInputFiles(f)
     await click('练习工具')
     await click('伴奏与回听')
@@ -189,17 +198,41 @@ export async function toolsSmoke(page, click, shot) {
       .first()
       .waitFor()
     await sizes('parts')
-    await click('曲谱选项')
-    await click('简谱与五线谱编辑')
-    await click('载入当前谱副本')
-    await page.getByText('和弦、歌词、表情与附加声部').click()
-    assert.equal(await page.getByLabel('和弦附加音').inputValue(), '64')
+    await click('返回跟谱控制')
+    await click('练习工具')
+    await click('用副本创作')
+    await click('新建副本')
+    await page.locator('.composer button[data-note="0"]').click()
+    await click('高级编辑')
+    assert.equal(await field('和弦附加音').inputValue(), '64')
+    assert.equal(await field('歌词').inputValue(), '啊')
+    assert.equal(await field('力度').inputValue(), 'mf')
+    await field('表情').fill('轻柔')
+    await page.locator('summary').filter({ hasText: '附加声部' }).click()
+    await click('添加声部')
+    await page.getByRole('button', { name: '移除声部 断点恢复测试' }).waitFor()
+    await sizes('advanced')
+    await click('替换')
+    await click('撤销')
+    await click('撤销')
+    await click('高级编辑')
+    assert.equal(await field('表情').inputValue(), '')
+    await field('表情').fill('轻柔')
+    await click('替换')
+    await click('更多操作')
+    await click('导出与打印')
     const download = page.waitForEvent('download')
     await click('导出 MusicXML')
     const body = await readFile(await (await download).path(), 'utf8')
     assert.equal(body.match(/<part id=/g)?.length, 2)
-    assert(body.includes('<chord/>') && body.includes('<text>啊</text>'))
-    await page.getByText('识别五线谱图片或扫描 PDF').click()
+    assert(
+      body.includes('<chord/>') &&
+        body.includes('<text>啊</text>') &&
+        body.includes('<words>轻柔</words>'),
+    )
+    await click('关闭')
+    await click('更多操作')
+    await click('识别五线谱')
     const png = await page.evaluate(() => {
       const c = document.createElement('canvas')
       c.width = 420
@@ -220,7 +253,9 @@ export async function toolsSmoke(page, click, shot) {
       .setInputFiles({ name: 'staff.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
     await click('追加校对结果')
     await page.getByText(/已追加到可编辑草稿/).waitFor()
-    await click('收起曲谱编辑')
+    await click('关闭')
+    await page.locator('.composer button[data-note="1"]').waitFor()
+    await click('返回上一页')
     await click('曲谱库')
     await page.getByLabel('批量选择曲谱').setInputFiles([f])
     await page.getByText('已入库 1 份').waitFor()
@@ -350,13 +385,15 @@ export async function toolsSmoke(page, click, shot) {
   }
 
   async function reedRoundRobin() {
+    // An ordinary written middle C should trigger custom samples for hole 5.
+    const middle = await readFile(new URL('../public/samples/harmonica-72-normal.wav', import.meta.url))
     await click('偏好设置')
     await click('音色采集')
     await page.getByText('批量补录 · 逐孔音频').click()
     await page.getByLabel('批量选择口琴录音').setInputFiles(
-      ['01-吹-松-自然-1.wav', '01-blow-out-normal-2.wav', 'bad.wav'].map((name) => ({
+      ['05-吹-松-自然-1.wav', '05-blow-out-normal-2.wav', 'bad.wav'].map((name) => ({
         name,
-        buffer: wav,
+        buffer: middle,
         mimeType: 'audio/wav',
       })),
     )
@@ -373,7 +410,7 @@ export async function toolsSmoke(page, click, shot) {
       }
     })
     await click('我的曲谱')
-    await click('分级曲库')
+    await click('全部曲谱')
     await page.locator('button.tile').filter({ hasText: '小星星变奏曲' }).first().click()
     await field('跟谱对象').selectOption('harmonica')
     await click('试听选段示范')

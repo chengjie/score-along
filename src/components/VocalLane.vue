@@ -9,6 +9,7 @@ import { label } from '../music'
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 const props = defineProps<{
   steps: Step[]
+  tonicOctave?: 4 | 5
   bpm: number
   guide: Guide
   time: number
@@ -227,6 +228,7 @@ function point(e: MouseEvent) {
     <StaffView
       v-else
       row-mode
+      :tonic-octave="tonicOctave"
       :staff-steps="steps"
       :row-width="rowWidth"
       :row-start="staff.start"

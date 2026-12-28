@@ -108,7 +108,7 @@ export async function pianoGuideSmoke(page, click) {
   const index = Number(await page.locator('.paper [aria-current=true]').getAttribute('data-note'))
   assert.equal(await active.getAttribute('data-midi'), String(21 + index))
 
-  await click('曲谱选项')
+  await click('曲谱库')
   await field('选择 MusicXML').setInputFiles({
     name: '长音分拍.musicxml',
     mimeType: 'application/xml',

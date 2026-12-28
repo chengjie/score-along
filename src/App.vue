@@ -18,19 +18,21 @@ import {
   Maximize2,
   Minimize2,
   CircleHelp,
-  Music,
-  Library,
-  Piano,
-  SlidersHorizontal,
-  BookOpen,
-  MicVocal,
   Mic,
   MicOff,
   X,
   ArrowLeft,
   AudioWaveform,
-  Metronome,
 } from '@lucide/vue'
+import {
+  Metronome,
+  ScoreBooks,
+  PracticeNotes,
+  VoiceMic,
+  PianoKeys,
+  MusicBook,
+  MixerSliders,
+} from './components/musicIcons'
 import './studio.css'
 import { useAudio } from './audio'
 import { useInstrumentKeys } from './useInstrumentKeys'
@@ -38,8 +40,12 @@ import { restoreDesk, restoreAtlas, deskKey, atlasKey } from './learning/continu
 import { positions, type Tuning, type KeyLights } from './learning/instruments'
 import { pianoKey } from './learning/piano'
 import type { Sheet } from './learning/scoreFiles'
+import type { CompositionStart } from './learning/composition'
+import type { ScoreInstrument } from './learning/scoreGuide'
+import type { ScoreSpan } from './learning/useScoreSelection'
 import type { Step } from './learning/score'
-import { reference, harp, reedText, fingerings, type Reed } from './music'
+import { harmonicaOffset } from './learning/notation'
+import { reference, harp, reedText, fingerings, scoreFingerings, type Reed } from './music'
 import { practiceSounds } from './tones'
 import { level, toneChoice } from './tonePreference'
 import { autoBackup } from './learning/vault'
@@ -59,33 +65,51 @@ const Encyclopedia = defineAsyncComponent(() => import('./components/Encyclopedi
 const Recorder = defineAsyncComponent(() => import('./components/Recorder.vue'))
 const CaptureStudio = defineAsyncComponent(() => import('./components/CaptureStudio.vue'))
 const MetronomeTool = defineAsyncComponent(() => import('./components/MetronomeTool.vue'))
+const Composer = defineAsyncComponent(() => import('./components/Composer.vue'))
 
 const menus = [
-  { id: 'library', name: '我的曲谱', icon: Library },
-  { id: 'score', name: '演奏练习', icon: Music },
-  { id: 'vocal', name: '歌唱练习', icon: MicVocal },
-  { id: 'play', name: '虚拟乐器', icon: Piano },
-  { id: 'learn', name: '乐理百科', icon: BookOpen },
-  { id: 'settings', name: '偏好设置', icon: SlidersHorizontal },
+  { id: 'library', name: '我的曲谱', icon: ScoreBooks },
+  { id: 'score', name: '演奏练习', icon: PracticeNotes },
+  { id: 'vocal', name: '歌唱练习', icon: VoiceMic },
+  { id: 'play', name: '虚拟乐器', icon: PianoKeys },
+  { id: 'learn', name: '乐理百科', icon: MusicBook },
+  { id: 'settings', name: '偏好设置', icon: MixerSliders },
 ] as const
-type Page = (typeof menus)[number]['id'] | 'record' | 'capture'
+type Page = (typeof menus)[number]['id'] | 'record' | 'capture' | 'compose'
 const page = ref<Page>('library')
+const composer = ref<InstanceType<typeof Composer>>()
+const composeFrom = ref<Page>('library')
+// Keep the live practice session mounted only while editing its own score.
+// A separate practice run launched from a draft still has its own checkpoint.
+const editingPractice = ref(false)
+const creation = shallowRef<CompositionStart>({ fresh: false })
+const compositionDraftId = ref<string>()
+const compositionPractice = shallowRef<Partial<ScoreSpan>>()
 const current = computed(() =>
-  page.value === 'record'
-    ? '录音回放'
-    : page.value === 'capture'
-      ? '音色采集'
-      : menus.find((m) => m.id === page.value)!.name,
+  page.value === 'compose'
+    ? '曲谱编辑器'
+    : page.value === 'record'
+      ? '录音回放'
+      : page.value === 'capture'
+        ? '音色采集'
+        : menus.find((m) => m.id === page.value)!.name,
 )
 const active = computed(() =>
-  page.value === 'record' ? 'score' : page.value === 'capture' ? 'settings' : page.value,
+  page.value === 'compose'
+    ? 'library'
+    : page.value === 'record'
+      ? 'score'
+      : page.value === 'capture'
+        ? 'settings'
+        : page.value,
 )
 const atDesk = computed(() => page.value === 'score' || page.value === 'library')
 const requested = shallowRef<Sheet>()
-const scoreInstrument = ref<'voice'>()
+const scoreInstrument = ref<ScoreInstrument>()
 const vocalSheet = shallowRef<Sheet>()
-const recordContext = shallowRef<{ sheet: Sheet; bpm: number }>()
+const recordContext = shallowRef<{ sheet: Sheet; bpm: number; harmonicaShift?: number }>()
 const atlasStep = shallowRef<Step>()
+const atlasOctave = ref<4 | 5>()
 const entry = ref(0)
 const lights = ref<KeyLights | null>(null)
 const desk = restoreDesk(localStorage.getItem(deskKey))
@@ -140,7 +164,13 @@ const atlas = ref(lastAtlas.target)
 const atlasInstrument = ref(lastAtlas.instrument)
 const atlasTonic = ref(lastAtlas.tonic)
 const atlasTuning = ref(lastAtlas.tuning)
-watch([atlasInstrument, atlasTonic, atlasTuning, atlas], ([instrument, tonic, tuning, target]) => {
+// Standalone lookup remembers the actual note even after leaving a score.
+const atlasPitch = computed(() => {
+  if (!atlasStep.value) return atlas.value
+  const midi = atlas.value + harmonicaOffset(practiceSounds[atlasInstrument.value], atlasOctave.value)
+  return pianoKey(midi) ? midi : 60
+})
+watch([atlasInstrument, atlasTonic, atlasTuning, atlasPitch], ([instrument, tonic, tuning, target]) => {
   localStorage.setItem(atlasKey, JSON.stringify({ instrument, tonic, tuning, target }))
 })
 watch(
@@ -171,6 +201,13 @@ function audition(hz: number, fingering?: Reed) {
   void listen(hz, toneSource.value, fingering)
 }
 const goal = computed(() => reference(target.value, a4.value))
+const lastPlayed = ref<number>()
+watch([page, instrument, tuning], () => {
+  lastPlayed.value = undefined
+})
+watch(heldKeys, (held) => {
+  if (held.length) lastPlayed.value = held.length === 1 ? target.value : undefined
+})
 const routes = computed(() => fingerings(target.value, topD.value))
 function choose(r: Reed) {
   keys.stopNotes()
@@ -178,6 +215,7 @@ function choose(r: Reed) {
   preview()
 }
 function preview() {
+  lastPlayed.value = target.value
   audition(goal.value, selectedReed.value ?? undefined)
 }
 function chooseMidi(m: number) {
@@ -223,6 +261,7 @@ const metronome = ref<'panel' | 'mini' | 'pinned'>()
 const metronomeBlocked = computed(() =>
   Boolean(
     scoreView.value?.audioBusy ||
+    composer.value?.audioBusy ||
     vocals.value?.audioBusy ||
     recorder.value?.audioBusy ||
     capture.value?.audioBusy ||
@@ -237,9 +276,14 @@ function showMetronome() {
 
 const pendingLeave = ref<{ warning: string; run: () => void }>()
 watch([page, overlay, pendingLeave, installing], keys.reset, { flush: 'sync' })
+watch([overlay, metronome, installing], () => {
+  if (overlay.value || metronome.value === 'panel' || installing.value) composer.value?.prepareLeave()
+})
 function guarded(run: () => void) {
   overlay.value = undefined
-  if (pendingLeave.value) return
+  if (pendingLeave.value || composer.value?.saving) return
+  composer.value?.prepareLeave()
+  if (composer.value?.guardLeave(run)) return
   recorder.value?.prepareLeave()
   vocals.value?.prepareLeave()
   scoreView.value?.prepareLeave()
@@ -258,31 +302,67 @@ function discard() {
   action?.run()
 }
 
-function go(id: Page) {
+function clearScoreRequest() {
+  requested.value = undefined
+  scoreInstrument.value = undefined
+  compositionPractice.value = undefined
+  compositionDraftId.value = undefined
+}
+function go(id: Page, keepPractice = false) {
+  editingPractice.value = keepPractice
   if (mic.value || pending.value) stop()
   silence()
   problem.value = ''
   if (id !== 'vocal') vocalSheet.value = undefined
   if (id !== 'record') recordContext.value = undefined
-  if (id !== 'learn') atlasStep.value = undefined
-  if (id !== 'score') {
-    scoreFocus.value = false
-    requested.value = undefined
-    scoreInstrument.value = undefined
+  if (id !== 'learn' && atlasStep.value) {
+    atlas.value = atlasPitch.value
+    atlasStep.value = undefined
   }
-  scoreTool.value = undefined
+  if (id !== 'score' && !keepPractice) {
+    scoreFocus.value = false
+    clearScoreRequest()
+  }
+  showCatalog.value = false
   page.value = id
   document.querySelector('main')?.scrollTo(0, 0)
 }
 function visit(id: Page) {
-  if (id === 'library' && page.value === 'library' && scoreView.value?.editing)
-    return guarded(() => void scoreView.value?.browseLibrary())
   if (id !== page.value) guarded(() => go(id))
 }
-function openSheet(sheet: Sheet, voice = false) {
+function compose(options: CompositionStart, fromPractice = false) {
+  if (page.value === 'compose') return
+  guarded(() => {
+    if (options.resumeId && compositionPractice.value) scoreView.value?.returnToComposer()
+    else composeFrom.value = page.value
+    creation.value = options
+    go('compose', fromPractice)
+  })
+}
+function composeWithInstrument() {
+  compose({
+    fresh: true,
+    start: {
+      instrument: practiceSounds[instrument.value],
+      base: instrumentView.value?.piano?.base,
+      stringNo: stringNo.value,
+      tuning: tuning.value,
+      slide: reed.value.slide,
+      candidate: lastPlayed.value,
+    },
+  })
+}
+function openSheet(
+  sheet: Sheet,
+  instrument?: ScoreInstrument,
+  range?: Partial<ScoreSpan>,
+  draftId?: string,
+) {
   guarded(() => {
     go('score')
-    scoreInstrument.value = voice ? 'voice' : undefined
+    scoreInstrument.value = instrument
+    compositionPractice.value = range
+    compositionDraftId.value = draftId
     requested.value = sheet
     entry.value++
   })
@@ -293,13 +373,13 @@ function sing(sheet: Sheet) {
     vocalSheet.value = sheet
   })
 }
-function openRecorder(sheet: Sheet | undefined, bpm: number) {
+function openRecorder(sheet: Sheet | undefined, bpm: number, harmonicaShift?: number) {
   guarded(() => {
     go('record')
-    recordContext.value = sheet ? { sheet, bpm } : undefined
+    recordContext.value = sheet ? { sheet, bpm, harmonicaShift } : undefined
   })
 }
-function showAtlas(midi: number, view: number, tonic?: number, step?: Step) {
+function showAtlas(midi: number, view: number, tonic?: number, step?: Step, tonicOctave?: 4 | 5) {
   guarded(() => {
     const fromDesk = page.value === 'play'
     go('learn')
@@ -307,12 +387,13 @@ function showAtlas(midi: number, view: number, tonic?: number, step?: Step) {
     if (fromDesk) atlasTuning.value = tuning.value
     if (tonic !== undefined) atlasTonic.value = tonic
     atlasStep.value = step
+    atlasOctave.value = tonicOctave
     atlas.value = midi
   })
 }
 function playNote(midi: number) {
   const i = atlasInstrument.value
-  const position = fingerings(midi, topD.value)[0]
+  const position = scoreFingerings(midi, topD.value)[0]
   if (
     (i === 0 && !position) ||
     (i === 1 && !pianoKey(midi)) ||
@@ -325,24 +406,24 @@ function playNote(midi: number) {
   if (i === 2) tuning.value = atlasTuning.value
   other.value = midi
 }
-const scoreTool = ref<'editor' | 'catalog'>()
+const showCatalog = ref(false)
 watch(
-  [scoreView, scoreTool],
+  [scoreView, showCatalog],
   ([view, tool]) => {
     if (!view || !tool || !atDesk.value) return
-    scoreTool.value = undefined
-    if (tool === 'editor') void view.openEditor()
-    else void view.openLibrary()
+    showCatalog.value = false
+    void view.openLibrary()
   },
   { flush: 'post' },
 )
 function navigate(id: string) {
   overlay.value = undefined
+  if (id === 'compose') return compose({ fresh: true })
   if (id === 'metronome') return showMetronome()
-  if (id === 'editor' || id === 'catalog') {
+  if (id === 'catalog') {
     guarded(() => {
       go('library')
-      scoreTool.value = id
+      showCatalog.value = true
     })
   } else if (id === 'piano' || id === 'guitar' || id === 'harmonica') {
     guarded(() => {
@@ -384,6 +465,10 @@ function keyboard(e: KeyboardEvent) {
     e.preventDefault()
     overlay.value = 'help'
     return
+  }
+  if (page.value === 'compose') {
+    composer.value?.keydown(e)
+    if (e.defaultPrevented) return
   }
   if (e.key === 'Escape') {
     keys.reset()
@@ -474,7 +559,13 @@ onBeforeUnmount(() => {
   />
   <div
     class="shell"
-    :class="{ immersive, folded, desktop, 'score-focus': scoreFocus && page === 'score' }"
+    :class="{
+      immersive,
+      folded,
+      desktop,
+      composing: page === 'compose',
+      'score-focus': scoreFocus && page === 'score',
+    }"
     :inert="installing || (checking && autoInstall)"
   >
     <aside>
@@ -492,15 +583,16 @@ onBeforeUnmount(() => {
       </button>
 
       <nav aria-label="工作区">
-        <button
-          v-for="m in menus.slice(0, 5)"
-          :key="m.id"
-          :aria-current="m.id === active ? 'page' : undefined"
-          :class="{ active: m.id === active }"
-          @click="visit(m.id)"
-        >
-          <component :is="m.icon" />{{ m.name }}
-        </button>
+        <template v-for="(m, i) in menus.slice(0, 5)" :key="m.id">
+          <span v-if="i === 0 || i === 3" class="nav-label">{{ i ? '音乐工具' : '练习空间' }}</span>
+          <button
+            :aria-current="m.id === active ? 'page' : undefined"
+            :class="{ active: m.id === active }"
+            @click="visit(m.id)"
+          >
+            <component :is="m.icon" />{{ m.name }}
+          </button>
+        </template>
         <button
           aria-label="独立节拍器"
           aria-haspopup="dialog"
@@ -527,11 +619,11 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <button class="settings" :class="{ active: active === 'settings' }" @click="visit('settings')">
-        <SlidersHorizontal />偏好设置<small v-if="feed?.version">有更新</small>
+        <MixerSliders />偏好设置<small v-if="feed?.version">有更新</small>
       </button>
     </aside>
     <main>
-      <header data-tauri-drag-region="deep">
+      <header v-if="page !== 'compose'" data-tauri-drag-region="deep">
         <div class="pageName">
           <button
             v-if="folded && !immersive"
@@ -600,6 +692,7 @@ onBeforeUnmount(() => {
           @pick="(r) => choose({ ...r, slide: reed.slide })"
           @slide="setSlide"
           @select="chooseMidi"
+          @compose="composeWithInstrument"
         />
         <InputDevice
           :mic="mic"
@@ -648,18 +741,47 @@ onBeforeUnmount(() => {
           @tune="chooseMidi"
         />
       </template>
+      <Composer
+        v-else-if="page === 'compose'"
+        ref="composer"
+        :a4="a4"
+        v-bind="creation"
+        :top-d="topD"
+        :from-practice="editingPractice"
+        @saved="
+          (s, revision) => {
+            if (editingPractice) scoreView?.acceptEdit(s, revision)
+          }
+        "
+        @back="visit(composeFrom)"
+        @practice="openSheet"
+      >
+        <button v-if="folded && !immersive" class="fold" @click="folded = false" aria-label="展开侧栏">
+          <PanelLeft :size="17" />
+        </button>
+        <button v-if="immersive" class="link" @click="immersive = false" aria-label="退出沉浸">
+          <Minimize2 :size="17" />
+        </button>
+      </Composer>
       <ScorePractice
-        v-else-if="atDesk"
+        v-if="atDesk || editingPractice"
+        v-show="!editingPractice"
+        :editing="editingPractice"
         ref="scoreView"
         :key="entry"
         v-model:focused="scoreFocus"
-        :reader="page === 'score'"
+        :reader="page === 'score' || editingPractice"
         :requested="requested"
         :for-instrument="scoreInstrument"
+        :composition-practice="compositionPractice"
+        :composition-draft-id="compositionDraftId"
+        @clear-request="clearScoreRequest"
         :top-d="topD"
         :a4="a4"
         :tolerance="tolerance"
         @reader="page = $event ? 'score' : 'library'"
+        @compose="compose"
+        @edit-practice="compose($event, true)"
         @sing="sing"
         @record="openRecorder"
         @atlas="showAtlas"
@@ -688,6 +810,7 @@ onBeforeUnmount(() => {
       <Encyclopedia
         v-else-if="page === 'learn'"
         :step="atlasStep"
+        :tonic-octave="atlasStep ? atlasOctave : undefined"
         :target="atlas"
         :a4="a4"
         :top-d="topD"
@@ -704,7 +827,7 @@ onBeforeUnmount(() => {
         :requested="vocalSheet"
         :a4="a4"
         :tolerance="tolerance"
-        @score="openSheet($event, true)"
+        @score="openSheet($event, 'voice')"
       />
       <Recorder
         ref="recorder"
@@ -734,15 +857,23 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
-.shell nav {
-  margin-top: 24px;
-  gap: 6px;
+.shell.composing main {
+  padding: 0 clamp(14px, 1.7vw, 28px) 12px;
+  overflow: hidden;
 }
-.shell nav button {
-  min-height: 40px;
+.desktop.composing:is(.folded, .immersive) :deep(.compose-head) {
+  padding-left: 94px;
 }
-.shell nav button:nth-child(4) {
-  margin-top: 16px;
+@media (max-width: 1040px) {
+  .shell.composing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell.composing aside {
+    display: none;
+  }
+  .desktop.composing :deep(.compose-head) {
+    padding-left: 94px;
+  }
 }
 .shell:has(> .metro-dock) {
   grid-template-rows: minmax(0, 1fr) auto;
@@ -759,8 +890,8 @@ onBeforeUnmount(() => {
   z-index: 999;
   display: grid;
   place-items: center;
-  background: #174c41ed;
-  color: white;
+  background: var(--glass);
+  color: var(--ink);
   font-size: 18px;
 }
 </style>

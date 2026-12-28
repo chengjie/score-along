@@ -32,7 +32,14 @@ function historyRows(page, extend = false) {
           tx.onabort = () => reject(tx.error)
         })
       }
-      return rows.map(({ id, score, sheet, bpm, tape }) => ({ id, score, sheet, bpm, tape }))
+      return rows.map(({ id, score, sheet, bpm, tape, harmonicaShift }) => ({
+        id,
+        score,
+        sheet,
+        bpm,
+        tape,
+        harmonicaShift,
+      }))
     } finally {
       db.close()
     }
@@ -109,16 +116,27 @@ export async function practiceHistorySmoke(page, click, shot) {
   assert.equal(await title.getAttribute('title'), '跨次校准.mid')
   await click('保存曲谱')
   await page.getByText(/曲谱已保存/).waitFor()
-  await page.getByLabel('五线谱', { exact: true }).check()
-  await page.locator('.paper .vf-stavenote').first().waitFor()
+  const instrument = page.getByLabel('跟谱对象', { exact: true })
+  for (const id of ['piano', 'harmonica']) {
+    await instrument.selectOption(id)
+    await page.getByLabel('五线谱', { exact: true }).check()
+    await page.getByLabel('简谱', { exact: true }).check()
+    await page.locator('.paper .vf-stavenote').first().waitFor()
+    const written = page.locator('.paper button[data-note="1"]')
+    assert.match(await written.getAttribute('aria-label'), /C4，简谱 1/)
+    assert.equal(await written.locator('.octaves i').count(), 0)
+  }
   await page.getByLabel('跟谱速度', { exact: true }).fill('200')
   await click('开麦评分')
   await page.getByLabel('录下本次练习', { exact: true }).check()
   const mic = await installScoreInput(page)
-  await mic.start(440, { onset: 1500 })
+  assert.equal(await instrument.inputValue(), 'harmonica')
+  // The written C4 must fail. The same pitch class in the actual middle register passes.
+  await mic.start(261.626, { onset: 1500 })
   assert.equal(await mic.finish(3000), '本段 35 分')
   const gradedLayout = await practiceLayout(page)
   await click('演奏点评')
+  assert.match(await dialog.locator('.mistakes').innerText(), /C5 → C4 · 错音/)
   await action(dialog, '保存本次评分').waitFor()
   assert.deepEqual(await historyRows(page), [])
   await action(dialog, '保存本次评分').click()
@@ -138,7 +156,7 @@ export async function practiceHistorySmoke(page, click, shot) {
   await click('返回跟谱控制')
   assert.deepEqual(await practiceLayout(page), gradedLayout)
 
-  await mic.start(261.626, { onset: 1500 })
+  await mic.start(523.251, { onset: 1500 })
   assert.equal(await mic.finish(3000), '本段 100 分')
   await click('演奏点评')
   await saved.waitFor()
@@ -162,6 +180,14 @@ export async function practiceHistorySmoke(page, click, shot) {
     rows.map((r) => r.score),
     [35, 100],
   )
+  assert.deepEqual(
+    rows.map((r) => r.harmonicaShift),
+    [12, 12],
+  )
+  assert.deepEqual(
+    (await recordedTapes(page)).map((r) => r.harmonicaShift),
+    [12, 12],
+  )
   assert.equal(rows[0].id, first[0].id)
   assert.equal(rows[0].sheet, rows[1].sheet)
   assert.deepEqual(rows.map((r) => r.tape).sort(), (await recordedTapes(page)).map((t) => t.id).sort())
@@ -178,7 +204,7 @@ export async function practiceHistorySmoke(page, click, shot) {
   assert.equal(clips.length, 2)
   assert.equal(clips[0].samples, clips[1].samples)
   assert(
-    Math.abs(clips[0].hz - 440) < 18 && Math.abs(clips[1].hz - 261.626) < 18,
+    Math.abs(clips[0].hz - 261.626) < 18 && Math.abs(clips[1].hz - 523.251) < 18,
     JSON.stringify(clips),
   )
   const scoredNote = page.locator('.paper button[data-note="1"]')
@@ -251,9 +277,10 @@ export async function practiceHistorySmoke(page, click, shot) {
   // or a link to a different version would point to the wrong pitch.
   await click('返回跟谱控制')
   await click('编辑曲谱')
-  await page.getByRole('region', { name: '编辑当前曲谱' }).locator('[data-note="1"]').click()
-  await click('升半音')
-  await click('保存并继续练习')
+  await page.getByRole('region', { name: '曲谱编辑器' }).locator('[data-note="1"]').click()
+  await click('升高半音')
+  await click('保存并返回练习')
+  await click('确认更新原谱')
   await click('练习工具')
   await click('练习回顾')
   await history.getByText(/这条记录来自其他谱本/).waitFor()

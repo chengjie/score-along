@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { makeSteps } from '../src/learning/phrasing'
-import { recordingMeasures, review } from '../src/learning/review'
+import { recordingMeasures, recordingSteps, review } from '../src/learning/review'
 import type { Sheet } from '../src/learning/scoreFiles'
 import { encodeAudio, rate, type Tape } from '../src/learning/tape'
 
@@ -37,6 +37,17 @@ function sheet(steps: Sheet['steps']): Sheet {
     steps,
   }
 }
+
+it('口琴录音只对原关联谱使用保存的音区，旧录音复评仍按原谱音高', () => {
+  const score = sheet(makeSteps([[57, 1]]))
+  const tape = { ...recording(1.05, [0, 1]), sheet: score.id }
+  const shifted = { ...tape, harmonicaShift: 12 }
+  expect(review(tape, score, 440, 25).notes[0].issues).toContain('错音')
+  expect(review(shifted, score, 440, 25).score).toBe(100)
+  expect(recordingSteps(shifted, score)[0]).toMatchObject({ midi: 69, name: 'A4' })
+  expect(recordingSteps(shifted, { ...score, id: 'other' })).toBe(score.steps)
+  expect(score.steps[0]).toMatchObject({ midi: 57, name: 'A3' })
+})
 
 it('高速十六分音符保存为 22050 Hz 录音后仍逐音评估，包括同音重奏', () => {
   const melody = [60, 62, 64, 65, 67, 67, 71, 72]

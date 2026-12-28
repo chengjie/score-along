@@ -36,7 +36,7 @@ export async function notationDisplaySmoke(page, click, shot) {
   const triple =
     '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>'
   const load = async (name, rows) => {
-    if (await page.locator('.score.on-stand').count()) await click('曲谱选项')
+    if (await page.locator('.score.on-stand').count()) await click('曲谱库')
     await page.getByLabel('选择 MusicXML').setInputFiles({
       name: name + '.musicxml',
       mimeType: 'application/xml',
@@ -97,6 +97,8 @@ export async function notationDisplaySmoke(page, click, shot) {
   assert.deepEqual(await beams(paper), mixed)
   assert.equal(await note(7).locator('.extend').textContent(), '0')
   assert.equal(await note(8).locator('.extend span').count(), 3)
+  // Imported scores retain their written register even in harmonica practice.
+  assert.equal(await note(0).locator('.octaves i').count(), 0)
   assert.equal(await note(8).locator('.high i').count(), 2)
   assert.equal(
     await note(8).locator('.degree').getAttribute('data-octave'),
@@ -253,6 +255,12 @@ export async function notationDisplaySmoke(page, click, shot) {
   await page.getByText(/1 个音超出口琴音域/).waitFor()
   await click('返回跟谱控制')
   assert.equal(await note(2).locator('.degree').count(), 3)
+  assert.deepEqual(
+    await note(2)
+      .locator('.degree')
+      .evaluateAll((els) => els.map((el) => el.dataset.octave)),
+    ['2', '1', '0'],
+  )
   await geometry()
   assert.equal(await note(1).locator('.exact').textContent(), '3.75♩')
   await shot('notation-octaves')

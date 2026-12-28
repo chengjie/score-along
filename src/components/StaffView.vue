@@ -9,7 +9,7 @@ export type PracticePreview = {
 }
 </script>
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ChevronLeft, ChevronRight, Rows3 } from '@lucide/vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
 import CountInSpotlight, { type CountIn } from './CountInSpotlight.vue'
@@ -59,6 +59,7 @@ import {
   type ScoreInstrument,
   type NoteFeedback,
 } from '../learning/scoreGuide'
+import { firstIndex } from '../learning/reading'
 import { useScoreDisplay } from '../learning/useScoreDisplay'
 import { useScoreSelection, type ScoreSpan } from '../learning/useScoreSelection'
 const props = defineProps<{
@@ -68,10 +69,17 @@ const props = defineProps<{
   rowMode?: boolean
   rowStart?: number
   staffSteps?: Step[]
+  /** Display-only beat columns at the end of a composition. */
+  blankFrom?: number
+  /** Reserve a separate strip for the composer's interactive chord labels. */
+  harmonyLane?: number
+  printHarmony?: boolean
   rowLines?: readonly boolean[]
   rowWidth?: number
   anchor?: number
   instrument?: ScoreInstrument
+  /** The unmarked tonic belongs to the score, independent of playing controls. */
+  tonicOctave?: 4 | 5
   shift?: number
   freeOctave?: boolean
   feedback?: Record<number, NoteFeedback>
@@ -158,17 +166,22 @@ const pages = computed(() => {
   return result
 })
 const visible = computed(() => (props.rowMode ? chunks.value : (pages.value[page.value] ?? [])))
+// Page changes must retain the prefix of a split measure for accidental
+// spelling. Keep the visible range local and read that prefix from the source.
+const pageStart = computed(() => visible.value[0]?.[0] ?? 0)
+const pageEnd = computed(() => (visible.value.at(-1)?.at(-1) ?? -1) + 1)
+const pageSteps = computed(() => props.steps.slice(pageStart.value, pageEnd.value))
+const sourceStart = computed(() => (props.staffSteps ? globalIndex(pageStart.value) : pageStart.value))
 const spellings = computed(() => {
   if (!lines.value[0] || !visible.value.length) return []
-  const offset = props.staffSteps ? (props.rowStart ?? 0) : 0
   return staffSpellings(
     props.staffSteps ?? props.steps,
-    offset + visible.value[0][0],
-    offset + visible.value.at(-1)!.at(-1)! + 1,
+    sourceStart.value,
+    sourceStart.value + pageSteps.value.length,
     props.isolated,
   )
 })
-const spelling = (i: number) => spellings.value[i - visible.value[0][0]]
+const spelling = (i: number) => spellings.value[i - pageStart.value]
 type Anchor = {
   signsHeight: number
   numbers: number
@@ -181,23 +194,37 @@ type Anchor = {
   markScale?: number
   stride?: number
 }
-const positions = ref<Anchor[]>([])
+const positions = shallowRef<Anchor[]>([])
+const staffGrid = ref({ bottom: 0, spacing: 0 })
 type MeasureBox = { first: number; last: number; x: number; y: number; width: number; height: number }
-const measures = ref<MeasureBox[]>([])
+const measures = shallowRef<MeasureBox[]>([])
 const startBar = computed(() =>
   measures.value.find((box) => box.first <= props.current && props.current <= box.last),
 )
 // The first note of a system can stay the same when zoom or a resize moves
 // its last measure to the next line. Vue reuses that row until the post-flush
 // engraving pass, so its old hit targets must not index past the new slice.
-const targets = computed(() =>
-  props.isolated ? [] : positions.value.filter(({ i }) => i < props.steps.length),
-)
+const isBlank = (i: number) => props.blankFrom !== undefined && globalIndex(i) >= props.blankFrom
+// Note labels include feedback, replay and selection state but are independent
+// of the moving playhead. Use the same label for the tooltip and screen reader.
+const targets = computed(() => {
+  if (props.isolated) return []
+  const start = pageStart.value
+  const end = pageEnd.value
+  return positions.value
+    .filter(({ i }) => i >= start && i < end && !isBlank(i))
+    .map((point) => ({ ...point, local: point.i - start, description: noteLabel(point.i) }))
+})
 const breathMarks = computed(() => new Set(props.breaths))
 const upperMarks = computed(() =>
-  props.steps.map((s, i) => scoreMark(s, props.instrument, breathMarks.value.has(globalIndex(i)))),
+  pageSteps.value.map((s, i) =>
+    props.printHarmony
+      ? s.harmony
+      : scoreMark(s, props.instrument, breathMarks.value.has(globalIndex(pageStart.value + i))),
+  ),
 )
-function marks(s: Step) {
+function marks(s: Step, i: number) {
+  if (isBlank(i)) return ''
   return [
     lines.value[0] && !fullRest(s) && duration(s).quantized ? writtenLength(s.length) + '♩' : '',
     showLyrics.value ? s.lyric : '',
@@ -210,9 +237,9 @@ function marks(s: Step) {
     .filter(Boolean)
     .join(' ')
 }
-const captions = computed(() => props.steps.map(marks))
+const captions = computed(() => pageSteps.value.map((step, i) => marks(step, pageStart.value + i)))
 const details = computed(() =>
-  props.steps.map((step) => ({
+  pageSteps.value.map((step) => ({
     fret: props.instrument === 'guitar' ? fretFor(step.midi) : undefined,
     key: props.instrument === 'piano' ? pianoKey(step.midi) : undefined,
     voice:
@@ -224,12 +251,13 @@ const selectable = computed(() => !!props.instrument && !props.secondary)
 const outside = (i: number) => i < props.left || i > props.right
 function noteLabel(i: number) {
   const step = props.steps[i]
+  const local = i - pageStart.value
   const title =
     '定位第 ' +
     (globalIndex(i) + 1) +
     ' 个音符 ' +
     step.name +
-    (lines.value[1] ? '，简谱 ' + describeFigure(figures.value[i]) : '') +
+    (lines.value[1] ? '，简谱 ' + describeFigure(figures.value[local]) : '') +
     (step.tuplet === 3 ? '，三连音' : '')
   if (!props.instrument) return title
   const grade = props.feedback?.[globalIndex(i)]
@@ -242,18 +270,18 @@ function noteLabel(i: number) {
     role === 'target' ? '专项练习目标' : role === 'context' ? '练习前后文' : '',
     step.tieIn ? '保持延音' : step.tieOut ? '延音开始' : '',
     step.slur ? '圆滑线（' + step.slur + '）' : '',
-    upperMarks.value[i] === '换气' ? '此音前换气' : '',
-    step.midi === null && !upperMarks.value[i]
+    upperMarks.value[local] === '换气' ? '此音前换气' : '',
+    step.midi === null && !upperMarks.value[local]
       ? ''
       : noteGuide(step, props.instrument, props.shift, props.freeOctave),
-    captions.value[i],
+    captions.value[local],
     props.flags?.[globalIndex(i)]?.text,
     previewNote.value !== undefined
       ? '点击选择练习位置'
       : outside(i) && selectable.value
         ? '当前选段外，双击可切换至本小节'
         : '',
-    props.errors?.[i] || (grade ? gradeNames[grade] : ''),
+    props.errors?.[globalIndex(i)] || (grade ? gradeNames[grade] : ''),
     props.replayingIndex === globalIndex(i)
       ? '正在回听本次演奏，点击重新播放'
       : previewNote.value === undefined && props.canReplay?.(globalIndex(i))
@@ -267,8 +295,9 @@ const warning = ref('')
 const figures = computed(() =>
   figuresFor(
     props.staffSteps ?? props.steps,
-    props.staffSteps ? (props.rowStart ?? 0) : 0,
-    props.steps.length,
+    sourceStart.value,
+    pageSteps.value.length,
+    props.tonicOctave,
   ),
 )
 
@@ -286,7 +315,7 @@ function placeNotes(
     // The row fitter reserves a comfortable label width. Use its spare
     // padding locally before shifting an earlier beat to fit a subdivision.
     const half = noteSpace(step, lines.value) / 2 - (reader && lines.value[2] ? 4 : 0)
-    const extra = lines.value[1] ? figures.value[i].extra : 0
+    const extra = lines.value[1] ? figures.value[i - pageStart.value].extra : 0
     const space = { left: extra ? Math.min(24, half) : half, right: half, length: step.length, extra }
     if (staff) {
       const n = staff.notes[k]
@@ -455,10 +484,15 @@ function paint() {
       // Only annotated systems reserve a lane between measure labels and
       // the engraving. Never cover a ledger line, breath mark or fingering.
       const flagged = groups.some((g) => g.some((i) => props.flags?.[globalIndex(i)]))
-      const header = props.isolated ? 0 : (compact ? 22 : 26) + (flagged ? 14 : 0)
-      const annotated = groups.some((g) => g.some((i) => captions.value[i]))
-      const markHeight = groups.some((g) => g.some((i) => upperMarks.value[i])) ? 22 : 0
+      const header = props.isolated
+        ? 0
+        : (compact ? 22 : 26) + (flagged ? 14 : 0) + (props.harmonyLane ?? 0)
+      const annotated = groups.some((g) => g.some((i) => captions.value[i - pageStart.value]))
+      const markHeight = groups.some((g) => g.some((i) => upperMarks.value[i - pageStart.value]))
+        ? 22
+        : 0
       let x = 0
+      let grid: Stave | undefined
       if (!props.isolated) {
         ctx.setFont('Arial', paperLayout ? '13px' : 11).setFillStyle('#444b65')
         for (const [j, group] of groups.entries()) {
@@ -496,12 +530,14 @@ function paint() {
         const s = props.steps[group[0]],
           clef = s.clef ?? 'treble',
           barWidth = sizes[horizontal ? j : row]
+        // Empty insertion points participate in spacing but never in beams.
+        const written = props.blankFrom === undefined ? group : group.filter((i) => !isBlank(i))
         const rhythm = props.staffSteps
-          ? staffRhythm(props.staffSteps, group.map(globalIndex))
-          : staffRhythm(props.steps, group)
+          ? staffRhythm(props.staffSteps, written.map(globalIndex))
+          : staffRhythm(props.steps, written)
         if (lines.value[1]) {
           const start = anchors.length
-          for (const { first, last, level } of numberBeams(props.steps, group, rhythm))
+          for (const { first, last, level } of numberBeams(props.steps, written, rhythm))
             reductions.push({ first: start + first, last: start + last, level })
         }
         if (!lines.value[0]) {
@@ -510,6 +546,7 @@ function paint() {
           const prior = j > 0 ? props.steps[group[0] - 1] : undefined
           const stave = staves?.[j] ?? makeStave(group, prior, barWidth)
           stave.setX(x + (prior ? 0 : 4)).setWidth(barWidth - (prior ? 0 : 4))
+          grid = stave
           stave.setNoteStartX(Math.max(x + (paperLayout ? 5 : 18), stave.getNoteStartX()))
           stave.setContext(ctx).draw()
           const notes = group.map((i) => {
@@ -517,7 +554,8 @@ function paint() {
               { base, dots, quantized } = fullRest(step)
                 ? { base: 1, dots: 0, quantized: false }
                 : duration(step)
-            if (quantized) warning.value = '标有 ♩ 时长的音符使用近似符值，按所标时长跟奏。'
+            if (quantized && !isBlank(i))
+              warning.value = '标有 ♩ 时长的音符使用近似符值，按所标时长跟奏。'
             const rest = step.midi === null
             const { heads } = spelling(i)
             // VexFlow positions R on line four for a whole rest and on
@@ -531,6 +569,7 @@ function paint() {
               auto_stem: true,
               align_center: group.length === 1,
             })
+            if (isBlank(i)) note.render_options.draw = false
             for (let d = 0; d < dots; d++) Dot.buildAndAttach([note])
             heads.forEach(({ accidental }, k) => {
               if (accidental) note.addModifier(new Accidental(accidental), k)
@@ -589,6 +628,12 @@ function paint() {
       const bounds = ink.getBBox()
       const inset = props.isolated ? 9 : compact ? 5 : 12
       const music = lines.value[0] ? Math.ceil(bounds.height * fit) + 2 * inset : 0
+      // Relative to the same hit targets used by the numbered notation layer.
+      if (grid && props.blankFrom !== undefined)
+        staffGrid.value = {
+          bottom: markHeight + inset + (grid.getYForLine(4) - bounds.y) * fit,
+          spacing: grid.getSpacingBetweenLines() * fit,
+        }
       ink.setAttribute(
         'transform',
         'translate(0 ' + (y + header + markHeight + inset - bounds.y * fit) + ') scale(' + fit + ')',
@@ -607,9 +652,11 @@ function paint() {
       const signsHeight = (tied ? 10 : 0) + (slurred ? 11 : 0) + (triplets ? 15 : 0)
       const topSigns = y + header + markHeight + music + (annotated ? 23 : 0)
       const pad = topSigns + signsHeight - y - header
-      const baseline = lines.value[1] ? Math.max(...indices.map((i) => figures.value[i].above)) : 0
+      const baseline = lines.value[1]
+        ? Math.max(...indices.map((i) => figures.value[i - pageStart.value].above))
+        : 0
       const numbers = lines.value[1]
-        ? baseline + 20 + Math.max(...indices.map((i) => figures.value[i].below))
+        ? baseline + 20 + Math.max(...indices.map((i) => figures.value[i - pageStart.value].below))
         : 0
       // Use the final engraved positions, not the width of the clickable
       // notes. Drawing a run once avoids seams at fractional zoom levels.
@@ -624,7 +671,7 @@ function paint() {
         }
         ctx.closeGroup()
       }
-      if (markHeight) ctx.setFont('Arial', '14px', 'bold')
+      if (markHeight || props.harmonyLane) ctx.setFont('Arial', '14px', 'bold')
       for (const [index, point] of anchors.entries()) {
         const room =
           Math.min(
@@ -634,7 +681,9 @@ function paint() {
         const size = Math.max(1, Math.min(56, room))
         // Preserve the full symbol (including slash bass) even in a dense
         // measure. Measure in the same face as the printed line below.
-        const mark = upperMarks.value[point.i]
+        const mark = props.harmonyLane
+          ? props.steps[point.i].harmony
+          : upperMarks.value[point.i - pageStart.value]
         const markScale = mark ? Math.min(1, room / (ctx.measureText(mark).width + 10)) : undefined
         found.push({ ...point, top: y + header, pad, size, markScale, baseline, numbers, signsHeight })
       }
@@ -761,7 +810,7 @@ function center() {
   // dash lights up. Leave the tools' phrase preview in control when open.
   const tail =
     props.singleReader && previewNote.value === undefined && p.stride
-      ? p.stride * (figures.value[p.i]?.extra ?? 0)
+      ? p.stride * (figures.value[p.i - pageStart.value]?.extra ?? 0)
       : 0
   const right = end && end.top === p.top && end.x - p.x + 48 <= el.clientWidth ? end.x : p.x + tail
   // Keep a visible note still while tapping or following a phrase.
@@ -769,10 +818,9 @@ function center() {
     el.scrollLeft = Math.max(0, p.x - el.clientWidth * 0.38, right + 24 - el.clientWidth)
 }
 function pageFor(note: number) {
-  return Math.max(
-    0,
-    pages.value.findIndex((gs) => gs.some((g) => g.includes(note))),
-  )
+  const all = pages.value
+  const i = firstIndex(all.length, (i) => all[i].at(-1)!.at(-1)! >= note)
+  return i < all.length ? i : 0
 }
 let priorReading: { note: number; scroll: number } | undefined
 // Reset at the page change, not on every subsequent engraving pass. A resize
@@ -815,10 +863,13 @@ watch(
     width,
     lines,
     () => props.instrument,
+    () => props.tonicOctave,
+    () => props.blankFrom,
+    () => props.harmonyLane,
     captions,
     upperMarks,
     () => props.flags,
-    () => visible.value.flat().map((i) => props.steps[i]),
+    pageSteps,
   ],
   paint,
   {
@@ -838,7 +889,8 @@ onBeforeUnmount(() => observer.disconnect())
 <template>
   <div class="sheet-view" :class="{ isolated, 'row-mode': rowMode, 'single-mode': singleReader }">
     <ScoreReaderBar
-      v-if="singleReader"
+      v-if="singleReader || (!isolated && !rowMode)"
+      :class="{ 'preview-bar': !singleReader }"
       v-model:lines="layerSettings"
       v-model:lyrics="lyrics"
       :names="names"
@@ -847,7 +899,13 @@ onBeforeUnmount(() => observer.disconnect())
       :mini-piano="instrument === 'piano' ? miniPiano : undefined"
       @update:mini-piano="miniPiano = $event"
     >
-      <button class="mode" aria-label="多行看谱" title="多行看谱" @click="emit('multi')">
+      <button
+        v-if="singleReader"
+        class="mode"
+        aria-label="多行看谱"
+        title="多行看谱"
+        @click="emit('multi')"
+      >
         <Rows3 :size="15" />多行看谱
       </button>
       <button class="paging" @click="pageMode = !pageMode">
@@ -868,24 +926,6 @@ onBeforeUnmount(() => observer.disconnect())
         </button>
       </div>
     </ScoreReaderBar>
-    <div class="row notation" v-else-if="!isolated && !rowMode">
-      <label v-for="(name, i) in names" :key="i" :title="i === 2 ? tip : undefined"
-        ><input
-          type="checkbox"
-          v-model="layerSettings[i]"
-          :disabled="lines[i] && lines.filter(Boolean).length === 1"
-        />{{ name }}</label
-      >
-      <label v-if="hasLyrics"><input type="checkbox" v-model="lyrics" />歌词</label>
-      <button class="link" @click="pageMode = !pageMode">
-        {{ pageMode ? '横向滚动' : '自动翻页' }}
-      </button>
-      <div>
-        <button aria-label="上一页" :disabled="!page" @click="page--">‹</button> {{ page + 1 }} /
-        {{ pages.length }}
-        <button aria-label="下一页" :disabled="page === pages.length - 1" @click="page++">›</button>
-      </div>
-    </div>
     <div
       ref="host"
       class="paper"
@@ -902,7 +942,20 @@ onBeforeUnmount(() => observer.disconnect())
         :box="startBar"
       />
       <button
-        v-for="{ x, top, pad, i, size, markScale, baseline, numbers, signsHeight, stride } in targets"
+        v-for="{
+          x,
+          top,
+          pad,
+          i,
+          size,
+          markScale,
+          baseline,
+          numbers,
+          signsHeight,
+          stride,
+          local,
+          description,
+        } in targets"
         :key="i"
         :style="{
           left: x + 'px',
@@ -918,7 +971,7 @@ onBeforeUnmount(() => observer.disconnect())
         :tabindex="outside(i) && previewNote === undefined ? -1 : undefined"
         :data-practice="practiceRole(i)"
         :data-practice-active="practicePreview?.active && practiceRole(i) ? true : undefined"
-        :aria-label="noteLabel(i)"
+        :aria-label="description"
         :data-note="rowMode || (instrument && !secondary) ? globalIndex(i) : undefined"
         :aria-current="(rowMode || instrument) && i === current ? 'true' : undefined"
         :data-grade="feedback?.[globalIndex(i)]"
@@ -926,13 +979,15 @@ onBeforeUnmount(() => observer.disconnect())
           selected: i === current,
           listening: replayingIndex === globalIndex(i),
           revised: editedNotes?.has(globalIndex(i)),
-          issue: errors?.[i],
+          issue: errors?.[globalIndex(i)],
           anchor: i === anchor,
           outside: outside(i),
           selecting: highlighted(i),
           tied: steps[i].tieIn,
         }"
-        :title="instrument ? noteLabel(i) : errors?.[i] || (rowMode ? noteLabel(i) : steps[i].name)"
+        :title="
+          instrument ? description : errors?.[globalIndex(i)] || (rowMode ? description : steps[i].name)
+        "
         @click="(previewNote !== undefined || !outside(i)) && emit('seek', i)"
       >
         <span
@@ -942,55 +997,60 @@ onBeforeUnmount(() => observer.disconnect())
           :class="{ difficult: flags[globalIndex(i)].difficult }"
         ></span>
         <span
-          v-if="upperMarks[i]"
+          v-if="upperMarks[local]"
           class="score-mark"
           :data-instrument="instrument"
           :style="{ transform: 'scaleX(' + markScale + ')' }"
-          >{{ upperMarks[i] }}</span
+          >{{ upperMarks[local] }}</span
         >
-        <span class="noteMarks" v-if="captions[i]" :title="captions[i]">{{ captions[i] }}</span>
+        <span class="noteMarks" v-if="captions[local]" :title="captions[local]">{{
+          captions[local]
+        }}</span>
         <span
           class="numbered"
           v-if="lines[1]"
-          :style="{ height: numbers + 'px', paddingTop: baseline - figures[i].above + 'px' }"
+          :style="{ height: numbers + 'px', paddingTop: baseline - figures[local].above + 'px' }"
         >
           <NumberGlyph
-            v-for="(tone, k) of figures[i].tones"
+            v-for="(tone, k) of figures[local].tones"
             :key="k"
             v-bind="tone"
             :style="{
               marginTop:
-                (k === figures[i].tones.length - 1
+                (k === figures[local].tones.length - 1
                   ? Math.max(9, tone.oct * 5 + 1)
                   : Math.max(0, tone.oct * 5)) + 'px',
               marginBottom:
-                (k === figures[i].tones.length - 1 ? 0 : 2 + Math.max(0, -tone.oct * 5)) + 'px',
+                (k === figures[local].tones.length - 1 ? 0 : 2 + Math.max(0, -tone.oct * 5)) + 'px',
             }"
-            :bars="k === figures[i].tones.length - 1 ? figures[i].bars : 0"
-            :dots="k === figures[i].tones.length - 1 ? figures[i].dots : 0"
-            :extra="k === figures[i].tones.length - 1 ? figures[i].extra : 0"
-            :hold-beat="i === current && k === figures[i].tones.length - 1 ? holdBeat : undefined"
-            :override="k === figures[i].tones.length - 1 ? figures[i].override : ''"
+            :bars="k === figures[local].tones.length - 1 ? figures[local].bars : 0"
+            :dots="k === figures[local].tones.length - 1 ? figures[local].dots : 0"
+            :extra="k === figures[local].tones.length - 1 ? figures[local].extra : 0"
+            :hold-beat="i === current && k === figures[local].tones.length - 1 ? holdBeat : undefined"
+            :override="k === figures[local].tones.length - 1 ? figures[local].override : ''"
           />
         </span>
         <span v-if="lines[2] && instrument === 'guitar'" class="guitar-tab">
-          <b v-if="details[i].fret" :style="{ top: (details[i].fret!.string - 1) * 12 + 'px' }">{{
-            details[i].fret!.fret
-          }}</b>
+          <b
+            v-if="details[local].fret"
+            :style="{ top: (details[local].fret!.string - 1) * 12 + 'px' }"
+            >{{ details[local].fret!.fret }}</b
+          >
           <b v-else class="rest">{{ steps[i].midi === null ? '休' : '越界' }}</b>
         </span>
         <span class="key-guide" v-else-if="lines[2] && instrument === 'piano'">
           <b>{{ steps[i].name }}</b>
-          <small v-if="details[i].key" :class="{ black: details[i].key!.black }"
-            >{{ details[i].key!.number }} 键</small
+          <small v-if="details[local].key" :class="{ black: details[local].key!.black }"
+            >{{ details[local].key!.number }} 键</small
           >
           <small v-else-if="steps[i].midi !== null">越界</small>
         </span>
         <span class="key-guide" v-else-if="lines[2] && instrument === 'voice'">
-          <b>{{ details[i].voice?.syllable ?? '休' }}</b>
-          <small>{{ details[i].voice?.target }}</small>
+          <b>{{ details[local].voice?.syllable ?? '休' }}</b>
+          <small>{{ details[local].voice?.target }}</small>
         </span>
       </button>
+      <slot name="overlay" :positions="positions" :grid="staffGrid" :measures="measures" />
     </div>
     <small v-if="warning">{{ warning }}</small>
   </div>
@@ -1013,7 +1073,7 @@ onBeforeUnmount(() => observer.disconnect())
   background: #fbfaf5;
   border-radius: 13px;
 }
-.single-mode .paging {
+.paging {
   margin-left: auto;
   color: var(--green);
 }
@@ -1028,22 +1088,9 @@ onBeforeUnmount(() => observer.disconnect())
   scrollbar-width: thin;
   scrollbar-color: #b2b0bb transparent;
 }
-.row.notation {
+.preview-bar {
+  margin-block: 12px;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 10px 0;
-}
-.row.notation label {
-  gap: 5px;
-  font-size: 13px;
-}
-.row.notation input {
-  accent-color: var(--green);
-}
-.row.notation button {
-  padding: 4px 9px;
-  background: var(--sea);
-  border-radius: 8px;
 }
 .paper {
   position: relative;
@@ -1097,8 +1144,8 @@ onBeforeUnmount(() => observer.disconnect())
 }
 .paper button:hover,
 .paper button.selected {
-  background: #82c56842;
-  box-shadow: inset 0 -3px #126354;
+  background: #a188ff42;
+  box-shadow: inset 0 -3px #6845cf;
 }
 .paper button.issue {
   background: #ed996447;

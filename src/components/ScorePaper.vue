@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import {
+  computed,
+  ref,
+  shallowRef,
+  onMounted,
+  onBeforeUnmount,
+  watch,
+  nextTick,
+  type ObjectDirective,
+} from 'vue'
 import { Minus, Plus, ChevronUp, ChevronDown, LocateFixed, Rows3 } from '@lucide/vue'
 import StaffView, { type PracticePreview } from './StaffView.vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
@@ -9,7 +18,15 @@ import { paperRows } from '../learning/paperRows'
 import type { BookmarkFlags, NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
 import { useScoreDisplay } from '../learning/useScoreDisplay'
 import { useScoreSelection } from '../learning/useScoreSelection'
-import { zoomLevels, readingOffset, pageOffset, type LineBox } from '../learning/reading'
+import {
+  zoomLevels,
+  readingOffset,
+  pageOffset,
+  rowForNote,
+  visibleLines,
+  type LineBox,
+} from '../learning/reading'
+import { estimatedLines, measureLines, paperWindow } from '../learning/paperWindow'
 
 const props = defineProps<{
   steps: Step[]
@@ -18,13 +35,14 @@ const props = defineProps<{
   countdown?: CountIn
   left: number
   right: number
-  errors: Record<number, string>
+  errors?: Record<number, string>
   anchor?: number
   picking: boolean
   running: boolean
   judging: boolean
   practicePreview?: PracticePreview
   instrument?: ScoreInstrument
+  tonicOctave?: 4 | 5
   shift?: number
   freeOctave?: boolean
   feedback?: Record<number, NoteFeedback>
@@ -60,21 +78,18 @@ const atTop = ref(true),
   atEnd = ref(false)
 const firstVisible = ref(0),
   lastVisible = ref(0)
-const blocks = shallowRef<LineBox[]>([])
-const layout = computed(() => (width.value ? paperRows(props.steps, width.value, lines.value) : []))
-const systems = computed(() =>
-  layout.value.map(({ start, end }) => {
-    const issues: Record<number, string> = {}
-    for (let i = start; i <= end; i++) if (props.errors[i]) issues[i - start] = props.errors[i]
-    return {
-      start,
-      end,
-      steps: props.steps.slice(start, end + 1),
-      issues,
-    }
-  }),
-)
-const rowFor = (note: number) => layout.value.findIndex((r) => note >= r.start && note <= r.end)
+// Keep step slices stable across scrolling, cursor moves and feedback changes.
+const layout = computed(() => {
+  if (!width.value) return []
+  const steps = props.steps
+  return paperRows(steps, width.value, lines.value).map(({ start, end }, index) => ({
+    start,
+    end,
+    index,
+    steps: steps.slice(start, end + 1),
+  }))
+})
+const rowFor = (note: number) => rowForNote(layout.value, note)
 const active = computed(() => rowFor(props.current))
 // Looking at a suggested exercise must not move the performance cursor.
 const previewNote = computed(() =>
@@ -83,7 +98,9 @@ const previewNote = computed(() =>
 const readingLine = computed(() =>
   previewNote.value === undefined ? active.value : rowFor(previewNote.value),
 )
-const rendered = ref({ from: 0, to: 11 })
+let boxes: LineBox[] = []
+const rendered = shallowRef(paperWindow(boxes, 0, 0))
+const systems = computed(() => layout.value.slice(rendered.value.from, rendered.value.to))
 const estimated = computed(() =>
   Math.round(
     (35 +
@@ -93,46 +110,34 @@ const estimated = computed(() =>
       factor.value,
   ),
 )
-const heights = new Map<number, number>()
-const visible = (index: number) => index >= rendered.value.from && index <= rendered.value.to
 let target: number | undefined,
   frame = 0
 function schedule() {
-  if (!frame)
+  if (viewport.value && !frame)
     frame = requestAnimationFrame(() => {
       frame = 0
       measure()
     })
 }
 const observer = new ResizeObserver(schedule)
-function observe(el: Element | null) {
-  if (el) observer.observe(el)
+const vMeasure: ObjectDirective<HTMLElement> = {
+  mounted: (el) => observer.observe(el, { box: 'border-box' }),
+  beforeUnmount: (el) => observer.unobserve(el),
 }
 function locate() {
   const el = viewport.value
-  if (!el) return
-  const top = el.scrollTop,
-    bottom = top + el.clientHeight
+  if (!el || !boxes.length || !el.clientHeight) return
+  const top = el.scrollTop
   atTop.value = top <= 1
-  atEnd.value = bottom >= el.scrollHeight - 1
+  atEnd.value = top + el.clientHeight >= el.scrollHeight - 1
   if (atTop.value && atEnd.value) manual.value = false
-  const boxes = blocks.value
-  const first = Math.max(
-    0,
-    boxes.findIndex((b) => b.bottom > top + 1),
-  )
-  const after = boxes.findIndex((b) => b.top >= bottom - 1)
-  const last = after < 0 ? Math.max(0, boxes.length - 1) : Math.max(first, after - 1)
-  // A sliver of the next system is not a readable line.
-  firstVisible.value = first < last && boxes[first].bottom - top < 18 ? first + 1 : first
-  lastVisible.value = last > firstVisible.value && bottom - boxes[last].top < 18 ? last - 1 : last
-  if (boxes.length > 16) {
-    const from = Math.max(0, first - 4),
-      to = last + 4
-    if (from !== rendered.value.from || to !== rendered.value.to) {
-      rendered.value = { from, to }
-      void nextTick(schedule)
-    }
+  const { first, last, start, end } = visibleLines(boxes, top, el.clientHeight)
+  firstVisible.value = start
+  lastVisible.value = end
+  const next = paperWindow(boxes, first, last)
+  if (next.from !== rendered.value.from || next.to !== rendered.value.to) {
+    rendered.value = next
+    void nextTick(schedule)
   }
 }
 function measure() {
@@ -143,18 +148,19 @@ function measure() {
     width.value = nextWidth
     return
   }
-  const nodes = Array.from(el.querySelectorAll<HTMLElement>('.paper-system'))
+  const nodes = el.querySelectorAll<HTMLElement>('.paper-system')
   if (!nodes.length) return
   const first = firstVisible.value
-  const before = blocks.value[first]?.top
-  const boxes = nodes.map((n, i) => {
-    if (visible(i) && n.querySelector('svg')) heights.set(i, n.offsetHeight)
-    return { top: n.offsetTop, bottom: n.offsetTop + n.offsetHeight }
-  })
-  blocks.value = boxes
+  const before = boxes[first]?.top
+  const { from, to } = rendered.value
+  measureLines(
+    boxes,
+    from,
+    Array.from(nodes, (node) => node.getBoundingClientRect().height),
+  )
   if (target !== undefined && boxes[target]) {
     el.scrollTop = boxes[target].top
-    if (visible(target) && heights.has(target)) target = undefined
+    if (target >= from && target < to) target = undefined
   } else if (!manual.value) {
     // Prefer the lead-in over the following line when the target begins a row.
     const line = readingLine.value
@@ -191,7 +197,7 @@ function turn(direction: -1 | 1) {
   const el = viewport.value
   if (!el) return
   browse()
-  el.scrollTop = pageOffset(blocks.value, el.scrollTop, el.clientHeight, direction)
+  el.scrollTop = pageOffset(boxes, el.scrollTop, el.clientHeight, direction)
   locate()
 }
 function point(i: number) {
@@ -221,20 +227,12 @@ watch(previewNote, (note, previous) => {
     schedule()
   } else follow()
 })
-watch(layout, (rows, old) => {
+watch([layout, estimated], ([rows, height], [old]) => {
   const reading = manual.value ? old[target ?? firstVisible.value]?.start : undefined
-  target =
-    reading === undefined
-      ? undefined
-      : Math.max(
-          0,
-          rows.findIndex((r) => r.end >= reading),
-        )
-  heights.clear()
-  blocks.value = []
+  target = reading === undefined ? undefined : Math.max(0, rowForNote(rows, reading))
+  boxes = estimatedLines(rows.length, height)
   const index = target ?? Math.max(0, readingLine.value)
-  rendered.value =
-    rows.length <= 16 ? { from: 0, to: 15 } : { from: Math.max(0, index - 4), to: index + 7 }
+  rendered.value = paperWindow(boxes, index, index + 3)
   // Place the edit target as soon as the new rows are mounted. Waiting
   // for another animation frame can expose the beginning of a long score.
   void nextTick(props.editedNotes ? measure : schedule)
@@ -320,7 +318,7 @@ onBeforeUnmount(() => {
         </button>
         <span
           >{{ firstVisible + 1 }}{{ firstVisible === lastVisible ? '' : '–' + (lastVisible + 1) }} /
-          {{ systems.length }} 行</span
+          {{ layout.length }} 行</span
         >
         <button aria-label="向下翻谱" title="向下翻谱 · Page Down" :disabled="atEnd" @click="turn(1)">
           <ChevronDown :size="17" />
@@ -341,20 +339,16 @@ onBeforeUnmount(() => {
       @touchmove.passive="browse"
       @pointerdown.self="browse"
     >
+      <div v-if="rendered.above" aria-hidden="true" :style="{ height: rendered.above + 'px' }" />
       <div
-        v-for="(r, i) in systems"
+        v-for="r in systems"
+        v-measure
         :key="r.start"
         class="paper-system"
-        :class="{ here: active === i }"
+        :class="{ here: active === r.index }"
         :data-start="r.start"
-        :style="visible(i) ? undefined : { height: (heights.get(i) ?? estimated) + 'px' }"
       >
-        <div
-          v-if="visible(i)"
-          class="paper-content"
-          :ref="(el) => observe(el as Element | null)"
-          :style="{ zoom: factor, width: width + 'px' }"
-        >
+        <div class="paper-content" :style="{ zoom: factor, width: width + 'px' }">
           <StaffView
             row-mode
             :staff-steps="steps"
@@ -362,6 +356,7 @@ onBeforeUnmount(() => {
             :row-lines="lines"
             :row-lyrics="lyrics"
             :instrument="instrument"
+            :tonic-octave="tonicOctave"
             :shift="shift"
             :free-octave="freeOctave"
             :feedback="feedback"
@@ -375,17 +370,18 @@ onBeforeUnmount(() => {
             :row-width="width"
             :inert="judging"
             :steps="r.steps"
-            :errors="r.issues"
+            :errors="errors"
             :anchor="anchor === undefined ? undefined : anchor - r.start"
-            :current="active === i ? current - r.start : -1"
-            :hold-beat="active === i ? holdBeat : undefined"
-            :countdown="active === i ? countdown : undefined"
+            :current="active === r.index ? current - r.start : -1"
+            :hold-beat="active === r.index ? holdBeat : undefined"
+            :countdown="active === r.index ? countdown : undefined"
             :left="left - r.start"
             :right="right - r.start"
             @seek="(j) => point(r.start + j)"
           />
         </div>
       </div>
+      <div v-if="rendered.below" aria-hidden="true" :style="{ height: rendered.below + 'px' }" />
     </div>
   </div>
 </template>

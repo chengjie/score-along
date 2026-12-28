@@ -5,6 +5,9 @@ import {
   ChevronLeft,
   ChevronRight,
   FileAudio,
+  Save,
+  Scissors,
+  Trash2,
   Play,
   Pause,
   Undo2,
@@ -495,14 +498,16 @@ function time(sec: number) {
 <template>
   <div class="vocal-import">
     <header>
-      <AudioLines :size="21" />
-      <h2>本地歌曲分析</h2>
+      <h2><AudioLines :size="18" />本地歌曲分析</h2>
       <small>请选择你有权分析和试听的音频。只保存校正后的曲谱。</small>
       <button class="icon" aria-label="关闭歌曲分析" @click="emit('close')"><X :size="17" /></button>
     </header>
-    <div class="sources">
+    <div class="sources" :class="{ initial: !source && !loading }">
       <label class="choose">
-        <FileAudio :size="18" /><b>{{ name || '选择本地音频' }}</b>
+        <FileAudio :size="!source && !loading ? 24 : 16" /><b>{{ name || '选择本地音频' }}</b>
+        <small v-if="!source && !loading"
+          >WAV、MP3、M4A 等本机可解码音频 · 最长 10 分钟 · 最大 64 MiB</small
+        >
         <input
           type="file"
           accept="audio/*,.wav,.m4a,.mp3,.flac"
@@ -543,10 +548,7 @@ function time(sec: number) {
       <progress :value="progress" max="1"></progress>
       <button @click="emit('close')">取消分析</button>
     </div>
-    <div v-else-if="!source" class="empty">
-      支持本机可解码的 WAV、MP3、M4A 等音频 · 最长 10 分钟 · 最大 64 MiB
-    </div>
-    <template v-else>
+    <template v-else-if="source">
       <div class="transport">
         <button :aria-pressed="playing === 'song'" @click="listen('song')">
           <Pause v-if="playing === 'song'" :size="14" /><Play v-else :size="14" />{{
@@ -675,9 +677,11 @@ function time(sec: number) {
             @click="split"
             title="在播放位置切分，若不在音符内则从中间切分"
           >
-            切分此音
+            <Scissors :size="15" />切分此音
           </button>
-          <button v-if="current" :disabled="dirty" @click="change()">删除此音</button>
+          <button v-if="current" :disabled="dirty" @click="change()">
+            <Trash2 :size="15" />删除此音
+          </button>
           <button
             class="right"
             :disabled="!undo.length && !dirty"
@@ -724,7 +728,7 @@ function time(sec: number) {
             />BPM</label
           >
           <button class="primary" :disabled="!title.trim() || !current" @click="save">
-            保存到曲谱库
+            <Save :size="16" />保存到曲谱库
           </button>
         </div>
         <small>按 4/4 划分小节，速度不影响原始时间。切换模式可保留本次校正，换文件或关闭后清除。</small>
@@ -769,11 +773,33 @@ header,
   height: auto;
   justify-content: flex-start;
 }
+.sources.initial {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  margin: 8px 0;
+}
+.sources.initial .choose {
+  grid-row: span 2;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--sea) 50%, var(--panel));
+}
+.sources.initial .choose small {
+  font-weight: 400;
+  white-space: normal;
+  text-align: center;
+}
+.sources.initial select {
+  min-width: 212px;
+}
 header svg {
   color: var(--green);
 }
 header h2 {
-  font-size: 19px;
+  font-size: 17px;
   white-space: nowrap;
 }
 header small {
@@ -793,33 +819,41 @@ small {
   padding: 0;
   min-height: 0;
 }
-.vocal-import input,
+.vocal-import input:not([type='file'], [type='range']),
 .vocal-import select,
 .vocal-import button,
 .vocal-import .choose {
   border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 7px 10px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height);
+  padding: 6px 10px;
   font: inherit;
   color: var(--ink);
   background: var(--surface);
   white-space: nowrap;
 }
+.vocal-import select,
+.vocal-import input:not([type='file'], [type='range']) {
+  background: var(--field);
+}
+.vocal-import button {
+  font-weight: 550;
+  gap: 6px;
+}
 .vocal-import button:hover:enabled,
-.vocal-import button[aria-pressed='true'],
-.vocal-import .choose:hover {
+.vocal-import button[aria-pressed='true'] {
   background: var(--sea);
   color: var(--green);
 }
 .vocal-import button.primary {
   background: var(--green);
-  color: var(--panel);
+  color: var(--on-primary);
   padding-inline: 16px;
   font-weight: 650;
 }
 .vocal-import button.primary:hover:enabled {
   background: var(--green);
-  color: var(--panel);
+  color: var(--on-primary);
   filter: brightness(1.08);
 }
 .vocal-import .icon,
@@ -828,19 +862,24 @@ small {
 }
 .vocal-import .icon {
   padding: 7px;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
 }
 .vocal-import .choose {
   position: relative;
   overflow: hidden;
-  border: 1px dashed var(--accent);
+  border: 1px solid var(--line);
   flex: 1;
   min-width: 0;
-  padding: 12px;
+  padding: 6px 10px;
+  background: var(--field);
   color: var(--green);
   font-weight: 600;
   cursor: pointer;
 }
 .choose b {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -849,10 +888,16 @@ small {
   opacity: 0;
   inset: 0;
   width: 100%;
+  height: 100%;
   cursor: pointer;
 }
+.vocal-import .sources .choose:hover {
+  border-color: var(--accent);
+  background: var(--sea);
+}
 .choose:focus-within {
-  outline: 2px solid var(--green);
+  outline: var(--focus);
+  outline-offset: 2px;
 }
 .loading progress,
 .vocal-import input[type='range'] {
@@ -861,15 +906,10 @@ small {
   padding: 0;
   accent-color: var(--green);
 }
-.loading,
-.empty {
+.loading {
   padding: 14px;
   border-radius: 12px;
   background: var(--surface);
-}
-.empty {
-  text-align: center;
-  color: var(--muted);
 }
 .lane {
   width: 100%;
@@ -928,7 +968,7 @@ small {
   color: var(--warning-ink);
 }
 .checked {
-  color: var(--green);
+  color: var(--success);
 }
 .editor,
 .toolbar,
@@ -967,9 +1007,6 @@ small {
 @media (max-height: 760px) {
   .vocal-import {
     gap: 7px;
-  }
-  .vocal-import .choose {
-    padding-block: 8px;
   }
   .save {
     padding-top: 7px;

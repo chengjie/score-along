@@ -6,7 +6,13 @@ import type { Step } from '../learning/score'
 import type { Tuning } from '../learning/instruments'
 import NoteAtlas from './NoteAtlas.vue'
 
-const props = defineProps<{ target: number; topD: boolean; a4: number; step?: Step }>()
+const props = defineProps<{
+  target: number
+  topD: boolean
+  a4: number
+  step?: Step
+  tonicOctave?: 4 | 5
+}>()
 const emit = defineEmits<{ listen: [hz: number]; change: [midi: number]; play: [midi: number] }>()
 const instrument = defineModel<number>('instrument', { required: true })
 const tonic = defineModel<number>('tonic', { required: true })
@@ -60,6 +66,7 @@ watch(
       :top-d="topD"
       :a4="a4"
       :step="step"
+      :tonic-octave="tonicOctave"
       @listen="emit('listen', $event)"
       @change="emit('change', $event)"
       @play="emit('play', $event)"

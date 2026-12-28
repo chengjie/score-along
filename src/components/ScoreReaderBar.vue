@@ -88,31 +88,10 @@ const lyrics = defineModel<boolean>('lyrics', { required: true })
   cursor: default;
 }
 .notation input {
-  appearance: none;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  color: inherit;
   cursor: inherit;
 }
-.notation input:checked {
-  background: currentColor;
-  opacity: 1;
-}
 .notation input:disabled {
-  color: var(--muted);
-}
-.notation input:checked::after {
-  content: '';
-  width: 4px;
-  height: 7px;
-  border: solid var(--panel);
-  border-width: 0 2px 2px 0;
-  transform: translateY(-1px) rotate(45deg);
+  opacity: 0.75;
 }
 .notation :deep(button) {
   min-width: 32px;

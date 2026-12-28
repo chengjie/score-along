@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { version } from '../../package.json'
 import { isTauri } from '@tauri-apps/api/core'
+import { CircleCheck, Keyboard, ShieldCheck, SlidersVertical } from '@lucide/vue'
 import UpdatePanel from './UpdatePanel.vue'
 import TonePanel from './TonePanel.vue'
 import BackupPanel from './BackupPanel.vue'
@@ -9,58 +10,228 @@ defineEmits<{ audition: [] }>()
 const a4 = defineModel<number>('a4', { required: true })
 const topD = defineModel<boolean>('topD', { required: true })
 const tolerance = defineModel<number>('tolerance', { required: true })
+const shortcuts = [
+  ['切换页面', '⌘1–5'],
+  ['偏好设置', '⌘6'],
+  ['搜索曲谱、标签和工具', '⌘K'],
+  ['切换沉浸模式', '⌘⇧F'],
+  ['使用指南', '?'],
+  ['移动焦点', 'Tab'],
+  ['确认', '回车 / 空格'],
+  ['取消麦克风连接、停止测音和试听', 'Esc'],
+]
 </script>
 <template>
-  <section class="panel lesson">
-    <h2>音高与乐器</h2>
-    <label
-      >标准音 A4<select v-model.number="a4">
-        <option v-for="v in [432, 438, 439, 440, 441, 442, 443, 444]" :key="v" :value="v">
-          {{ v }} Hz
-        </option>
-      </select></label
-    >
-    <label
-      >口琴第 12 孔按键吸音<select v-model="topD">
-        <option :value="false">C7</option>
-        <option :value="true">D7</option>
-      </select></label
-    >
-    <label
-      >音准容差<select v-model.number="tolerance">
-        <option v-for="v in [15, 25, 35, 50]" :value="v" :key="v">±{{ v }} 音分</option>
-      </select></label
-    >
-    <p>
-      设置自动保存。音准和节奏反馈只在当次练习中显示。麦克风仅在你开启后使用，录音和采样都要手动确认才会保留。
-    </p>
-  </section>
-  <TonePanel :a4="a4" :playing="playing" @audition="$emit('audition')" />
-  <section class="panel lesson">
-    <h2>键盘操作</h2>
-    <p>在「虚拟乐器」打开「电脑键盘」后，照着乐器上的键位标记演奏。长按延音，松键淡出。</p>
-    <p>口琴用 1 到 = 吹气，Q 到 ] 吸气。按住 Shift 临时压推键，S 锁定或松开。方向键移动，空格试听。</p>
-    <p>
-      钢琴用 Z 到 M 和 Q 到 I 两排白键，上方对应键演奏黑键。用 − 和 = 移动八度。降到最低时，逗号、L
-      和句点分别弹 A0、A♯0 和 B0。打开「88 键」可点按全部琴键，电脑键盘仍控制标有快捷键的音区。
-    </p>
-    <p>吉他按 1 到 6 弹空弦，上下方向键选弦，Q 到反斜杠依次对应 0 到 12 品。</p>
-    <p>
-      用 ⌘1 至 ⌘5 切换页面，⌘6 打开偏好设置，Tab 移动焦点，回车或空格确认。按 Esc
-      可取消麦克风连接、停止测音和试听。⌘K 搜索曲谱、标签和工具，⌘⇧F 切换沉浸模式，? 打开使用指南。
-    </p>
-  </section>
-  <UpdatePanel v-if="isTauri()" />
-  <BackupPanel
-    :settings="{ a4, topD, tolerance }"
-    @restore="
-      a4 = $event.a4;
-      topD = $event.topD;
-      tolerance = $event.tolerance
-    "
-  />
-  <section class="panel lesson">
-    <h2>ScoreAlong · 循谱</h2>
-    <p>版本 {{ version }} · MIT · 使用 Singing Experience、Music Practice 和 OnKey 的开源模块。</p>
-  </section>
+  <div class="preferences">
+    <section class="panel lesson pitch-settings">
+      <div class="row">
+        <h2><SlidersVertical :size="18" />音高与乐器</h2>
+        <small class="auto-save"><CircleCheck :size="14" />设置自动保存</small>
+      </div>
+      <div class="pitch-fields">
+        <label>
+          标准音 A4
+          <select v-model.number="a4">
+            <option v-for="v in [432, 438, 439, 440, 441, 442, 443, 444]" :key="v" :value="v">
+              {{ v }} Hz
+            </option>
+          </select>
+        </label>
+        <label>
+          口琴第 12 孔按键吸音
+          <select v-model="topD">
+            <option :value="false">C7</option>
+            <option :value="true">D7</option>
+          </select>
+        </label>
+        <label>
+          音准容差
+          <select v-model.number="tolerance">
+            <option v-for="v in [15, 25, 35, 50]" :value="v" :key="v">±{{ v }} 音分</option>
+          </select>
+        </label>
+      </div>
+      <p class="privacy">
+        <ShieldCheck
+          :size="15"
+        />评分可单独保存到本机。麦克风仅在你开启后使用，录音和采样都要手动确认才会保留。
+      </p>
+    </section>
+    <TonePanel :a4="a4" :playing="playing" @audition="$emit('audition')" />
+    <section class="panel lesson keyboard-help">
+      <h2><Keyboard :size="18" />键盘操作</h2>
+      <div class="key-grid">
+        <div v-for="[action, key] in shortcuts" :key="key">{{ action }}<kbd>{{ key }}</kbd></div>
+      </div>
+      <p>在「虚拟乐器」打开「电脑键盘」后，照着乐器上的键位标记演奏。长按延音，松键淡出。</p>
+      <dl>
+        <dt>口琴</dt>
+        <dd>1 到 = 吹气，Q 到 ] 吸气。按住 Shift 临时压推键，S 锁定或松开。方向键移动，空格试听。</dd>
+        <dt>钢琴</dt>
+        <dd>
+          Z 到 M 和 Q 到 I 两排白键，上方对应键演奏黑键。用 − 和 = 移动八度。降到最低时，逗号、L
+          和句点分别弹 A0、A♯0 和 B0。打开「88 键」可点按全部琴键，电脑键盘仍控制标有快捷键的音区。
+        </dd>
+        <dt>吉他</dt>
+        <dd>1 到 6 弹空弦，上下方向键选弦，Q 到反斜杠依次对应 0 到 12 品。</dd>
+      </dl>
+    </section>
+    <UpdatePanel v-if="isTauri()" />
+    <BackupPanel
+      :settings="{ a4, topD, tolerance }"
+      @restore="
+        a4 = $event.a4;
+        topD = $event.topD;
+        tolerance = $event.tolerance
+      "
+    />
+    <footer class="about">
+      <img src="/mark.svg" width="38" height="38" alt="" draggable="false" />
+      <div>
+        <h2>ScoreAlong · 循谱</h2>
+        <small
+          >版本 {{ version }} · MIT · 使用 Singing Experience、Music Practice 和 OnKey
+          的开源模块。</small
+        >
+      </div>
+    </footer>
+  </div>
 </template>
+<style scoped>
+.preferences {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  container: preferences / inline-size;
+}
+.preferences :deep(.lesson) {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preferences :deep(.lesson p) {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.preferences :deep(.lesson [role='status']:empty) {
+  margin: 0;
+}
+.auto-save,
+.pitch-settings .privacy,
+.about,
+.key-grid > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.auto-save,
+.pitch-settings p.privacy {
+  font-size: 12px;
+}
+.auto-save svg {
+  color: var(--success);
+}
+.pitch-fields,
+.key-grid {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.pitch-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pitch-fields label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.pitch-fields select {
+  min-width: 0;
+  width: 100%;
+  height: var(--control-height);
+  font-variant-numeric: tabular-nums;
+}
+.key-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(24px, 5cqw, 64px);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.key-grid > div {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.key-grid kbd {
+  white-space: nowrap;
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: 0 1px var(--line);
+  min-width: 36px;
+}
+.keyboard-help dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.keyboard-help dt {
+  font-weight: 600;
+}
+.keyboard-help dd {
+  margin: 0;
+  color: var(--muted);
+}
+.about {
+  padding: 6px 2px;
+}
+.about h2 {
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+.about small {
+  font-size: 12px;
+}
+/* Desktop-only update and backup panels use the same file paths, actions and status rows. */
+.preferences :deep(code) {
+  display: block;
+  user-select: text;
+  -webkit-user-select: text;
+  margin-top: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  padding: 9px 12px;
+  border-radius: var(--control-radius);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.preferences :deep(.sources) {
+  margin-top: 14px;
+}
+.preferences :deep(.sources button) {
+  min-height: var(--control-height);
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: var(--control-radius);
+}
+.preferences :deep(.sources button.primary) {
+  color: var(--on-primary);
+  border-color: transparent;
+}
+.preferences :deep(.sources button.primary:hover) {
+  background: var(--accent);
+}
+.preferences :deep(.lesson p[role='status']) {
+  color: var(--green);
+}
+@container preferences (max-width: 580px) {
+  .pitch-fields,
+  .key-grid {
+    grid-template-columns: 1fr;
+  }
+  .pitch-settings p.privacy {
+    align-items: flex-start;
+  }
+}
+</style>

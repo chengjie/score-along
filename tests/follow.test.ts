@@ -65,6 +65,32 @@ test('weights an attack once across a tie and excludes silent rests from the ave
   expect(compare(steps, 2, 2, 60, 25, []).bars).toEqual([])
 })
 
+test('keeps extras local to each continuation and scores each bar of a partial selection', () => {
+  const s = makeSteps(
+    Array.from({ length: 7 }, (_, i) => [i === 5 ? null : 69, 1]),
+    2,
+  )
+  for (let i = 1; i < 4; i++) s[i].tieOut = s[i + 1].tieIn = true
+  const first = hit(69, 0, 4000)
+  const last = hit(69, 5000)
+  const r = compare(s, 1, 6, 60, 25, [
+    first,
+    hit(69, 1100, 100),
+    hit(69, 2200, 100),
+    hit(69, 2400, 100),
+    hit(69, 4400, 100),
+    last,
+  ])
+  expect(r.notes.map((n) => n.index)).toEqual([1, 2, 3, 4, 5, 6])
+  expect(r.notes.map((n) => n.issues)).toEqual([[], ['多奏'], ['多奏', '多奏'], [], ['多奏'], []])
+  expect(r.notes.map((n) => n.score)).toEqual([100, 65, 30, 100, 0, 100])
+  expect(r.bars.map((b) => b.score)).toEqual([100, 30, 50, 100])
+  expect(r.score).toBe(43)
+  expect([...r.matched.keys()]).toEqual([1, 2, 3, 4, 6])
+  expect(r.matched.get(4)).toBe(first)
+  expect(r.matched.get(6)).toBe(last)
+})
+
 test.each([120, 150, 180])('十六分音符在 %i BPM 下漏掉中间一音，后一音的错音仍应对齐原拍点', (bpm) => {
   const s = makeSteps([
     [60, 0.25],

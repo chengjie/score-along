@@ -7,14 +7,10 @@
     BlinkMacSystemFont,
     'PingFang SC',
     sans-serif;
-  color: #192e2a;
-  background: #f8f9f6;
-  --green: #126354;
-  --ink: #142e29;
-  --line: #e0e5de;
-  --muted: #65756d;
-  --lime: #c8f3a4;
-  --sea: #dff1eb;
+  color: var(--ink);
+  background: var(--desk);
+  accent-color: var(--green);
+  -webkit-font-smoothing: antialiased;
 }
 body {
   margin: 0;
@@ -37,13 +33,75 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-weight: 550;
+  font-weight: 500;
 }
 button:focus-visible,
 select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+a:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid #da9b47;
-  outline-offset: 3px;
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+input,
+textarea {
+  font: inherit;
+  color: var(--ink);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+input[type='checkbox'],
+input[type='radio'] {
+  margin: 0;
+  cursor: pointer;
+}
+/* Keep the native input and keyboard semantics. Recording, loop and metronome switches have dedicated styles. */
+@media (forced-colors: none) {
+  input[type='checkbox']:where(:not(.record-arm input, .repeat input, .advanced input)) {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in srgb, var(--muted) 68%, var(--line));
+    border-radius: 4px;
+    background: var(--field);
+    vertical-align: middle;
+  }
+  input[type='checkbox']:where(:not(.record-arm input, .repeat input, .advanced input)):checked {
+    background: var(--green);
+    border-color: var(--green);
+  }
+  input[type='checkbox']:where(:not(.record-arm input, .repeat input, .advanced input)):checked::after {
+    content: '';
+    width: 4px;
+    height: 7px;
+    border: solid var(--on-primary);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+}
+input[type='number'] {
+  font-variant-numeric: tabular-nums;
+}
+.music-icon,
+svg.lucide {
+  stroke-width: 1.8;
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  select,
+  input,
+  textarea {
+    transition: none;
+  }
 }
 button:disabled {
   cursor: default;
@@ -73,7 +131,7 @@ aside {
   display: flex;
   flex-direction: column;
   padding: 31px 18px 20px;
-  background: #eff2eb;
+  background: var(--sidebar);
   border-right: 1px solid var(--line);
 }
 .brand {
@@ -103,7 +161,7 @@ nav button,
   gap: 13px;
   border-radius: 11px;
   height: 46px;
-  color: #465852;
+  color: var(--muted);
   padding: 0 14px;
   font-weight: 500;
 }
@@ -209,7 +267,7 @@ header,
 .hints span,
 .routes,
 .logrow,
-.lesson label,
+.lesson > label,
 .training,
 .answers,
 .warning {
@@ -220,7 +278,7 @@ header,
 .row,
 .stagehead,
 .logrow,
-.lesson label,
+.lesson > label,
 .warning {
   justify-content: space-between;
 }
@@ -234,7 +292,16 @@ h1 {
   letter-spacing: -0.6px;
 }
 h2 {
-  font-size: 21px;
+  font-size: 17px;
+  font-weight: 640;
+}
+h2:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+h2 > svg {
+  color: var(--green);
 }
 h3 {
   font-size: 16px;
@@ -245,27 +312,29 @@ h3 {
 }
 .standard {
   font-size: 13px;
-  color: #5c7068;
+  color: var(--muted);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .standard:hover,
 .link:hover,
 .routes button:hover {
-  color: #139479;
+  color: var(--accent);
 }
 .mic,
 .primary {
-  height: 38px;
-  padding: 0 17px;
-  background: #174c41;
-  color: white;
-  border-radius: 20px;
-  font-size: 14px;
+  height: var(--control-height);
+  padding: 0 14px;
+  background: var(--green);
+  color: var(--on-primary);
+  border-radius: var(--control-radius);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
 .mic:hover,
 .primary:hover {
-  background: #206351;
+  background: var(--accent);
 }
 .mic.live {
   background: #f9e7dc;
@@ -278,7 +347,7 @@ h3 {
 }
 .tabs button {
   position: relative;
-  color: #64736e;
+  color: var(--muted);
   padding: 0 4px 15px;
   font-size: 15px;
   gap: 8px;
@@ -297,12 +366,10 @@ h3 {
   width: 100%;
 }
 .panel {
-  background: white;
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 19px;
-  box-shadow:
-    0 3px 9px #283e3304,
-    0 1px 2px #233c2b04;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 .instrument {
   overflow: hidden;
@@ -505,7 +572,7 @@ h3 {
 .hints {
   gap: 23px;
   justify-content: center;
-  color: #6c7a73;
+  color: var(--muted);
   font-size: 12px;
   margin-top: 21px;
 }
@@ -516,9 +583,9 @@ kbd {
   font:
     12px -apple-system,
     sans-serif;
-  background: #fff;
-  box-shadow: 0 1px #d6ddd6;
-  border: 1px solid #dbe1da;
+  background: var(--field);
+  box-shadow: 0 1px var(--line);
+  border: 1px solid var(--line);
   border-radius: 5px;
   padding: 2px 5px;
   min-width: 21px;
@@ -614,27 +681,25 @@ kbd {
 }
 .lesson {
   margin-top: 18px;
-  padding: 28px 30px;
+  padding: clamp(16px, 2vw, 24px);
 }
 .lesson p {
-  line-height: 1.8;
-  margin: 14px 0 20px;
-  color: #5b7168;
+  line-height: 1.65;
+  margin: 10px 0;
+  color: var(--muted);
 }
-.lesson label,
+.lesson > label,
 .review,
 .logrow {
-  min-height: 60px;
+  min-height: 52px;
   border-bottom: 1px solid var(--line);
 }
-.lesson label:first-of-type {
-  margin-top: 15px;
-}
 .lesson select {
-  padding: 7px 14px;
-  border: 1px solid #bdcfc5;
-  border-radius: 8px;
-  background: #f4f8f3;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  background: var(--field);
+  color: var(--ink);
 }
 .lessonlist {
   display: grid;
@@ -812,8 +877,10 @@ progress {
 .route-line button {
   border: 1px solid var(--line);
   border-radius: 9px;
-  padding: 8px 17px;
-  color: var(--green);
+  padding: 6px 14px;
+  min-height: var(--control-height);
+  background: var(--field);
+  color: var(--ink);
 }
 .sources button:hover,
 .route-line button:hover {
@@ -821,9 +888,9 @@ progress {
 }
 .sources button[aria-pressed='true'],
 .route-line button[aria-pressed='true'] {
-  color: white;
-  background: var(--green);
-  border-color: var(--green);
+  color: var(--green);
+  background: var(--sea);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--sea));
 }
 .route-line {
   font-size: 13px;
@@ -909,16 +976,7 @@ aside {
     margin-bottom: 10px;
   }
 }
-input:focus-visible,
-a:focus-visible {
-  outline: 3px solid #924d0c;
-  outline-offset: 3px;
-}
 @media (prefers-contrast: more) {
-  :root {
-    --muted: #35483e;
-    --line: #899a8e;
-  }
   button,
   select {
     border: 1px solid currentColor;

@@ -1,6 +1,22 @@
 import { atBeat, type Step } from './score'
 import type { Item } from './shelf'
 import { pitchDistance, vocalShift, type VocalSettings } from './vocalShift'
+import { performanceName } from './notation'
+import { label } from '../music'
+
+// This is a property of the take, not the written score or the detected pitch.
+// Older harmonica takes used the exact written MIDI (no octave shift).
+export type ScoringPitch = VocalSettings & { harmonicaShift?: number }
+export function targetShift(pitch: ScoringPitch) {
+  return pitch.harmonicaShift ?? vocalShift(pitch.register ?? 'original', pitch.transpose ?? 0)
+}
+export function targetName(step: Step, pitch: ScoringPitch) {
+  const shift = targetShift(pitch)
+  if (step.midi === null || (!shift && pitch.register !== 'free')) return step.name
+  if (pitch.harmonicaShift) return performanceName(step.name, shift)
+  return label(step.midi + shift, pitch.register !== 'free')
+}
+
 export type Sound = { begin: number; end: number; midi: number; ms: number }
 export type NoteResult = {
   index: number
@@ -29,16 +45,15 @@ export type PerformanceRow = Item &
     notes: NoteResult[]
   }
 type Target = { begin: number; end: number; midi: number; index: number; last: number }
-const mean = (v: number[]) => (v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0)
 export function targets(
   steps: Step[],
   left: number,
   right: number,
   bpm: number,
-  vocal: VocalSettings = {},
+  pitch: ScoringPitch = {},
 ) {
   const out: Target[] = []
-  const shift = vocalShift(vocal.register ?? 'original', vocal.transpose ?? 0)
+  const shift = targetShift(pitch)
   for (let i = left; i <= right; i++) {
     const s = steps[i]
     if (s.midi === null) continue
@@ -86,10 +101,19 @@ function matchAttacks(goals: Target[], sounds: Sound[], unit: number, free: bool
       prefix = better(prefix, prior)
     }
   }
-  const hits = new Map<number, number>()
-  for (let link = ending.reduce(better, earlier); link; link = link.previous)
-    hits.set(link.goal, link.sound)
-  return hits
+  // Both lists have dense, zero-based indices. Record both directions while
+  // backtracking so extra attacks can be identified by their sound index.
+  const hits = new Int32Array(goals.length).fill(-1)
+  const used = new Uint8Array(sounds.length)
+  for (let link = ending.reduce(better, earlier); link; link = link.previous) {
+    hits[link.goal] = link.sound
+    used[link.sound] = 1
+  }
+  return { hits, used }
+}
+
+export function onsetToleranceMs(bpm: number) {
+  return Math.min(145, (60000 / bpm) * 0.24)
 }
 
 export function compare(
@@ -99,27 +123,26 @@ export function compare(
   bpm: number,
   tolerance: number,
   sounds: Sound[],
-  vocal: VocalSettings = {},
+  pitch: ScoringPitch = {},
 ) {
-  const goals = targets(steps, left, right, bpm, vocal)
-  const free = vocal.register === 'free'
-  const unit = 60000 / bpm,
-    used = new Set<number>(),
-    results = new Map<number, NoteResult>()
-  const hits = matchAttacks(goals, sounds, unit, free)
+  const goals = targets(steps, left, right, bpm, pitch)
+  const free = pitch.register === 'free'
+  const unit = 60000 / bpm
+  const onsetLimit = onsetToleranceMs(bpm)
+  const { hits, used } = matchAttacks(goals, sounds, unit, free)
+  // Each written position has exactly one result, including rests and ties.
+  const notes = new Array<NoteResult>(Math.max(0, right - left + 1))
   // Keep the actual sample-clock boundaries for this take. The graded
   // duration excludes gaps and cannot be used to reconstruct the release.
   const matched = new Map<number, Sound>()
   for (const [k, g] of goals.entries()) {
     const duration = g.end - g.begin
-    const hit = hits.get(k) ?? -1
-    const a = sounds[hit]
+    const a = sounds[hits[k]]
     const issues: string[] = []
     let score = 0,
       delay = null,
       cents = null
     if (a) {
-      used.add(hit)
       delay = Math.round(a.begin - g.begin)
       const offset = pitchDistance(a.midi, g.midi, free) * 100
       cents = Math.round(offset)
@@ -128,7 +151,7 @@ export function compare(
         issues.push(Math.abs(offset) > 50 ? '错音' : offset > 0 ? '偏高' : '偏低')
         score -= 65
       }
-      if (Math.abs(delay) > Math.min(145, unit * 0.24)) {
+      if (Math.abs(delay) > onsetLimit) {
         issues.push(delay > 0 ? '拖拍' : '抢拍')
         score -= 25
       }
@@ -139,41 +162,46 @@ export function compare(
     } else issues.push('漏音')
     for (let i = g.index; i <= g.last; i++) {
       if (a) matched.set(i, a)
-      results.set(i, {
+      notes[i - left] = {
         index: i,
         score: Math.max(0, score),
-        issues: [...issues],
+        issues: i === g.index ? issues : [...issues],
         delay,
         cents,
         duration: Math.round(a?.ms ?? 0),
-      })
+      }
     }
   }
   for (let i = left; i <= right; i++)
-    if (!results.has(i))
-      results.set(i, { index: i, score: 100, issues: [], delay: null, cents: null, duration: 0 })
+    notes[i - left] ??= { index: i, score: 100, issues: [], delay: null, cents: null, duration: 0 }
   for (let j = 0; j < sounds.length; j++) {
-    if (used.has(j)) continue
+    if (used[j]) continue
     const i = Math.max(left, Math.min(right, atBeat(steps, steps[left].start + sounds[j].begin / unit)))
-    const r = results.get(i)!
+    const r = notes[i - left]
     r.issues.push('多奏')
     r.score = Math.max(0, r.score - (steps[i].midi === null ? 100 : 35))
   }
-  const notes = [...results.values()].sort((a, b) => a.index - b.index)
   // Match the unit of scoring to the audible event. A held note that
   // crosses a bar still contributes to each bar, but only once overall.
   // Silence earns no points. An extra attack on a rest is still an error.
   function scoreRange(a: number, b: number) {
-    const values: number[] = []
+    // Keep one contribution pending until the entire tie has been graded.
+    let sum = 0,
+      count = 0,
+      pending = 0
     for (let i = a; i <= b; i++) {
       const note = notes[i - left]
-      if (steps[i].midi === null) {
-        if (note.issues.includes('多奏')) values.push(0)
-      } else if (i > a && steps[i].tieIn && values.length) {
-        values[values.length - 1] = Math.min(values[values.length - 1], note.score)
-      } else values.push(note.score)
+      const rest = steps[i].midi === null
+      if (rest && !note.issues.includes('多奏')) continue
+      if (!rest && steps[i].tieIn && count) {
+        pending = Math.min(pending, note.score)
+        continue
+      }
+      sum += pending
+      pending = rest ? 0 : note.score
+      count++
     }
-    return values.length ? mean(values) : undefined
+    return count ? Math.round((sum + pending) / count) : undefined
   }
   const bars: BarResult[] = []
   for (let i = left; i <= right;) {
@@ -210,10 +238,10 @@ export class Follower {
     readonly right: number,
     readonly bpm: number,
     readonly a4: number,
-    vocal: VocalSettings = {},
+    pitch: ScoringPitch = {},
   ) {
-    this.goals = targets(steps, left, right, bpm, vocal)
-    this.free = vocal.register === 'free'
+    this.goals = targets(steps, left, right, bpm, pitch)
+    this.free = pitch.register === 'free'
   }
   // Only shorten confirmation close to a written short attack. In a mixed
   // passage retain full protection against brief jumps inside longer notes.

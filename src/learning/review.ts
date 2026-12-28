@@ -5,6 +5,7 @@ import { scoreBreakdown } from './scoreFeedback'
 import { critique } from './critique'
 import { rate, samples, type Tape } from './tape'
 import type { Sheet } from './scoreFiles'
+import { performanceSteps } from './notation'
 import type { Step } from './score'
 import { db, rms } from '../capture/process'
 
@@ -22,25 +23,31 @@ export function recordingMeasures(steps: Step[]) {
   })
 }
 
+// The saved take determines its register, even after switching instruments.
+export function recordingSteps(t: Tape, s: Sheet) {
+  return performanceSteps(s.steps, t.sheet === s.id ? (t.harmonicaShift ?? 0) : 0)
+}
+
 export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 0) {
+  const steps = recordingSteps(t, s)
   const pcm = samples(t.audio)
   const seconds = pcm.length / rate
   const duration = seconds - t.start
-  const start = recordingMeasures(s.steps).find((m) => m.index === left)
+  const start = recordingMeasures(steps).find((m) => m.index === left)
   if (!start || !(t.bpm >= 30 && t.bpm <= 200 && t.start >= 0 && duration > 0))
     throw Error('请检查同步位置和速度。')
   const beat = 60 / t.bpm
-  const origin = s.steps[left].start
-  const position = (i: number) => (s.steps[i].start - origin) * beat
-  const until = (i: number) => position(i) + s.steps[i].length * beat
+  const origin = steps[left].start
+  const position = (i: number) => (steps[i].start - origin) * beat
+  const until = (i: number) => position(i) + steps[i].length * beat
   let end = left - 1
-  while (end + 1 < s.steps.length && until(end + 1) <= duration + 1 / rate) end++
+  while (end + 1 < steps.length && until(end + 1) <= duration + 1 / rate) end++
   // A recording ending in the middle of a tie contains no evidence of its release.
-  while (end >= left && s.steps[end].tieOut) end--
+  while (end >= left && steps[end].tieOut) end--
   if (end < left) throw Error('首拍后没有完整音符。请检查起始小节和录音长度。')
-  const goals = targets(s.steps, left, end, t.bpm)
+  const goals = targets(steps, left, end, t.bpm)
   if (!goals.length) throw Error('录音覆盖的部分只有休止，请重新选择起始小节或调整首拍。')
-  const follow = new Follower(s.steps, left, end, t.bpm, a4)
+  const follow = new Follower(steps, left, end, t.bpm, a4)
   const frame = new Float32Array(1024)
   // At the recording rate the same short-note window spans 1024 samples.
   // Include both ends of the saved take so the first and last attacks
@@ -65,7 +72,7 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
     // release. Never admit a fresh attack or part of the next written note.
     if (sec > last) {
       const tail = follow.sounds.at(-1)
-      if (end + 1 < s.steps.length || !tail || tail.begin >= last * 1000 || sec * 1000 - tail.end > 100)
+      if (end + 1 < steps.length || !tail || tail.begin >= last * 1000 || sec * 1000 - tail.end > 100)
         break
     }
     for (let j = 0; j < frame.length; j++) frame[j] = (pcm[i + j] ?? 0) / 32768
@@ -75,8 +82,8 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   }
   const sounds = follow.sounds.filter((a) => a.end > 0 && a.begin < last * 1000)
   if (!sounds.length) throw Error('未检测到可评估的单音。请检查录音音量和首拍位置。')
-  const r = compare(s.steps, left, end, t.bpm, tolerance, sounds)
-  const commentary = critique(s.steps, r.notes, { bpm: t.bpm, tolerance, source: 'recording' })
+  const r = compare(steps, left, end, t.bpm, tolerance, sounds)
+  const commentary = critique(steps, r.notes, { bpm: t.bpm, tolerance, source: 'recording' })
   const onset = r.notes[goals[0].index - left].delay
   const final = goals.at(-1)!
   const delay = r.notes[final.index - left].delay
@@ -100,11 +107,12 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   const summary = [
     t.title + ' · ' + new Date(t.time).toLocaleString(),
     s.name + ' · ' + t.bpm + ' BPM · 从' + start.name + '开始 · 首拍 ' + t.start.toFixed(2) + ' 秒',
+    ...(t.sheet === s.id && t.harmonicaShift ? ['实奏音区 · 比谱面高八度'] : []),
     '目标音 ' + goals.length + ' 个 · 首音起音 ' + signed(onset) + ' · 末音收音 ' + signed(release),
     '相对电平跨度 ' + span + ' dB · 同一音内超过 100 ms 的检测间隔 ' + gaps.length + ' 处',
   ]
   if (!commentary.check) {
-    const b = scoreBreakdown(s.steps, r.notes)
+    const b = scoreBreakdown(steps, r.notes)
     summary.push(
       `音准 ${b.pitch}/${b.total} · 起音 ${b.timing}/${b.total} · 时值 ${b.duration}/${b.total} · 漏音 ${b.missed} 个 · 多奏 ${b.extra} 次`,
     )
@@ -120,7 +128,7 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   const excerpt = focus ? segment(focus.left, focus.right) : segment(left, end)
   const byStart = new Map(goals.map((g) => [g.index, g]))
   const errors = r.notes.flatMap((n) => {
-    const step = s.steps[n.index]
+    const step = steps[n.index]
     // Tied continuations repeat their attack's timing and pitch flags. A new
     // onset midway through the tie, however, has its own location.
     const issues = step.tieIn && n.index > left ? n.issues.filter((v) => v === '多奏') : n.issues

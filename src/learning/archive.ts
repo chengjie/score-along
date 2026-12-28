@@ -12,8 +12,9 @@ import { list, mergeItems } from './shelf'
 import { listBanks, exportBank, mergeBanks } from '../capture/library'
 import { unpack } from '../capture/bank'
 import type { Tape } from './tape'
-import type { Sheet } from './scoreFiles'
+import { validIntroduction, type Sheet } from './scoreFiles'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
+import { normalizeArchive } from './registerMigration'
 import { loopCounts, restTimes } from './scoreModes'
 import { validHarmony, validFinger } from './scoreMarks'
 import type { NewLog } from './path'
@@ -64,7 +65,7 @@ const keys = [
   'studio.todayTab',
 ]
 export const maxArchive = 256 * 1024 * 1024
-type ArchiveItem = NewLog | Sheet | Tape | SongSetup | PracticeReview
+export type ArchiveItem = NewLog | Sheet | Tape | SongSetup | PracticeReview
 type Contents = {
   core: { version: 1; preferences: Preferences; attempts: Attempt[] }
   local: Record<string, string>
@@ -90,6 +91,7 @@ function valid(r: ArchiveItem, validateLegacy?: ValidateLegacy): boolean {
   if (r.kind === 'tape')
     return (
       (r.reviewId === undefined || validId(r.reviewId)) &&
+      (r.harmonicaShift === undefined || r.harmonicaShift === 0 || r.harmonicaShift === 12) &&
       text(r.title) &&
       text(r.note) &&
       text(r.audio) &&
@@ -130,6 +132,8 @@ function valid(r: ArchiveItem, validateLegacy?: ValidateLegacy): boolean {
       n <= 5000 &&
       text(r.name) &&
       text(r.category) &&
+      validIntroduction(r.introduction) &&
+      (r.tonicOctave === undefined || r.tonicOctave === 4 || r.tonicOctave === 5) &&
       (r.tags === undefined || (Array.isArray(r.tags) && r.tags.every(text))) &&
       (r.parts === undefined ||
         (Array.isArray(r.parts) &&
@@ -307,6 +311,7 @@ export async function decode(source: string) {
     ids.add(id)
     banks.push({ id, ...(await unpack(source)) })
   }
+  await normalizeArchive(data.items)
   return { ...data, banks }
 }
 export async function snapshot(preferences: Preferences, save?: (source: string) => Promise<string>) {

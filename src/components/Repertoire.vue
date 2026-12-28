@@ -5,15 +5,16 @@ import { label } from '../music'
 import { pianoLow, pianoHigh } from '../learning/piano'
 import { initialFilters, rangeError, type LibraryFilters } from '../learning/scoreLibrary'
 
-defineProps<{ graded: boolean; categories: string[] }>()
+const props = defineProps<{ graded: boolean; categories: string[]; topD: boolean }>()
 const filters = defineModel<LibraryFilters>({ required: true })
 const query = ref<HTMLInputElement>()
 const advanced = ref(false)
 const preset = computed(() => {
   const name = filters.value.instrument
   if (name === '钢琴') return { low: pianoLow, high: pianoHigh }
+  if (name === '口琴') return { low: 60, high: props.topD ? 98 : 97 }
   return {
-    low: name === '口琴' ? 60 : name ? 36 : 0,
+    low: name ? 36 : 0,
     high: name === '人声' ? 81 : name ? 98 : 127,
   }
 })
@@ -37,7 +38,7 @@ function resetAdvanced() {
         <Search :size="16" aria-hidden="true" />
         <input
           ref="query"
-          :placeholder="graded ? '搜索曲名、标签、作曲家或难点' : '搜索曲名、分类或标签'"
+          :placeholder="graded ? '搜索曲名、介绍、标签或作曲家' : '搜索曲名、介绍、分类或标签'"
           :aria-label="graded ? '分级筛选' : '搜索曲谱'"
           v-model="filters.query"
         />
@@ -62,7 +63,7 @@ function resetAdvanced() {
           <option v-for="v in ['口琴', '钢琴', '人声', '吉他']" :key="v">{{ v }}</option>
         </select>
         <button class="tune" :aria-expanded="advanced" @click="advanced = !advanced">
-          <SlidersHorizontal :size="15" aria-hidden="true" />音域与速度
+          <SlidersHorizontal :size="16" aria-hidden="true" />音域与速度
         </button>
       </template>
       <slot />
@@ -113,7 +114,6 @@ function resetAdvanced() {
 .search {
   flex: 1;
   min-width: 160px;
-  max-width: 425px;
 }
 .repertoire .search,
 .repertoire .limits input,
@@ -121,17 +121,22 @@ function resetAdvanced() {
 .tune {
   font: inherit;
   color: var(--ink);
-  background: var(--panel);
+  background-color: var(--field);
   border: 1px solid var(--line);
-  height: 36px;
-  padding: 0 11px;
-  border-radius: 9px;
+  height: var(--control-height);
+  border-radius: var(--control-radius);
+  box-shadow: var(--shadow-sm);
 }
 .repertoire .search {
   color: var(--muted);
+  padding: 0 11px;
+}
+.tune {
+  padding: 0 12px;
 }
 .repertoire .filter-bar select {
   max-width: 138px;
+  padding: 0 8px;
   text-overflow: ellipsis;
 }
 .search:focus-within {
@@ -145,6 +150,7 @@ function resetAdvanced() {
   border: 0;
   outline: none;
   padding: 0;
+  box-shadow: none;
   width: 100%;
   min-width: 0;
 }
@@ -166,15 +172,21 @@ function resetAdvanced() {
   background: var(--sea);
 }
 .applied {
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   margin-top: 12px;
   padding: 5px 10px;
 }
 .limits {
   margin-top: 12px;
   gap: 16px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 .repertoire .limits label {
+  display: flex;
+  align-items: center;
   margin: 0;
   min-height: 0;
   border: 0;
@@ -182,7 +194,7 @@ function resetAdvanced() {
 }
 .repertoire .limits input {
   width: 74px;
-  height: 32px;
+  padding: 0 8px;
 }
 @container library (max-width:790px) {
   .filter-bar {

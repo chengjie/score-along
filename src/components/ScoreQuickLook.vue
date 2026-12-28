@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import { BookOpen, X } from '@lucide/vue'
+import { BookOpen, Copy, Eye, PenLine, X } from '@lucide/vue'
 import type { Sheet } from '../learning/scoreFiles'
+import { defaultIntroduction } from '../learning/scoreIntroduction'
 import { describeFigure, figuresFor, writtenLength } from '../learning/notation'
 import { paperRows } from '../learning/paperRows'
 import { barAt } from '../learning/scoreSession'
 
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
-const props = defineProps<{ sheet: Sheet }>()
-const emit = defineEmits<{ close: []; open: [] }>()
+const props = defineProps<{ sheet: Sheet; local: boolean }>()
+const emit = defineEmits<{ close: []; open: []; edit: []; compose: []; introduce: [] }>()
+const introduction = computed(() => props.sheet.introduction || defaultIntroduction(props.sheet))
 const dialog = ref<HTMLDialogElement>()
 const paper = ref<HTMLElement>()
 const width = ref(0)
@@ -35,7 +37,7 @@ const excerpt = computed(() => {
   const first = part[0]?.bar
   const last = part.at(-1)?.bar
   const range = first === last ? first : first + '–' + last
-  const figures = figuresFor(part)
+  const figures = figuresFor(part, 0, part.length, props.sheet.tonicOctave)
   const notes = part.map((step, i) => {
     const bar = step.offset === 0 ? '第 ' + step.bar + ' 小节，' : ''
     const note = step.midi === null ? '休止' : describeFigure(figures[i])
@@ -91,12 +93,21 @@ function shortcut(event: KeyboardEvent) {
     <div class="preview-body">
       <div class="preview-title">
         <div>
-          <small id="quick-look-label">快速预览</small>
+          <small id="quick-look-label"><Eye :size="16" />快速预览</small>
           <h2 id="quick-look-title" :title="sheet.name">{{ sheet.name }}</h2>
         </div>
         <button class="close-preview" aria-label="关闭快速预览" @click="emit('close')">
           <X :size="18" aria-hidden="true" />
         </button>
+      </div>
+      <div class="preview-intro">
+        <div>
+          <h3>曲谱介绍</h3>
+          <button aria-haspopup="dialog" @click="emit('introduce')">
+            <PenLine :size="14" />编辑介绍
+          </button>
+        </div>
+        <p class="score-introduction">{{ introduction }}</p>
       </div>
       <div
         ref="paper"
@@ -111,6 +122,7 @@ function shortcut(event: KeyboardEvent) {
             row-mode
             inert
             :row-lines="lines"
+            :tonic-octave="sheet.tonicOctave"
             :row-width="width"
             :row-start="row.start"
             :staff-steps="excerpt.part"
@@ -123,7 +135,11 @@ function shortcut(event: KeyboardEvent) {
       </div>
       <div class="preview-actions">
         <span>{{ excerpt.label }} · {{ sheet.bpm }} BPM</span>
-        <small>空格关闭 · 回车打开</small>
+        <small><kbd>空格</kbd>关闭 <kbd>回车</kbd>打开</small>
+        <button v-if="local" class="link" @click="emit('edit')"><PenLine :size="16" />编辑曲谱</button>
+        <button class="link" aria-haspopup="dialog" @click="emit('compose')">
+          <Copy :size="16" />另存副本
+        </button>
         <button class="primary" @click="emit('open')">
           <BookOpen :size="16" aria-hidden="true" />打开曲谱
         </button>
@@ -141,7 +157,7 @@ function shortcut(event: KeyboardEvent) {
   background: var(--panel);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius);
   box-shadow: 0 22px 72px #07061555;
 }
 .score-quick-look::backdrop {
@@ -166,6 +182,9 @@ function shortcut(event: KeyboardEvent) {
   align-items: flex-start;
 }
 .preview-title small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--green);
   font-weight: 600;
 }
@@ -180,15 +199,45 @@ function shortcut(event: KeyboardEvent) {
 }
 .close-preview {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: var(--control-height);
+  height: var(--control-height);
   background: var(--surface);
   color: var(--muted);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 .close-preview:hover {
   background: var(--sea);
   color: var(--green);
+}
+.preview-intro > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.preview-intro h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.preview-intro button {
+  color: var(--green);
+  font-size: 13px;
+  min-height: 26px;
+  gap: 5px;
+  border-radius: var(--control-radius);
+}
+.preview-intro button:hover {
+  background: var(--sea);
+}
+.score-introduction {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: 6.6em; /* Four complete lines before scrolling. */
 }
 .quick-look-paper {
   min-height: 144px;
@@ -216,8 +265,17 @@ function shortcut(event: KeyboardEvent) {
 }
 .preview-actions small {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.preview-actions kbd {
+  margin-left: 5px;
+  background: var(--field);
+  border-color: var(--line);
+  box-shadow: var(--shadow-sm);
 }
 .preview-actions .primary {
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 </style>

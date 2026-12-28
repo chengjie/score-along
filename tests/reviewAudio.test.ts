@@ -81,6 +81,7 @@ test('录音库只允许与评分双向匹配、未过期且长度准确的原�
     { sheet: 'other' },
     { reviewId: undefined },
     { reviewId: 'other' },
+    { harmonicaShift: 12 },
     { bpm: 90 },
     { start: 0.02 },
     { expires: 20 },
@@ -94,6 +95,7 @@ test('录音库只允许与评分双向匹配、未过期且长度准确的原�
     { bpm: 72 },
     { start: 1 },
     { audio: 'AAAA' },
+    { harmonicaShift: 12 },
   ]) {
     expect(retainedReview(tape, { ...tape, ...changed })).toBeUndefined()
   }
@@ -117,6 +119,20 @@ async function createTake() {
   const { usePracticeRecording } = await import('../src/learning/usePracticeRecording')
   return usePracticeRecording()
 }
+
+test('录音保存本遍口琴演奏音区，只与音区相同的评分关联', async () => {
+  const take = await createTake()
+  take.startScore({ ...source, harmonicaShift: 12 }, 0, 4000)(new Float32Array(rate * 4), 0, rate)
+  take.finish()
+  expect(take.linkReview('before')).toBe(true)
+  expect(put).not.toHaveBeenCalled()
+  await take.save('sheet')
+  const tape = vi.mocked(put).mock.calls[0][0] as Tape
+  expect(tape.harmonicaShift).toBe(12)
+  const review = { ...previous, instrument: 'harmonica', tape: tape.id } as const
+  expect(matchesTape(review, tape, 4 * rate)).toBe(false)
+  expect(matchesTape({ ...review, harmonicaShift: 12 }, tape, 4 * rate)).toBe(true)
+})
 
 test('有效评分仅在明确保存录音时写入关联，换遍和清理时不沿用上次录音', async () => {
   const take = await createTake()

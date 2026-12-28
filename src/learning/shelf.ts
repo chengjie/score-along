@@ -1,5 +1,7 @@
 import { ref } from 'vue'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
+import type { Sheet } from './scoreFiles'
+import { upgradeRegisters } from './registerMigration'
 export const revision = ref(0)
 // Unversioned logs remain import-only. Reviews have a separate schema.
 export function canStore(kind: string) {
@@ -13,7 +15,16 @@ function open() {
       const r = indexedDB.open('studio-learning', 1)
       r.onupgradeneeded = () =>
         r.result.createObjectStore('items', { keyPath: 'id' }).createIndex('kind', 'kind')
-      r.onsuccess = () => resolve(r.result)
+      r.onsuccess = () => {
+        const connection = r.result
+        // The old register remains playable if the atomic conversion fails
+        // (for example, when local storage is full). Retry on the next launch.
+        void upgradeRegisters(connection)
+          .catch(() => {
+            console.warn('曲谱音区转换未完成，已保留原谱和历史记录。')
+          })
+          .then(() => resolve(connection))
+      }
       r.onerror = () => reject(r.error)
     })
     db.catch(() => {
@@ -57,13 +68,52 @@ export async function put(item: Item) {
   if (!writable(item)) return
   await tx('readwrite', (s) => s.put(JSON.parse(JSON.stringify(item))))
 }
-export async function saveGroup(items: Item[]) {
+
+// Reading a sheet, checking its history and asking the player for confirmation
+// can span multiple transactions. Recheck the exact snapshot in the write
+// transaction, including metadata that doesn't change the edition timestamp.
+function checkedWrite(
+  store: IDBObjectStore,
+  data: Item,
+  previous: Sheet | undefined,
+  conflict: () => void,
+) {
+  const current = store.get(data.id)
+  current.onsuccess = () => {
+    if (JSON.stringify(current.result) !== JSON.stringify(previous)) return conflict()
+    // Some storage engines reject a write synchronously inside the request
+    // callback. Abort so the editor can keep the pending draft for retry.
+    try {
+      store.put(data)
+    } catch {
+      store.transaction.abort()
+    }
+  }
+  return current
+}
+export async function putSheetIfCurrent(sheet: Sheet, previous?: Sheet) {
+  const data = JSON.parse(JSON.stringify(sheet))
+  let matched = true
+  await tx('readwrite', (store) =>
+    checkedWrite(store, data, previous, () => {
+      matched = false
+    }),
+  )
+  return matched
+}
+
+export async function saveGroup(items: Item[], previous?: Sheet[]) {
   items = items.filter(writable)
   if (!items.length) return
+  const snapshots = previous && new Map(previous.map((s) => [s.id, s]))
   await tx('readwrite', (s) => {
-    let req = s.put(JSON.parse(JSON.stringify(items[0])))
-    for (const item of items.slice(1)) req = s.put(JSON.parse(JSON.stringify(item)))
-    return req
+    // A tag or favorite change must not replace newer library metadata.
+    const requests = items.map((item) => {
+      const data = JSON.parse(JSON.stringify(item))
+      if (!snapshots) return s.put(data)
+      return checkedWrite(s, data, snapshots.get(item.id), () => s.transaction.abort())
+    })
+    return requests[0]
   })
 }
 export async function remove(id: string) {
@@ -100,13 +150,20 @@ export async function listPracticeReviews(sheet: string): Promise<PracticeReview
 export async function removePracticeReviews(sheet: string, id?: string) {
   await tx('readwrite', (store) => reviewsFor(store, sheet, (cursor) => cursor.delete(), id))
 }
-export async function removeScoreWithReviews(sheet: string) {
+export async function removeScoreWithReviews(sheet: string, expected?: Sheet) {
   await tx('readwrite', (store) => {
     const current = store.get(sheet)
     current.onsuccess = () => {
+      // A library dialog can remain open while a different window edits the
+      // score. Never delete newer work or its reviews using a stale selection.
+      if (expected && JSON.stringify(current.result) !== JSON.stringify(expected)) {
+        store.transaction.abort()
+        return
+      }
       if (current.result?.kind === 'sheet') store.delete(sheet)
+      reviewsFor(store, sheet, (cursor) => cursor.delete())
     }
-    return reviewsFor(store, sheet, (cursor) => cursor.delete())
+    return current
   })
 }
 

@@ -194,62 +194,84 @@ export async function scoreSessionSmoke(page, click, shot) {
     await field.fill(title)
     await field.press('Enter')
   }
+  // All former editor search names start a fresh sheet. The unfinished draft stays in the library.
+  const title = page.getByLabel('作品名称', { exact: true })
   await search('简谱与五线谱编辑')
-  await page.locator('.editor input:focus').waitFor()
-  // An editor reached via command search is under the library. The
-  // already-active sidebar item must also be a way back to that library.
-  await page.getByLabel('编辑曲名').fill('自动保存的草稿')
-  await page.getByText('草稿已自动保存').waitFor()
-  await click('我的曲谱')
+  await title.fill('自动保存的草稿')
+  await page.getByText('草稿已自动保存', { exact: true }).waitFor()
+  await search('我的曲谱')
   await page.locator('.score-library').waitFor()
-  await search('简谱与五线谱编辑')
-  assert.equal(await page.getByLabel('编辑曲名').inputValue(), '自动保存的草稿')
+  await search('作曲')
+  assert.equal(await title.inputValue(), '我的练习谱')
+  await click('返回上一页')
+  await click('继续编辑')
+  assert.equal(await title.inputValue(), '自动保存的草稿')
   await page.evaluate(() => {
     const save = Storage.prototype.setItem
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'studio.editor.draft') throw new DOMException('test', 'QuotaExceededError')
+      if (key.startsWith('studio.composition.v1.')) throw new DOMException('test', 'QuotaExceededError')
       return save.call(this, key, value)
     }
     window.restoreStorage = () => {
       Storage.prototype.setItem = save
     }
   })
-  await page.getByLabel('编辑曲名').fill('未能保存的草稿')
-  await page.getByText('自动保存失败，请检查空间').waitFor()
+  await title.fill('未能保存的草稿')
+  await page.getByRole('button', { name: '草稿未保存 · 重试' }).waitFor()
   await search('分级曲库')
   await click('留在此页')
-  assert.equal(await page.getByLabel('编辑曲名').inputValue(), '未能保存的草稿')
+  assert.equal(await title.inputValue(), '未能保存的草稿')
   await search('分级曲库')
-  await click('放弃并离开')
+  await click('放弃未保存更改')
+  await click('确认放弃')
   await page.getByLabel('分级筛选').waitFor()
   await page.evaluate(() => window.restoreStorage())
-  await search('简谱与五线谱编辑')
-  await page.locator('.editor input:focus').waitFor()
-  assert.equal(await page.getByLabel('编辑曲名').inputValue(), '自动保存的草稿')
-  await click('演奏练习')
+  await search('创作')
+  assert.equal(await title.inputValue(), '我的练习谱')
+  await click('返回上一页')
+  await click('草稿')
+  await click('继续编辑 · 自动保存的草稿')
+  assert.equal(await title.inputValue(), '自动保存的草稿')
+  await search('演奏练习')
+  await page.locator('.score.on-stand').waitFor()
   await click('选段与书签')
   await page.getByLabel('选段批注').fill('一条未保存的批注')
   await click('返回跟谱控制')
-  await search('简谱与五线谱编辑')
+  await search('创作')
   await click('放弃并离开')
-  await page.locator('.editor input:focus').waitFor()
-  await click('演奏练习')
+  await title.waitFor()
+  await search('演奏练习')
+  await page.locator('.score.on-stand').waitFor()
   await click('选段与书签')
   assert.equal(await page.getByLabel('选段批注').inputValue(), '')
   await click('返回跟谱控制')
+  // Search by the local category to wait for the saved edition rather than
+  // the built-in result that is available before IndexedDB finishes loading.
+  await click('曲谱库')
+  await click('更多操作 · 小星星变奏曲 · 主题')
+  await click('编辑分类')
+  await page.getByLabel('曲谱分类').fill('书签检索测试')
+  await click('保存分类')
+  await page.getByLabel('曲谱分类').waitFor({ state: 'detached' })
   await click('虚拟乐器')
-  await search('小星星变奏曲 · 主题')
+  await page.keyboard.press('Meta+k')
+  await page.getByLabel('全局搜索').fill('书签检索测试')
+  await page.locator('dialog .hit').filter({ hasText: '小星星变奏曲 · 主题' }).click()
   await page.locator('.paper svg .vf-stavenote').first().waitFor()
   assert.equal(await page.getByLabel('跟谱速度').inputValue(), '72')
-  await click('曲谱选项')
-  await click('移除曲谱')
-  await click('确认移除曲谱')
-  await page.getByText('已从曲谱库移除，当前仍可预览。').first().waitFor()
-  await click('返回跟谱控制')
+  await click('曲谱库')
+  await click('更多操作 · 小星星变奏曲 · 主题')
+  await click('删除曲谱')
+  await click('确认删除曲谱')
+  await page.getByText(/已删除「小星星变奏曲/).waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('studio.score.resume')), null)
   await click('我的曲谱')
   await waitForSavedCount(0)
+  // The deleted search result must not bring its old bookmarks back into the preview.
   await click('打开入门谱例')
+  await click('书签菜单')
+  assert(await page.getByRole('button', { name: '从书签恢复练习' }).isDisabled())
+  await page.keyboard.press('Escape')
   const preview = page.locator('.score .preview-notice')
   await preview.filter({ hasText: '临时预览' }).waitFor()
   await page.locator('.paper svg .vf-stavenote').first().waitFor()
@@ -265,7 +287,6 @@ export async function scoreSessionSmoke(page, click, shot) {
   await click('录音回放')
   await click('返回演奏')
   await preview.waitFor()
-  await click('曲谱选项')
   await click('用这首谱练唱')
   await click('打开演奏练习')
   await preview.waitFor()
@@ -346,13 +367,13 @@ export async function scoreSessionSmoke(page, click, shot) {
   await bounds(4, 6)
 
   // A single silent calibration pitch, no playback. Changing the actual
-  // last-hole layout must change playability without rewriting the source.
-  await click('曲谱选项')
+  // last-hole layout must change playability for written D6, sounding D7.
+  await click('曲谱库')
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '音域校验.musicxml',
     mimeType: 'application/xml',
     buffer: Buffer.from(
-      '<score-partwise><part><measure><attributes><divisions>1</divisions></attributes><note><pitch><step>D</step><octave>7</octave></pitch><duration>1</duration></note></measure></part></score-partwise>',
+      '<score-partwise><part><measure><attributes><divisions>1</divisions></attributes><note><pitch><step>D</step><octave>6</octave></pitch><duration>1</duration></note></measure></part></score-partwise>',
     ),
   })
   const currentNote = page.locator('.cursor .note-detail')

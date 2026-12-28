@@ -10,15 +10,14 @@ import {
   watch,
 } from 'vue'
 import {
-  Mic,
+  ChartNoAxesColumn,
+  ListMusic,
   Volume2,
   AudioLines,
   ChevronLeft,
   ChevronRight,
-  BookOpen,
   FileUp,
   Headphones,
-  Music2,
   Square,
   X,
   Save,
@@ -26,6 +25,8 @@ import {
   FileText,
   ChevronsRight,
 } from '@lucide/vue'
+import FilePicker from './FilePicker.vue'
+import { Metronome, PracticeNotes, ScoreBooks, VoiceMic } from './musicIcons'
 import { vocalCapabilities } from '../learning/vocalNative'
 import { selectedInput } from '../audio'
 import { label } from '../music'
@@ -655,7 +656,7 @@ onBeforeUnmount(() => {
   <section class="vocals" aria-label="歌唱工作区">
     <div class="songbar">
       <div class="picker">
-        <Music2 :size="18" /><select
+        <ScoreBooks :size="20" /><select
           aria-label="演唱曲目"
           :value="song.id"
           :disabled="locked"
@@ -679,7 +680,7 @@ onBeforeUnmount(() => {
         <FileText :size="15" />歌词同步
       </button>
       <button class="tool" :disabled="locked" @click="$emit('score', song)">
-        <BookOpen :size="16" />打开演奏练习
+        <PracticeNotes :size="16" />打开演奏练习
       </button>
     </div>
     <div class="vstage">
@@ -706,7 +707,7 @@ onBeforeUnmount(() => {
           </option>
         </select>
         <label class="tempo"
-          ><input
+          ><Metronome :size="16" /><input
             type="number"
             min="30"
             max="200"
@@ -718,7 +719,7 @@ onBeforeUnmount(() => {
           BPM</label
         >
         <button class="fit" :disabled="locked || hasDraft" @click="open('settings')">
-          <Mic :size="14" />{{ fit ? '音域匹配 ' + fit.fit(shift) + '%' : '音域与输入' }}
+          <VoiceMic :size="16" />{{ fit ? '音域匹配 ' + fit.fit(shift) + '%' : '音域与输入' }}
         </button>
       </div>
       <div class="lane-info">
@@ -749,6 +750,7 @@ onBeforeUnmount(() => {
       </div>
       <VocalLane
         v-if="guide !== 'lyrics' && steps.length"
+        :tonic-octave="song.tonicOctave"
         :steps="steps"
         :bpm="bpm"
         :guide="guide"
@@ -792,7 +794,7 @@ onBeforeUnmount(() => {
       <div class="controls">
         <button class="sing" v-if="phase" @click="cancel"><Square :size="15" />停止</button>
         <button class="sing" v-else :disabled="locked || !phrase" @click="play('sing')">
-          <Mic :size="17" />开始演唱
+          <VoiceMic :size="17" />开始演唱
         </button>
         <button
           :disabled="locked || !phrase"
@@ -804,7 +806,7 @@ onBeforeUnmount(() => {
         <button :disabled="locked || !phrase" @click="play('preview')" title="只试听有权播放的乐谱">
           <Volume2 :size="16" />听示范
         </button>
-        <div class="scope">
+        <div class="scope" role="group" aria-label="演唱范围">
           <button :disabled="locked" :aria-pressed="!all" @click="all = false">单句</button>
           <button :disabled="locked" :aria-pressed="all" @click="all = true">全曲</button>
         </div>
@@ -828,7 +830,7 @@ onBeforeUnmount(() => {
     <div class="under">
       <section class="vcard">
         <div class="card-head">
-          <h2>乐句 <small>{{ phrases.length }}</small></h2>
+          <h2><ListMusic :size="18" />乐句 <small>{{ phrases.length }}</small></h2>
         </div>
         <div class="lines" ref="lineBox">
           <button
@@ -846,7 +848,7 @@ onBeforeUnmount(() => {
       </section>
       <section class="vcard">
         <div class="card-head">
-          <h2>本次演唱</h2>
+          <h2><ChartNoAxesColumn :size="18" />本次演唱</h2>
           <b v-if="songGrade !== null">全曲 {{ songGrade }} 分</b>
         </div>
         <template v-if="currentGrade">
@@ -882,8 +884,11 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template v-else>
-          <p>先听一句，预备两拍后再唱。戴耳机可以减少示范音串入麦克风。</p>
-          <p>
+          <p class="guidance">
+            <Headphones :size="16" />先听一句，预备两拍后再唱。戴耳机可以减少示范音串入麦克风。
+          </p>
+          <p class="guidance">
+            <AudioLines :size="16" />
             {{
               record
                 ? '演唱后可回听，确认保存后才写入录音库。'
@@ -893,12 +898,21 @@ onBeforeUnmount(() => {
         </template>
       </section>
     </div>
-    <dialog ref="modal" class="voice-dialog" @cancel.prevent="close" aria-label="歌唱工具">
+    <dialog
+      ref="modal"
+      class="voice-dialog"
+      :class="{ compact: panel !== 'import' }"
+      @cancel.prevent="close"
+      aria-label="歌唱工具"
+    >
       <p role="alert" class="feedback" v-if="panelError">{{ panelError }}</p>
       <VocalImport v-if="panel === 'import'" :a4="a4" @close="close" @save="storeSong" />
       <div v-else-if="panel" class="vform">
         <div class="card-head">
           <h2>
+            <VoiceMic v-if="panel === 'settings'" :size="18" />
+            <FileText v-else-if="panel === 'lyrics'" :size="18" />
+            <ListMusic v-else :size="18" />
             {{
               {
                 settings: '音域与输入',
@@ -910,83 +924,86 @@ onBeforeUnmount(() => {
           <button aria-label="关闭歌唱工具" @click="close"><X :size="17" /></button>
         </div>
         <template v-if="panel === 'settings'">
-          <div class="vocal-bounds">
-            舒适音区
-            <select v-model="low" aria-label="舒适最低音">
-              <option v-for="n in rangeNotes.filter((n) => n <= high)" :key="n" :value="n">
-                {{ label(n) }}
-              </option>
-            </select>
-            至
-            <select v-model="high" aria-label="舒适最高音">
-              <option v-for="n in rangeNotes.filter((n) => n >= low)" :key="n" :value="n">
-                {{ label(n) }}
-              </option>
-            </select>
+          <div class="input-settings">
+            <div class="vocal-bounds">
+              <span>舒适音区</span>
+              <select v-model="low" aria-label="舒适最低音">
+                <option v-for="n in rangeNotes.filter((n) => n <= high)" :key="n" :value="n">
+                  {{ label(n) }}
+                </option>
+              </select>
+              至
+              <select v-model="high" aria-label="舒适最高音">
+                <option v-for="n in rangeNotes.filter((n) => n >= low)" :key="n" :value="n">
+                  {{ label(n) }}
+                </option>
+              </select>
+            </div>
+            <p v-if="fit">
+              歌曲原音域　{{ label(fit.min) }} – {{ label(fit.max) }}　·　当前设置覆盖
+              {{ fit.fit(shift) }}% 的演唱时长
+            </p>
+            <div v-if="fit" class="review-tools">
+              <button
+                @click="
+                  recommend();
+                  close()
+                "
+              >
+                采用建议 ·
+                {{
+                  fit.best === 0
+                    ? '原谱八度'
+                    : fit.best === 12
+                      ? '高八度'
+                      : fit.best === -12
+                        ? '低八度'
+                        : (fit.best > 0 ? '+' : '') + fit.best + ' 半音'
+                }}
+              </button>
+            </div>
           </div>
-          <p v-if="fit">
-            歌曲原音域　{{ label(fit.min) }} – {{ label(fit.max) }}　·　当前设置覆盖
-            {{ fit.fit(shift) }}% 的演唱时长
-          </p>
-          <div class="review-tools">
-            <button
-              v-if="fit"
-              @click="
-                recommend();
-                close()
-              "
+          <div class="input-settings">
+            <label
+              ><span>麦克风</span
+              ><select v-model="selectedInput" aria-label="演唱输入设备">
+                <option value="">系统默认</option>
+                <option v-for="(d, i) in devices" :value="d.deviceId" :key="d.deviceId">
+                  {{ d.label || '输入 ' + (i + 1) }}
+                </option>
+              </select></label
             >
-              采用建议 ·
-              {{
-                fit.best === 0
-                  ? '原谱八度'
-                  : fit.best === 12
-                    ? '高八度'
-                    : fit.best === -12
-                      ? '低八度'
-                      : (fit.best > 0 ? '+' : '') + fit.best + ' 半音'
-              }}
-            </button>
+            <label v-if="tinyAvailable"
+              ><span>实时音高</span>
+              <select v-model="autoPitch" aria-label="演唱音高检测">
+                <option :value="true">自动 · CREPE Tiny + Pitchy</option>
+                <option :value="false">轻量 · Pitchy</option>
+              </select>
+            </label>
+            <p v-else>实时音高使用本机 Pitchy 检测。</p>
+            <label
+              ><span>延迟补偿</span>
+              <input
+                type="number"
+                aria-label="演唱延迟补偿"
+                min="0"
+                max="500"
+                :value="lag"
+                @change="setDelay"
+              />
+              ms
+            </label>
+            <p>可在「录音回放」测量设备延迟。自由八度仅折叠音高偏差，显示实际演唱音高。</p>
           </div>
-          <label
-            >麦克风<select v-model="selectedInput" aria-label="演唱输入设备">
-              <option value="">系统默认</option>
-              <option v-for="(d, i) in devices" :value="d.deviceId" :key="d.deviceId">
-                {{ d.label || '输入 ' + (i + 1) }}
-              </option>
-            </select></label
-          >
-          <label v-if="tinyAvailable"
-            >实时音高
-            <select v-model="autoPitch" aria-label="演唱音高检测">
-              <option :value="true">自动 · CREPE Tiny + Pitchy</option>
-              <option :value="false">轻量 · Pitchy</option>
-            </select>
-          </label>
-          <p v-else>实时音高使用本机 Pitchy 检测。</p>
-          <label
-            >延迟补偿
-            <input
-              type="number"
-              aria-label="演唱延迟补偿"
-              min="0"
-              max="500"
-              :value="lag"
-              @change="setDelay"
-            />
-            ms
-          </label>
-          <p>可在「录音回放」测量设备延迟。自由八度仅折叠音高偏差，显示实际演唱音高。</p>
         </template>
         <template v-else-if="panel === 'lyrics'">
           <p>导入或粘贴有权使用的 LRC 歌词。逐行时间会自动分句，带字词时间的增强 LRC 支持逐字高亮。</p>
-          <label class="file"
-            >导入 LRC<input
-              type="file"
-              accept=".lrc,.txt"
-              aria-label="导入歌词文件"
-              @change="(e) => readFile(e, 'lyrics')"
-          /></label>
+          <FilePicker
+            label="导入 LRC"
+            accept=".lrc,.txt"
+            aria-label="导入歌词文件"
+            @change="(e) => readFile(e, 'lyrics')"
+          />
           <textarea
             aria-label="同步歌词"
             maxlength="200000"
@@ -1004,7 +1021,7 @@ onBeforeUnmount(() => {
               aria-label="歌词偏移"
           /></label>
           <div class="review-tools">
-            <button @click="applyLyrics">应用歌词</button
+            <button class="primary" @click="applyLyrics">应用歌词</button
             ><button
               @click="
                 scratch = '';
@@ -1067,12 +1084,12 @@ onBeforeUnmount(() => {
 .picker {
   flex: 1;
   min-width: 0;
-  gap: 6px;
+  gap: 3px;
 }
 .picker > svg {
   color: var(--green);
 }
-.picker select {
+.vocals .picker select {
   min-width: 0;
   max-width: 100%;
   font-size: 18px;
@@ -1080,16 +1097,19 @@ onBeforeUnmount(() => {
   padding: 6px;
   line-height: 1.35;
   border: 0;
+  border-radius: var(--control-radius);
   text-overflow: ellipsis;
   background: transparent;
+}
+.vocals .picker select:enabled:hover {
+  background: var(--surface);
 }
 .tool,
 .controls button,
 .vcard button,
 .vform button,
 .draft button,
-.fit,
-.vform .file {
+.fit {
   font-size: 13px;
   font-weight: 550;
   white-space: nowrap;
@@ -1098,9 +1118,15 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 8px 11px;
-  border-radius: 9px;
+  min-height: var(--control-height);
+  border-radius: var(--control-radius);
   color: var(--ink);
   background: var(--surface);
+}
+.songbar .tool {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
 }
 .file {
   position: relative;
@@ -1115,12 +1141,13 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 .file:focus-within {
-  outline: 2px solid var(--accent);
+  outline: var(--focus);
+  outline-offset: 2px;
 }
 .disabled {
   opacity: 0.55;
 }
-.vocals .tool:hover,
+.vocals .tool:hover:not(:disabled, .disabled),
 .vcard button:hover:enabled,
 .vform button:hover:enabled,
 .draft button:hover:enabled,
@@ -1134,7 +1161,8 @@ onBeforeUnmount(() => {
 .draft {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 17px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
   min-width: 0;
 }
@@ -1148,23 +1176,24 @@ onBeforeUnmount(() => {
 .vform select,
 .vform input[type='number'] {
   font-size: 13px;
-  height: 32px;
+  height: var(--control-height);
   padding: 5px 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: var(--control-radius);
+  background: var(--field);
   color: var(--ink);
 }
 .options .tempo {
-  gap: 0;
+  color: var(--muted);
+  gap: 4px;
   font-size: 12px;
 }
-.tempo input {
+.options .tempo input {
   font: inherit;
   font-size: 13px;
   width: 50px;
   background: transparent;
-  color: inherit;
+  color: var(--ink);
   border: none;
 }
 .fit {
@@ -1233,6 +1262,11 @@ onBeforeUnmount(() => {
 .lyric-band button {
   padding: 6px;
   color: #aaa6bf;
+  border-radius: var(--control-radius);
+}
+.lyric-band button:enabled:hover {
+  background: #ffffff14;
+  color: white;
 }
 .lyric-band strong {
   display: block;
@@ -1284,25 +1318,30 @@ onBeforeUnmount(() => {
 }
 .controls .sing {
   background: var(--green);
-  color: var(--panel);
+  color: var(--on-primary);
   min-width: 108px;
 }
 .controls button.sing:hover:enabled {
   background: var(--accent);
-  color: var(--panel);
+  color: var(--on-primary);
 }
 .scope {
   gap: 2px;
   background: var(--surface);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
+  padding: 3px;
 }
-.scope button {
+.controls .scope button {
   background: none;
+  padding: 6px 12px;
+  border-radius: 6px;
+  min-height: 28px;
 }
-.scope button[aria-pressed='true'],
+.controls .scope button[aria-pressed='true'],
 .vcard button[aria-pressed='true'] {
   color: var(--green);
-  background: var(--sea);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
 }
 .controls .record {
   margin-left: auto;
@@ -1330,8 +1369,11 @@ onBeforeUnmount(() => {
   font-size: 16px;
 }
 .card-head h2 small {
-  margin-left: 3px;
-  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 550;
 }
 .card-head button {
   padding: 5px 8px;
@@ -1368,6 +1410,17 @@ onBeforeUnmount(() => {
 .lines button[aria-current='true'] {
   background: var(--sea);
   color: var(--green);
+}
+.lines button[aria-current='true'] small {
+  color: inherit;
+}
+.guidance {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.guidance svg {
+  margin-top: 3px;
 }
 .vcard p,
 .vform p {
@@ -1413,7 +1466,7 @@ onBeforeUnmount(() => {
 .draft {
   flex-wrap: wrap;
 }
-.review-tools button:first-child,
+.review-tools button:first-child:not(.primary),
 .draft button {
   background: var(--sea);
   color: var(--green);
@@ -1447,8 +1500,11 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
-  border-radius: 18px;
+  border-radius: var(--radius);
   box-shadow: 0 16px 70px #0004;
+}
+.voice-dialog.compact {
+  width: min(540px, 90vw);
 }
 .voice-dialog::backdrop {
   background: #080913a3;
@@ -1459,15 +1515,53 @@ onBeforeUnmount(() => {
   gap: 12px;
   min-width: 0;
 }
-.vform .file {
+.vform .file-picker {
   justify-self: start;
+}
+.vform .card-head {
+  margin-bottom: 2px;
+}
+.vform .card-head button {
+  color: var(--muted);
+  background: transparent;
+}
+.input-settings {
+  display: grid;
+  gap: 10px;
+}
+.input-settings + .input-settings {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.input-settings span {
+  width: 68px;
+  flex: none;
+  color: var(--muted);
+}
+.input-settings p {
+  font-size: 12px;
+  margin: 0;
+}
+.input-settings select {
+  flex: 1;
+  min-width: 0;
+}
+.input-settings input {
+  width: 84px;
+}
+.input-settings .review-tools {
+  justify-content: flex-end;
+}
+.vform .review-tools .primary {
+  background: var(--green);
+  color: var(--on-primary);
 }
 .vform textarea {
   padding: 13px;
   border: 1px solid var(--line);
   font: inherit;
-  border-radius: 9px;
-  background: var(--surface);
+  border-radius: var(--control-radius);
+  background: var(--field);
   color: inherit;
   resize: vertical;
   width: 100%;
@@ -1475,9 +1569,6 @@ onBeforeUnmount(() => {
 .vform label,
 .vocal-bounds {
   font-size: 13px;
-}
-.vform select {
-  max-width: 70%;
 }
 @media (max-width: 1100px) {
   .tool,
@@ -1490,7 +1581,7 @@ onBeforeUnmount(() => {
   .controls .sing {
     min-width: 88px;
   }
-  .picker select {
+  .vocals .picker select {
     font-size: 15px;
   }
   .options,

@@ -209,7 +209,6 @@ export async function vocalSmoke(page, click, shot) {
   await page.locator('.score-title h2').filter({ hasText: '单音验证' }).waitFor()
   // A specific score takes precedence over an old singing selection.
   await page.evaluate(() => localStorage.setItem('studio.vocal.last', 'edition-mozart'))
-  await click('曲谱选项')
   await click('用这首谱练唱')
   await idle()
   assert.match(await select.locator('option:checked').innerText(), /单音验证/)

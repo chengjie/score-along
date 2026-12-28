@@ -12,12 +12,13 @@ import { vReference } from '../referencePress'
 import {
   ArrowUp,
   ArrowDown,
-  Piano,
   Guitar,
   ArrowRight,
+  PenLine,
   CircleHelp,
   Keyboard as KeyboardIcon,
 } from '@lucide/vue'
+import { Harmonica as HarmonicaIcon, PianoKeys } from './musicIcons'
 import LightField from './LightField.vue'
 import Harmonica from './Harmonica.vue'
 import type { KeyLights } from '../learning/instruments'
@@ -51,6 +52,7 @@ function holeHint(hole: number, draw: boolean) {
   return reedText(reed) + ' · ' + label(harp(reed, props.topD))
 }
 const emit = defineEmits<{
+  compose: []
   atlas: []
   swap: [index: number]
   pick: [r: Reed]
@@ -67,19 +69,7 @@ const emit = defineEmits<{
       :aria-pressed="instrument === i"
       @click="emit('swap', i)"
     >
-      <svg
-        v-if="i === 0"
-        width="22"
-        height="20"
-        viewBox="0 0 24 20"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-      >
-        <rect x="1.5" y="4" width="20" height="12" rx="2" />
-        <path d="M2 8H21M5 10V13M9 10V13M13 10V13M17 10V13M22 10H24" />
-      </svg>
-      <component v-else :is="i === 1 ? Piano : Guitar" />{{ name }}
+      <component :is="[HarmonicaIcon, PianoKeys, Guitar][i]" />{{ name }}
     </button>
     <button v-if="instrument === 0" class="drill-link" @click="emit('atlas')">
       音符对照 <ArrowRight :size="15" />
@@ -87,6 +77,7 @@ const emit = defineEmits<{
     <button v-else class="drill-link" @click="jump">
       {{ instrument === 1 ? 'MIDI 跟谱' : '调音与和弦' }} <ArrowRight :size="15" />
     </button>
+    <button @click="emit('compose')"><PenLine :size="16" />用这件乐器创作</button>
   </div>
   <section class="panel instrument" :class="{ inhale: !instrument && reed.draw }">
     <div class="stage">

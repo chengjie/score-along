@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, watch } from 'vue'
-import { Metronome, VolumeX, ChevronDown, X, Headphones } from '@lucide/vue'
+import { Metronome } from './musicIcons'
+import { VolumeX, ChevronDown, X, Headphones } from '@lucide/vue'
 import { clicks, defaultClickVolume, divisions, type Rhythm } from '../learning/scorePlayback'
 import type { MeterBeat } from '../learning/scoreMeter'
 const rhythm = defineModel<Rhythm>({ required: true })

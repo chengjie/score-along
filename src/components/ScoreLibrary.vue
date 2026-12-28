@@ -7,6 +7,8 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  Disc3,
+  Ellipsis,
   Eye,
   FileUp,
   Files,
@@ -15,14 +17,19 @@ import {
   ListChecks,
   Music2,
   PencilLine,
+  Plus,
   Repeat2,
   ScanLine,
   Search,
   Star,
   X,
 } from '@lucide/vue'
-import { readScore, type Sheet } from '../learning/scoreFiles'
-import type { EditorSource } from './ScoreEditor.vue'
+import { readScore, sheetFromPart, type Sheet } from '../learning/scoreFiles'
+import { NumberScore, ScoreBooks } from './musicIcons'
+import LibraryActions from './LibraryActions.vue'
+import LibraryDrafts from './LibraryDrafts.vue'
+import { compositionDrafts, type Composition } from '../learning/composition'
+import { importEditorDraft } from '../learning/compositionLegacy'
 import Repertoire from './Repertoire.vue'
 import RepertoireCard from './RepertoireCard.vue'
 import ScoreGrade from './ScoreGrade.vue'
@@ -31,18 +38,23 @@ import { stages } from '../learning/repertoire'
 import { libraryKeys } from '../learning/libraryKeys'
 import {
   filterEntries,
+  draftTime,
+  draftTitle,
+  libraryDrafts,
   initialFilters,
   keyName,
   libraryEntries,
   meter,
   rangeError,
   scoreGrade,
+  type LibraryEntry,
   type LibraryFilters,
 } from '../learning/scoreLibrary'
 
 const VocalImport = defineAsyncComponent(() => import('./VocalImport.vue'))
 const props = defineProps<{
   a4: number
+  topD: boolean
   sheets: Sheet[]
   featured: {
     title: string
@@ -52,14 +64,18 @@ const props = defineProps<{
     markCount?: number
     star?: boolean
   }
-  saveSheets: (changes: Sheet[]) => Promise<void>
+  saveSheets: (changes: Sheet[], previous?: Sheet | null) => Promise<void>
+  deleteSheet: (s: Sheet) => Promise<void>
 }>()
 const emit = defineEmits<{
   resume: []
+  resumeDraft: [id: string]
   openFull: []
   open: [sheet: Sheet]
   bookmarks: [sheet: Sheet]
-  edit: [source?: EditorSource]
+  edit: [sheet: Sheet]
+  create: [action: 'scan' | 'numbers']
+  compose: [sheet?: Sheet]
   read: [e: Event]
 }>()
 const filters = defineModel<LibraryFilters>('filters', { required: true })
@@ -74,25 +90,66 @@ watch(grid, (value) => {
     // Keep the current layout usable even if the WebView cannot persist it.
   }
 })
-const quick = shallowRef<{ sheet: Sheet; trigger: HTMLElement }>()
-function peek(sheet: Sheet, event: Event) {
-  if (event.currentTarget instanceof HTMLElement) quick.value = { sheet, trigger: event.currentTarget }
+const quick = shallowRef<{ id: string; trigger: HTMLElement }>()
+const previewEntry = computed(
+  () => quick.value && entries.value.find((entry) => entry.sheet.id === quick.value?.id),
+)
+function peek(entry: LibraryEntry, event: Event) {
+  if (event.currentTarget instanceof HTMLElement)
+    quick.value = { id: entry.sheet.id, trigger: event.currentTarget }
 }
-function finishPeek(open = false) {
+function finishPeek(action?: 'open' | 'edit' | 'compose') {
   const target = quick.value
-  if (!target) return
+  const entry = previewEntry.value
+  if (!target || !entry) return
   quick.value = undefined
-  if (open) emit('open', target.sheet)
-  else void nextTick(() => target.trigger.focus({ preventScroll: true }))
+  if (action === 'open') emit('open', entry.sheet)
+  else if (action === 'edit') emit('edit', entry.sheet)
+  else if (action === 'compose') emit('compose', entry.sheet)
+  else
+    void nextTick(() => {
+      if (target.trigger.isConnected) target.trigger.focus({ preventScroll: true })
+      else resetFocus()
+    })
+}
+function resetFocus() {
+  document.querySelector<HTMLInputElement>('.score-library .search input')?.focus()
 }
 const batchBusy = ref(false)
-const batchStatus = ref('')
+const batchStatus = ref(importEditorDraft())
+const actions = ref<InstanceType<typeof LibraryActions>>()
+const showingDrafts = ref(false)
+const localDrafts = shallowRef<Composition[]>([])
+function loadDrafts() {
+  try {
+    localDrafts.value = compositionDrafts()
+  } catch {
+    batchStatus.value = '无法读取本机草稿，请检查存储权限。'
+  }
+}
+loadDrafts()
+const drafts = computed(() => libraryDrafts(localDrafts.value, props.sheets))
+const activeDrafts = computed(
+  () => new Set(drafts.value.flatMap(({ sheet, stale }) => (sheet && !stale ? [sheet.id] : []))),
+)
+const recent = computed(() => drafts.value[0]?.draft)
+function switchCollection(tab: 'all' | 'favorites' | 'drafts') {
+  if (tab === 'drafts') {
+    endSelection()
+    loadDrafts()
+    showingDrafts.value = true
+  } else {
+    showingDrafts.value = false
+    graded.value = tab === 'all'
+  }
+}
+
 async function importGroup(e: Event) {
   const el = e.target as HTMLInputElement,
     files = Array.from(el.files ?? [])
   el.value = ''
   if (!files.length || batchBusy.value) return
-  graded.value = true
+  switchCollection('all')
   endSelection()
   batchStatus.value = '正在导入 ' + files.length + ' 份曲谱…'
   if (files.length > 50) {
@@ -105,18 +162,11 @@ async function importGroup(e: Event) {
   try {
     for (const f of files) {
       try {
-        const [p, ...parts] = await readScore(f)
+        const parts = await readScore(f)
         add.push({
-          id: crypto.randomUUID(),
-          kind: 'sheet',
+          ...sheetFromPart(f.name, parts, 0),
           name: f.name,
-          time: Date.now(),
-          steps: p.steps,
-          bpm: p.bpm,
           category: '批量导入',
-          marks: [],
-          star: false,
-          parts,
         })
       } catch {
         fail.push(f.name)
@@ -157,6 +207,9 @@ const managing = ref(false)
 const selected = ref(new Set<string>())
 const entries = computed(() => libraryEntries(props.sheets))
 const favorites = computed(() => props.sheets.filter((s) => s.star))
+const categorySuggestions = computed(() => [
+  ...new Set([...stages, ...props.sheets.map((sheet) => sheet.category).filter(Boolean)]),
+])
 const categories = computed(() => {
   const choices = new Set(graded.value ? stages : [])
   for (const s of graded.value ? props.sheets : favorites.value) choices.add(s.category || '未分类')
@@ -180,6 +233,7 @@ watch(results, () => {
 watch(
   graded,
   () => {
+    showingDrafts.value = false
     endSelection()
     resetFilters()
     batchStatus.value = ''
@@ -216,6 +270,7 @@ function openFile(e: Event) {
   } else if (file.type.startsWith('audio/') && !/\.midi?$/i.test(file.name)) {
     batchStatus.value = '请从「导入曲谱」选择「从音频提取旋律」。'
   } else {
+    showingDrafts.value = false
     batchStatus.value = ''
     emit('read', e)
     return
@@ -253,7 +308,7 @@ async function saveMelody(sheet: Sheet) {
     batchBusy.value = false
   }
   closeAudio()
-  graded.value = true
+  switchCollection('all')
   resetFilters()
   emit('open', sheet)
 }
@@ -312,15 +367,6 @@ function source(s: Sheet) {
 <template>
   <Teleport defer to="#score-actions">
     <div class="file-actions">
-      <button
-        class="soft"
-        :disabled="batchBusy"
-        aria-label="简谱与五线谱编辑"
-        title="简谱与五线谱编辑"
-        @click="emit('edit')"
-      >
-        <PencilLine :size="15" />曲谱编辑
-      </button>
       <div class="import-options" ref="options" @keydown.esc.stop.prevent="dismissMenu">
         <button
           ref="trigger"
@@ -334,37 +380,38 @@ function source(s: Sheet) {
           <FileUp :size="16" />导入曲谱<ChevronDown :size="15" />
         </button>
         <div class="file-menu" v-if="menu" role="group" aria-label="选择导入方式">
-          <strong>你手里有什么材料？</strong>
+          <strong>选择导入方式</strong>
           <button @click="chooseFiles(false)">
-            <FileUp :size="18" /><span
-              >打开曲谱文件<small>MusicXML、MXL 或 MIDI，先预览再保存</small></span
-            >
+            <FileUp :size="18" /><span>打开曲谱文件<small>MusicXML、MXL、MIDI，预览后保存</small></span>
           </button>
-          <button @click="emit('edit', 'scan')">
+          <button @click="emit('create', 'scan')">
             <ScanLine :size="18" /><span
-              >识别五线谱图片或 PDF<small>单声部印刷谱，支持 PNG、JPG，PDF 仅限 Mac 版</small></span
+              >识别五线谱图片或 PDF<small>单声部印刷谱，支持 PNG、JPG 和 PDF（Mac 版）</small></span
             >
           </button>
-          <button @click="emit('edit', 'numbers')">
-            <PencilLine :size="18" /><span
+          <button @click="emit('create', 'numbers')">
+            <NumberScore :size="18" /><span
               >输入简谱<small>手动输入或粘贴数字简谱，不支持简谱照片</small></span
             >
           </button>
           <button @click="openAudio">
             <AudioLines :size="18" /><span
-              >从音频提取旋律<small>从歌曲或清唱录音中提取主唱单声部，核对后保存</small></span
+              >从音频提取旋律<small>提取歌曲或清唱录音中的主唱声部</small></span
             >
           </button>
           <div class="batch">
             <button @click="chooseFiles(true)">
               <Files :size="18" /><span
-                >批量导入曲谱文件<small>MusicXML、MXL 或 MIDI，最多 50 份，直接入库</small></span
+                >批量导入曲谱文件<small>MusicXML、MXL、MIDI，最多 50 份直接入库</small></span
               >
             </button>
           </div>
           <small>请只导入有权使用的材料。</small>
         </div>
       </div>
+      <button class="new-score" :disabled="batchBusy" @click="emit('compose')">
+        <Plus :size="16" />新建曲谱
+      </button>
       <input
         hidden
         ref="single"
@@ -388,222 +435,321 @@ function source(s: Sheet) {
     <p v-if="audioError" role="alert">{{ audioError }}</p>
     <VocalImport v-if="analyzing" :a4="a4" :inert="batchBusy" @close="closeAudio" @save="saveMelody" />
   </dialog>
-  <ScoreQuickLook v-if="quick" :sheet="quick.sheet" @close="finishPeek()" @open="finishPeek(true)" />
+  <ScoreQuickLook
+    v-if="previewEntry"
+    :sheet="previewEntry.sheet"
+    :local="previewEntry.local"
+    @introduce="actions?.show(previewEntry, false, true)"
+    @close="finishPeek()"
+    @open="finishPeek('open')"
+    @edit="finishPeek('edit')"
+    @compose="finishPeek('compose')"
+  />
   <div class="score-library">
+    <LibraryActions
+      ref="actions"
+      :categories="categorySuggestions"
+      :save-sheets="saveSheets"
+      :delete-sheet="deleteSheet"
+      @copy="emit('compose', $event)"
+      @message="batchStatus = $event"
+    />
     <div class="collections" role="group" aria-label="曲谱来源">
-      <button class="my-scores" :aria-pressed="!graded" @click="graded = false">
-        我的收藏 <span aria-hidden="true">{{ favorites.length }}</span>
+      <button :aria-pressed="!showingDrafts && graded" @click="switchCollection('all')">
+        <ScoreBooks :size="18" />全部曲谱 <span aria-hidden="true">{{ entries.length }}</span>
       </button>
-      <button :aria-pressed="graded" @click="graded = true">
-        分级曲库 <span aria-hidden="true">{{ entries.length }}</span>
+      <button
+        class="my-scores"
+        :aria-pressed="!showingDrafts && !graded"
+        @click="switchCollection('favorites')"
+      >
+        <Star :size="16" />我的收藏 <span aria-hidden="true">{{ favorites.length }}</span>
       </button>
-      <small v-if="!managing && results.length">方向键选曲 · 空格预览</small>
+      <button :aria-pressed="showingDrafts" @click="switchCollection('drafts')">
+        <PencilLine :size="16" />草稿 <span aria-hidden="true">{{ drafts.length }}</span>
+      </button>
+      <small v-if="!showingDrafts && !managing && results.length"
+        ><kbd>方向键</kbd>选曲 <kbd>空格</kbd>预览 <kbd>回车</kbd>打开</small
+      >
     </div>
     <div v-if="batchStatus" class="message" role="status">
       <span>{{ batchStatus }}</span>
       <button aria-label="关闭曲库提示" @click="batchStatus = ''"><X :size="15" /></button>
     </div>
-    <section v-if="!managing && !filters.query.trim() && (graded || featured.star)" class="launch">
-      <div class="art" aria-hidden="true" v-once>
-        <svg viewBox="0 0 600 124" preserveAspectRatio="none">
-          <path
-            v-for="i in 26"
-            :key="i"
-            :d="
-              'M0 ' +
-              (62 + i * 1.7) +
-              ' C165 ' +
-              (168 - i * 6) +
-              ',190 ' +
-              (-130 + i * 6) +
-              ',335 ' +
-              (53 + i * 2.2) +
-              ' S500 ' +
-              (164 - i * 4) +
-              ',620 ' +
-              (14 - i * 3)
-            "
-          />
-        </svg>
-        <div class="vinyl"></div>
-      </div>
-      <div class="last">
-        <span :title="featured.label">{{ featured.label }}</span>
-        <h2 :title="featured.title">{{ title(featured.title) }}</h2>
-        <span>{{ featured.detail }}</span>
-      </div>
-      <div class="launch-actions">
-        <button
-          :disabled="batchBusy"
-          :aria-haspopup="featured.markCount && featured.markCount > 1 ? 'dialog' : undefined"
-          @click="emit('resume')"
-        >
-          <Repeat2 v-if="featured.markCount" :size="16" /><BookOpen v-else :size="16" />
-          {{ featured.action }}
-        </button>
-        <button
-          v-if="featured.markCount"
-          class="open-full"
-          :disabled="batchBusy"
-          @click="emit('openFull')"
-        >
-          <BookOpen :size="16" />打开全曲
-        </button>
-      </div>
-    </section>
-    <template v-if="graded || favorites.length">
-      <Repertoire :key="String(graded)" :graded="graded" :categories="categories" v-model="filters">
-        <div v-if="!graded" class="view-mode" role="group" aria-label="收藏展示方式">
-          <button :aria-pressed="!grid" aria-label="紧凑列表" title="紧凑列表" @click="grid = false">
-            <List :size="17" />
-          </button>
-          <button :aria-pressed="grid" aria-label="网格视图" title="网格视图" @click="grid = true">
-            <LayoutGrid :size="16" />
+    <LibraryDrafts
+      v-if="showingDrafts"
+      :drafts="drafts"
+      :disabled="batchBusy"
+      @resume="emit('resumeDraft', $event)"
+      @refresh="loadDrafts"
+      @create="emit('compose')"
+    />
+    <template v-else>
+      <section
+        aria-label="最近使用"
+        v-if="!managing && !filters.query.trim() && (graded || featured.star || recent)"
+        class="recent"
+        :class="{ paired: recent && (graded || featured.star) }"
+      >
+        <div v-if="graded || featured.star" class="launch">
+          <div class="art" aria-hidden="true" v-once>
+            <svg viewBox="0 0 680 140" preserveAspectRatio="none" fill="none">
+              <path
+                v-for="i in 5"
+                :key="i"
+                :transform="`translate(0 ${(i - 3) * 9})`"
+                d="M0 75 Q116 3 226 76 T437 70 Q536 13 688 52"
+                stroke="#d8ccff"
+                opacity=".36"
+              />
+              <path
+                v-for="i in 5"
+                :key="'echo' + i"
+                :transform="`translate(0 ${(i - 3) * 7})`"
+                d="M0 111 C164 192 243 -23 370 35 S501 158 690 100"
+                stroke="#cbafff"
+                opacity=".2"
+              />
+              <g fill="#e5dbff">
+                <ellipse cx="132" cy="56" rx="7" ry="4.8" transform="rotate(-23 132 56)" />
+                <ellipse cx="172" cy="66" rx="7" ry="4.8" transform="rotate(-23 172 66)" />
+                <path d="M137 54V19l42 10v35h-2V36l-38-9v27z" />
+              </g>
+              <g fill="#8df5df">
+                <ellipse cx="211" cy="85" rx="7" ry="4.8" transform="rotate(-23 211 85)" />
+                <path d="M216 83V48h2c1 10 19 13 11 29 2-12-6-12-11-17v23z" />
+              </g>
+            </svg>
+            <div class="vinyl" />
+          </div>
+          <div class="last">
+            <span class="eyebrow" :title="featured.label">
+              <Bookmark v-if="featured.markCount" :size="15" />
+              <Disc3 v-else :size="16" />
+              <span>{{ featured.label }}</span>
+            </span>
+            <h2 :title="featured.title">{{ title(featured.title) }}</h2>
+            <span :title="featured.detail">{{ featured.detail }}</span>
+          </div>
+          <div class="launch-actions">
+            <button
+              :disabled="batchBusy"
+              :aria-haspopup="featured.markCount && featured.markCount > 1 ? 'dialog' : undefined"
+              @click="emit('resume')"
+            >
+              <Repeat2 v-if="featured.markCount" :size="16" /><BookOpen v-else :size="16" />
+              {{ featured.action }}
+            </button>
+            <button
+              v-if="featured.markCount"
+              class="open-full"
+              :disabled="batchBusy"
+              @click="emit('openFull')"
+            >
+              <BookOpen :size="16" />打开全曲
+            </button>
+          </div>
+        </div>
+        <div class="recent-edit" v-if="recent">
+          <div class="last">
+            <span class="eyebrow"><PencilLine :size="15" />最近编辑</span>
+            <h2 :title="draftTitle(recent)">{{ draftTitle(recent) }}</h2>
+            <span>{{ draftTime(recent.modified) }} · {{ recent.music.notes.length }} 个音符</span>
+          </div>
+          <button :disabled="batchBusy" @click="emit('resumeDraft', recent.id)">
+            <PencilLine :size="15" />继续编辑
           </button>
         </div>
-        <button
-          v-if="sheets.length"
-          class="manage"
-          :aria-pressed="managing"
-          @click="managing ? endSelection() : (managing = true)"
+      </section>
+      <template v-if="graded || favorites.length">
+        <Repertoire
+          :key="String(graded)"
+          :graded="graded"
+          :top-d="topD"
+          :categories="categories"
+          v-model="filters"
         >
-          <ListChecks :size="17" />{{ managing ? '完成' : '批量管理' }}
-        </button>
-      </Repertoire>
-      <div v-if="managing" class="tag-tools" @keydown.esc="endSelection">
-        <button
-          :disabled="!results.length"
-          @click="selected = new Set(allSelected ? [] : results.map((e) => e.sheet.id))"
-        >
-          {{ allSelected ? '取消全选' : '全选筛选结果' }}
-        </button>
-        <span>已选 {{ checked.length }} 份</span>
-        <input
-          v-model="tags"
-          aria-label="批量标签"
-          placeholder="标签用逗号隔开"
-          maxlength="100"
-          @keydown.enter.prevent="!$event.isComposing && tagGroup()"
-        />
-        <button :disabled="!checked.length || !labels.length || batchBusy" @click="tagGroup()">
-          添加标签
-        </button>
-        <button :disabled="!checked.length || !labels.length || batchBusy" @click="tagGroup(true)">
-          移除标签
-        </button>
-      </div>
-      <ul
-        v-if="results.length"
-        class="score-list"
-        data-score-collection
-        :class="{ grid: showGrid }"
-        :aria-label="graded ? '分级曲库曲目' : '收藏的曲谱'"
-      >
-        <li
-          v-for="entry in results"
-          :key="entry.sheet.id"
-          :data-grade="scoreGrade(entry)"
-          :class="{ local: entry.local, chosen: managing && selected.has(entry.sheet.id) }"
-        >
+          <div v-if="!graded" class="view-mode" role="group" aria-label="收藏展示方式">
+            <button :aria-pressed="!grid" aria-label="紧凑列表" title="紧凑列表" @click="grid = false">
+              <List :size="17" />
+            </button>
+            <button :aria-pressed="grid" aria-label="网格视图" title="网格视图" @click="grid = true">
+              <LayoutGrid :size="16" />
+            </button>
+          </div>
           <button
-            class="book"
-            data-score-entry
-            :class="{ tile: showGrid }"
-            :title="entry.sheet.name"
-            :aria-pressed="managing ? selected.has(entry.sheet.id) : undefined"
-            :aria-keyshortcuts="managing ? undefined : 'Space'"
-            :disabled="batchBusy"
-            @keydown="libraryKeys($event, managing ? undefined : () => peek(entry.sheet, $event))"
-            @click="managing ? toggleRow(entry.sheet.id) : emit('open', entry.sheet)"
+            v-if="sheets.length"
+            class="manage"
+            :aria-pressed="managing"
+            @click="managing ? endSelection() : (managing = true)"
           >
-            <span v-if="managing" class="check"
-              ><Check v-if="selected.has(entry.sheet.id)" :size="14"
-            /></span>
-            <RepertoireCard
-              v-if="showGrid"
-              :entry="entry"
-              :title="title(entry.sheet.name)"
-              :source="source(entry.sheet)"
-            />
-            <template v-else>
-              <span class="cover">
-                <template v-if="keyName(entry.sheet)">{{ keyName(entry.sheet) }}</template>
-                <Music2 v-else :size="18" />
-              </span>
-              <span class="work">
-                <b>{{ title(entry.sheet.name) }}</b>
-                <span :title="entry.sheet.tags?.join(' · ')">
-                  {{
-                    [
-                      source(entry.sheet),
-                      meter(entry.sheet),
-                      entry.work && entry.sheet.category !== entry.work.grade && entry.sheet.category,
-                      ...(entry.sheet.tags ?? []),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
-                  }}
-                </span>
-              </span>
-              <span class="tempo">{{ Math.round(entry.sheet.bpm) }} BPM</span>
-              <span class="category"><ScoreGrade :entry="entry" /></span>
-            </template>
+            <ListChecks :size="17" />{{ managing ? '完成' : '批量管理' }}
           </button>
-          <template v-if="!managing">
-            <div class="mark-slot">
+        </Repertoire>
+        <div v-if="managing" class="tag-tools" @keydown.esc="endSelection">
+          <button
+            :disabled="!results.length"
+            @click="selected = new Set(allSelected ? [] : results.map((e) => e.sheet.id))"
+          >
+            {{ allSelected ? '取消全选' : '全选筛选结果' }}
+          </button>
+          <span>已选 {{ checked.length }} 份</span>
+          <input
+            v-model="tags"
+            aria-label="批量标签"
+            placeholder="标签用逗号隔开"
+            maxlength="100"
+            @keydown.enter.prevent="!$event.isComposing && tagGroup()"
+          />
+          <button :disabled="!checked.length || !labels.length || batchBusy" @click="tagGroup()">
+            添加标签
+          </button>
+          <button :disabled="!checked.length || !labels.length || batchBusy" @click="tagGroup(true)">
+            移除标签
+          </button>
+        </div>
+        <ul
+          v-if="results.length"
+          class="score-list"
+          data-score-collection
+          :class="{ grid: showGrid }"
+          :aria-label="graded ? '全部曲谱列表' : '收藏的曲谱'"
+        >
+          <li
+            v-for="entry in results"
+            :key="entry.sheet.id"
+            :data-grade="scoreGrade(entry)"
+            :class="{ local: entry.local, chosen: managing && selected.has(entry.sheet.id) }"
+          >
+            <button
+              class="book"
+              data-score-entry
+              :class="{ tile: showGrid }"
+              :title="entry.sheet.name"
+              :aria-description="managing ? undefined : '打开曲谱，开始练习'"
+              :aria-pressed="managing ? selected.has(entry.sheet.id) : undefined"
+              :aria-keyshortcuts="managing ? undefined : 'Space'"
+              :disabled="batchBusy"
+              @keydown="libraryKeys($event, managing ? undefined : () => peek(entry, $event))"
+              @click="managing ? toggleRow(entry.sheet.id) : emit('open', entry.sheet)"
+            >
+              <span v-if="managing" class="check"
+                ><Check v-if="selected.has(entry.sheet.id)" :size="14"
+              /></span>
+              <RepertoireCard
+                v-if="showGrid"
+                :entry="entry"
+                :title="title(entry.sheet.name)"
+                :source="source(entry.sheet)"
+                :draft="activeDrafts.has(entry.sheet.id)"
+              />
+              <template v-else>
+                <span class="cover">
+                  <template v-if="keyName(entry.sheet)">{{ keyName(entry.sheet) }}</template>
+                  <Music2 v-else :size="18" />
+                </span>
+                <span class="work">
+                  <b
+                    ><span v-if="activeDrafts.has(entry.sheet.id)" class="draft-label">有草稿</span
+                    >{{ title(entry.sheet.name) }}</b
+                  >
+                  <span :title="entry.sheet.tags?.join(' · ')">
+                    {{
+                      [
+                        source(entry.sheet),
+                        meter(entry.sheet),
+                        entry.work && entry.sheet.category !== entry.work.grade && entry.sheet.category,
+                        entry.sheet.introduction?.split('\n', 1)[0],
+                        ...(entry.sheet.tags ?? []),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    }}
+                  </span>
+                </span>
+                <span class="tempo">{{ Math.round(entry.sheet.bpm) }} BPM</span>
+                <span class="category"><ScoreGrade :entry="entry" /></span>
+              </template>
+            </button>
+            <template v-if="!managing">
+              <div class="mark-slot">
+                <button
+                  v-if="entry.sheet.marks.length"
+                  class="marks"
+                  :disabled="batchBusy"
+                  :title="'恢复「' + title(entry.sheet.name) + '」的选段、速度和循环设置'"
+                  :aria-label="
+                    '恢复练习 · ' +
+                    title(entry.sheet.name) +
+                    ' · ' +
+                    entry.sheet.marks.length +
+                    ' 个书签'
+                  "
+                  @click="emit('bookmarks', entry.sheet)"
+                >
+                  <Bookmark :size="14" />{{ entry.sheet.marks.length }} 个书签
+                </button>
+              </div>
               <button
-                v-if="entry.sheet.marks.length"
-                class="marks"
+                class="edit"
+                :aria-label="'编辑曲谱 · ' + title(entry.sheet.name)"
+                :title="entry.local ? '编辑曲谱' : '编辑曲谱副本'"
                 :disabled="batchBusy"
-                :title="'恢复「' + title(entry.sheet.name) + '」的选段、速度和循环设置'"
-                :aria-label="
-                  '恢复练习 · ' + title(entry.sheet.name) + ' · ' + entry.sheet.marks.length + ' 个书签'
-                "
-                @click="emit('bookmarks', entry.sheet)"
+                @click="entry.local ? emit('edit', entry.sheet) : emit('compose', entry.sheet)"
               >
-                <Bookmark :size="14" />{{ entry.sheet.marks.length }} 个书签
+                <PencilLine :size="16" aria-hidden="true" />
               </button>
-            </div>
-            <button
-              class="quick-look"
-              aria-haspopup="dialog"
-              :aria-label="'快速预览 · ' + title(entry.sheet.name)"
-              title="快速预览（空格）"
-              :disabled="batchBusy"
-              @click="peek(entry.sheet, $event)"
-            >
-              <Eye :size="17" aria-hidden="true" />
-            </button>
-            <button
-              class="star"
-              :disabled="batchBusy"
-              :aria-label="(entry.sheet.star ? '取消收藏 ' : '收藏 ') + entry.sheet.name"
-              :title="entry.sheet.star ? '取消收藏' : '收藏'"
-              :aria-pressed="entry.sheet.star"
-              @click="favorite(entry.sheet)"
-            >
-              <Star :size="17" :fill="entry.sheet.star ? 'currentColor' : 'none'" />
-            </button>
-          </template>
-        </li>
-      </ul>
-      <div v-else class="empty" role="status">
-        <Search :size="22" /><b>{{ (graded && rangeError(filters)) || '没有匹配的曲谱' }}</b>
-        <button @click="resetFilters">清除筛选</button>
+              <button
+                class="quick-look"
+                aria-haspopup="dialog"
+                :aria-label="'快速预览 · ' + title(entry.sheet.name)"
+                title="快速预览（空格）"
+                :disabled="batchBusy"
+                @click="peek(entry, $event)"
+              >
+                <Eye :size="17" aria-hidden="true" />
+              </button>
+              <button
+                class="star"
+                :disabled="batchBusy"
+                :aria-label="(entry.sheet.star ? '取消收藏 ' : '收藏 ') + entry.sheet.name"
+                :title="entry.sheet.star ? '取消收藏' : '收藏'"
+                :aria-pressed="entry.sheet.star"
+                @click="favorite(entry.sheet)"
+              >
+                <Star :size="17" :fill="entry.sheet.star ? 'currentColor' : 'none'" />
+              </button>
+              <button
+                class="more"
+                :disabled="batchBusy"
+                :aria-label="'更多操作 · ' + title(entry.sheet.name)"
+                title="更多操作"
+                aria-haspopup="dialog"
+                @click="actions?.show(entry, activeDrafts.has(entry.sheet.id))"
+              >
+                <Ellipsis :size="17" />
+              </button>
+            </template>
+          </li>
+        </ul>
+        <div v-else class="empty" role="status">
+          <Search :size="22" /><b>{{ (graded && rangeError(filters)) || '没有匹配的曲谱' }}</b>
+          <button @click="resetFilters">清除筛选</button>
+        </div>
+        <p v-if="graded" class="catalog-note">
+          {{
+            managing
+              ? '批量管理只显示已入库的曲谱。'
+              : '点击曲名开始练习。点铅笔编辑曲谱，点星标加入「我的收藏」。'
+          }}
+        </p>
+      </template>
+      <div v-else class="empty">
+        <Star :size="24" /><b>还没有收藏的曲谱</b>
+        <span>在全部曲谱点星标，即可在这里快速找到常练的曲子。</span>
+        <button @click="graded = true">浏览全部曲谱 <ArrowRight :size="14" /></button>
       </div>
-      <p v-if="graded" class="catalog-note">
-        {{
-          managing
-            ? '批量管理只显示已入库的曲谱。'
-            : '导入的曲谱和内置谱例都在这里。点星标加入「我的收藏」。'
-        }}
-      </p>
     </template>
-    <div v-else class="empty">
-      <Star :size="24" /><b>还没有收藏的曲谱</b>
-      <span>在分级曲库点星标，即可在这里快速找到常练的曲子。</span>
-      <button @click="graded = true">浏览分级曲库 <ArrowRight :size="14" /></button>
-    </div>
   </div>
 </template>
 <style scoped>
@@ -635,21 +781,25 @@ function source(s: Sheet) {
   font-weight: 540;
   white-space: nowrap;
 }
-.soft,
+.new-score,
 .tag-tools input,
 .manage,
 .import-options > button {
-  height: 36px;
-  border-radius: 9px;
+  height: var(--control-height);
+  border-radius: var(--control-radius);
   padding: 0 13px;
 }
-.soft,
+.import-options > button {
+  height: calc(var(--control-height) - 2px);
+}
+.import-options,
 .score-library .tag-tools input {
   color: var(--ink);
-  background: var(--panel);
+  background: var(--field);
   border: var(--rim);
+  box-shadow: var(--shadow-sm);
 }
-.soft:hover,
+.import-options:hover,
 .manage:hover,
 .message button:hover {
   background: var(--surface);
@@ -660,9 +810,15 @@ function source(s: Sheet) {
 }
 .import-options {
   position: relative;
-  border-radius: 9px;
-  color: var(--panel);
+  border-radius: var(--control-radius);
+}
+.new-score {
   background: var(--green);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-sm);
+}
+.new-score:hover {
+  filter: brightness(1.08);
 }
 .import-options > button {
   font-weight: 630;
@@ -681,7 +837,7 @@ function source(s: Sheet) {
   background: var(--panel);
   border: var(--rim);
   color: var(--ink);
-  border-radius: 14px;
+  border-radius: var(--radius);
   box-shadow: 0 12px 40px #08062236;
   padding: 8px;
 }
@@ -701,6 +857,10 @@ function source(s: Sheet) {
   white-space: normal;
 }
 .file-menu svg {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: var(--control-radius);
+  background: var(--sea);
   color: var(--green);
 }
 .file-menu button:hover,
@@ -721,7 +881,8 @@ function source(s: Sheet) {
   padding-top: 5px;
 }
 .file-menu > small {
-  padding: 3px 10px 5px;
+  padding: 6px 10px 4px;
+  border-top: var(--rim);
 }
 .audio-import {
   width: min(840px, 90vw);
@@ -732,7 +893,7 @@ function source(s: Sheet) {
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
-  border-radius: 18px;
+  border-radius: var(--radius);
   box-shadow: 0 16px 70px #0004;
 }
 .audio-import::backdrop {
@@ -744,12 +905,13 @@ function source(s: Sheet) {
 }
 .collections {
   border-bottom: var(--rim);
-  margin-bottom: 16px;
-  gap: 26px;
+  margin-bottom: 18px;
+  gap: 24px;
 }
 .collections button {
-  padding: 0 2px 14px;
-  font-size: 15px;
+  padding: 0 2px 12px;
+  font-size: 14px;
+  font-weight: 520;
   position: relative;
   color: var(--muted);
 }
@@ -765,116 +927,213 @@ function source(s: Sheet) {
 .collections button:hover {
   color: var(--green);
 }
+.collections button[aria-pressed='true'] {
+  font-weight: 620;
+}
 .collections button[aria-pressed='true'] span {
   background: var(--sea);
 }
 .collections button[aria-pressed='true']:after {
   content: '';
   position: absolute;
-  height: 3px;
+  height: 2px;
   border-radius: 4px;
   inset: auto 0 -1px;
   background: var(--green);
 }
+.recent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.recent.paired {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.recent-edit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: var(--rim);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--sea) 55%, var(--panel)), var(--panel));
+  border-radius: var(--radius);
+  padding: 14px 20px;
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.recent-edit .last {
+  flex: 1;
+}
+.recent-edit .last span {
+  color: var(--muted);
+}
+.recent-edit .last span:first-child {
+  color: var(--green);
+}
+.recent-edit .last h2 {
+  color: var(--ink);
+}
+.recent-edit button {
+  flex: none;
+  white-space: nowrap;
+  background: var(--sea);
+  color: var(--green);
+  height: var(--control-height);
+  border-radius: var(--control-radius);
+  padding: 0 14px;
+}
+.recent-edit button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.paired .last h2 {
+  font-size: 17px;
+}
+.paired .last span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.paired .launch .last {
+  flex: 1;
+  margin-right: 10px;
+}
+.paired .vinyl {
+  width: clamp(156px, 18cqw, 210px);
+  right: 44%;
+  top: 62%;
+}
+.paired .art {
+  opacity: 0.68;
+  mask-image: linear-gradient(to right, transparent 6%, #000 48%);
+}
 .launch {
+  min-width: 0;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--radius);
   justify-content: space-between;
-  padding: 14px 21px;
-  margin-bottom: 16px;
+  padding: 20px 26px;
+  min-height: clamp(124px, 16vh, 156px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 66% 120%, #7056ad, transparent 56%),
-    linear-gradient(113deg, #27213f 5%, #3b315d 52%, #30264e);
-  box-shadow: inset 0 0 0 1px #e4deff16;
+    radial-gradient(ellipse 30% 140% at 67% 115%, #7c69d9, transparent),
+    radial-gradient(ellipse 44% 140% at 72% -10%, #7762bd, transparent),
+    linear-gradient(104deg, #242039, #453574 52%, #2c2054);
+  box-shadow:
+    inset 0 0 0 1px #e4deff24,
+    var(--shadow-sm);
 }
 .art {
   position: absolute;
   inset: 0 0 0 auto;
-  width: min(76%, 780px);
+  width: 73%;
   z-index: -1;
-  mask-image: linear-gradient(to right, transparent, #000 38%);
+  mask-image: linear-gradient(to right, transparent, #000 24%);
 }
 .art svg {
   width: 100%;
   height: 100%;
-  fill: none;
-  stroke: #c9b1ff;
-  stroke-width: 0.7;
-  opacity: 0.32;
+  stroke-width: 1;
 }
 .vinyl {
   position: absolute;
-  top: calc(50% - 78px);
-  right: clamp(156px, 19cqw, 240px);
-  width: 222px;
+  top: 58%;
+  right: 45%;
+  width: clamp(192px, 24cqw, 270px);
   aspect-ratio: 1;
   border-radius: 50%;
   background:
-    repeating-radial-gradient(circle, transparent 0 2px, #d1cfff1c 2px 2.8px, transparent 3.1px 4px),
+    repeating-radial-gradient(circle, transparent 0 2px, #d1cfff20 2px 2.8px, transparent 3.1px 4px),
+    repeating-radial-gradient(circle, transparent 0 23px, #07051c66 24px 26px),
     conic-gradient(
-      from 45deg,
-      #131125,
-      #403964 13%,
-      #17132e 25%,
-      #1d1a37 43%,
-      #100d20 52%,
-      #51446b 66%,
-      #211937 78%,
-      #131125
+      from 19deg,
+      #131223,
+      #514d7b 12%,
+      #211c3a 20%,
+      #09091a 35%,
+      #211c3a 53%,
+      #625a83 60%,
+      #211c3a 71%,
+      #0c0a22 84%,
+      #131223
     );
   box-shadow:
-    inset 0 0 0 2px #14101f,
-    inset 0 0 0 3px #d2bffc33,
-    0 8px 30px #0b071c66;
-  transform: rotate(15deg);
+    inset 0 0 0 3px #14101f,
+    inset 0 0 0 4px #d2bffc55,
+    0 0 0 1px #ebddff36,
+    0 10px 28px #0a051b94;
+  transform: translate(50%, -50%);
 }
 .vinyl:before,
 .vinyl:after {
   content: '';
   position: absolute;
-  inset: 32%;
+  inset: 31%;
   border-radius: 50%;
-  background: linear-gradient(135deg, #edcbff, #b699f7 40%, #816ada);
+  background:
+    linear-gradient(
+      152deg,
+      transparent 48%,
+      #fff2 48% 51%,
+      transparent 51% 58%,
+      #fff2 58% 61%,
+      transparent 61%
+    ),
+    linear-gradient(135deg, #f2d4ff, #b398f9 42%, #7861cd);
   box-shadow:
-    0 0 0 6px #110e20,
-    0 0 0 7px #d2bffc36,
+    0 0 0 5px #120f22,
+    0 0 0 6px #d2bffc36,
     inset 0 0 0 3px #eedcff2e;
 }
 .vinyl:after {
   inset: 48%;
-  background: #25203b;
+  background: #19152a;
   box-shadow:
-    0 0 0 2px #fff3,
-    0 0 0 13px #cebaff46,
-    0 0 0 14px #e4ddff66;
+    0 0 0 2px #fff4,
+    0 0 0 13px #cebaff55,
+    0 0 0 14px #e4ddff66,
+    0 0 0 27px #ccbfff22,
+    0 0 0 28px #e4ddff55;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vinyl {
+    transition: transform 800ms cubic-bezier(0.16, 0.78, 0.24, 1);
+  }
+  .launch:has(button:enabled:is(:hover, :focus-visible)) .vinyl {
+    transform: translate(50%, -50%) rotate(30deg);
+  }
 }
 .last {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 5px;
-  width: 52%;
+  gap: 6px;
+  width: 38%;
 }
-.last span {
+.last > span {
   overflow-wrap: anywhere;
   color: #ded7f6;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.last span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #d4c1ff;
+.last .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #a0f3df;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
 }
 .last h2 {
-  font-size: 20px;
-  line-height: 1.45;
+  font-size: clamp(20px, 2.5cqw, 26px);
+  line-height: 1.4;
   font-weight: 650;
+}
+.last .eyebrow span,
+.last h2 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -886,11 +1145,11 @@ function source(s: Sheet) {
 }
 .launch button {
   white-space: nowrap;
-  background: #efe9ff;
+  background: #f4f0ff;
   color: #312452;
-  border-radius: 10px;
-  padding: 0 16px;
-  height: 36px;
+  border-radius: var(--control-radius);
+  padding: 0 15px;
+  height: var(--control-height);
   font-weight: 620;
   box-shadow: 0 4px 14px #15112b24;
 }
@@ -911,20 +1170,31 @@ function source(s: Sheet) {
 }
 .collections small {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   padding-bottom: 12px;
   color: var(--muted);
   font-size: 12px;
+}
+.collections kbd {
+  background: var(--field);
+  border: var(--rim);
+  box-shadow: var(--shadow-sm);
+  font-size: 11px;
+  padding: 1px 5px;
+  margin-left: 7px;
 }
 .view-mode {
   display: flex;
   background: var(--panel);
   border: var(--rim);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   padding: 2px;
   margin-left: auto;
 }
 .view-mode button {
-  height: 30px;
+  height: calc(var(--control-height) - 6px);
   width: 34px;
   border-radius: 6px;
 }
@@ -948,7 +1218,7 @@ function source(s: Sheet) {
   margin-left: 0;
 }
 .catalog-note {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   font-size: 12px;
   color: var(--muted);
 }
@@ -980,7 +1250,7 @@ function source(s: Sheet) {
 .score-list {
   background: var(--panel);
   border: var(--rim);
-  border-radius: 14px;
+  border-radius: var(--radius);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -990,7 +1260,7 @@ function source(s: Sheet) {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 12px;
+  border-radius: var(--radius);
   min-width: 0;
   margin: 0;
   padding-right: 10px;
@@ -1043,7 +1313,7 @@ function source(s: Sheet) {
   padding: 8px 14px;
   gap: 12px;
   text-align: left;
-  border-radius: 12px;
+  border-radius: inherit;
   color: var(--muted);
   font-weight: 450;
 }
@@ -1056,7 +1326,7 @@ function source(s: Sheet) {
   display: grid;
   place-items: center;
   width: 36px;
-  height: 36px;
+  height: var(--control-height);
   font-size: 16px;
   font-weight: 620;
   flex: none;
@@ -1071,7 +1341,7 @@ function source(s: Sheet) {
   gap: 2px;
 }
 .work b,
-.work span {
+.work > span {
   display: block;
   white-space: nowrap;
   overflow: hidden;
@@ -1114,14 +1384,27 @@ function source(s: Sheet) {
 .score-list .marks:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+.work .draft-label {
+  color: var(--green);
+  font-size: 11px;
+  margin-right: 6px;
+  background: var(--sea);
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.more,
+.edit,
 .quick-look,
 .star {
+  flex: none;
   color: var(--muted);
   position: relative;
   width: 32px;
   height: 32px;
   border-radius: 8px;
 }
+.more:hover,
+.edit:hover,
 .quick-look:hover,
 .star:hover {
   background: var(--surface);
@@ -1134,7 +1417,7 @@ function source(s: Sheet) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 12px;
+  gap: 14px;
   border: 0;
   background: none;
 }
@@ -1143,42 +1426,53 @@ function source(s: Sheet) {
   border: var(--rim);
   padding: 0;
   align-items: stretch;
+  box-shadow: var(--shadow-sm);
 }
-.grid li[data-grade]:not(.chosen, :hover) {
-  background-image: linear-gradient(
-    120deg,
-    color-mix(in srgb, var(--grade-ink) 8%, transparent),
-    transparent 65%
-  );
-  border-color: color-mix(in srgb, var(--grade-ink) 20%, var(--line));
-}
-.grid li:hover {
+.grid li:is(:hover, :focus-within) {
   border-color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .grid li {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .grid li:hover {
+    box-shadow: 0 4px 12px #1a163c14;
+  }
 }
 .score-list .tile {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding: 11px 16px 14px;
+  padding: 15px 17px;
   align-content: start;
 }
-.grid :is(.mark-slot, .star, .quick-look, .check) {
+.grid .more {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+}
+.grid :is(.mark-slot, .star, .quick-look, .edit, .check) {
   position: absolute;
 }
-.grid .star,
-.grid .quick-look {
-  top: 7px;
-  right: 8px;
+.grid :is(.star, .quick-look, .edit) {
+  top: 11px;
+  right: 10px;
 }
 .grid .quick-look {
-  right: 41px;
+  right: 43px;
+}
+.grid .edit {
+  right: 76px;
 }
 .grid .mark-slot {
   right: 10px;
-  top: 63px;
+  top: 73px;
   justify-content: flex-end;
 }
 .grid .check {
-  top: 15px;
+  top: 18px;
   right: 16px;
 }
 @container library (min-width: 840px) {
@@ -1200,7 +1494,7 @@ function source(s: Sheet) {
   border-radius: 5px;
 }
 .chosen .check {
-  color: var(--panel);
+  color: var(--on-primary);
   background: var(--green);
   border-color: var(--green);
 }
@@ -1208,10 +1502,19 @@ function source(s: Sheet) {
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 35px;
+  padding: 56px 20px;
   color: var(--muted);
-  border: 1px dashed var(--line);
-  border-radius: 14px;
+  border: var(--rim);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.empty > svg {
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: var(--sea);
+  color: var(--green);
+  padding: 14px;
+  margin-bottom: 4px;
 }
 .empty b {
   color: var(--ink);
@@ -1219,29 +1522,63 @@ function source(s: Sheet) {
 }
 .empty button {
   color: var(--green);
-  padding: 4px 8px;
+  padding: 8px 12px;
+  border-radius: var(--control-radius);
+}
+.empty button:hover {
+  background: var(--sea);
 }
 @container library (max-width:790px) {
-  .launch {
-    padding: 12px 18px;
+  .launch,
+  .recent-edit {
+    padding: 14px 18px;
+    min-height: 104px;
+  }
+  .recent {
     margin-bottom: 14px;
   }
-  .vinyl {
-    right: 136px;
-    width: 178px;
-    top: calc(50% - 68px);
+  .paired .launch button,
+  .paired .recent-edit button {
+    padding: 0 10px;
   }
-  .last {
-    width: 49%;
+  .paired .vinyl {
+    right: 42%;
+  }
+  .paired .art {
+    mask-image: linear-gradient(to right, transparent 20%, #000 80%);
+  }
+  .mark-slot:empty {
+    width: 0;
+  }
+  .score-list:not(.grid) .tempo {
+    display: none;
+  }
+  .vinyl {
+    right: 50%;
+    width: 22cqw;
+  }
+  .last > span {
+    font-size: 12px;
+  }
+  .score-list.grid {
+    gap: 12px;
   }
   .manage,
-  .soft {
+  .new-score {
     padding-inline: 10px;
   }
 }
+@container library (max-width:670px) {
+  .collections small {
+    display: none;
+  }
+}
 @container library (max-width:600px) {
+  .recent.paired {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .art {
-    opacity: 0.45;
+    opacity: 0.25;
   }
   .last {
     width: 60%;

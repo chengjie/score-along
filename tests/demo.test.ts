@@ -3,7 +3,7 @@ import { slot } from '../src/capture/bank'
 import { listBanks, readEntry } from '../src/capture/library'
 import { prepareDemo, useDemo } from '../src/learning/demo'
 import { makeSteps } from '../src/learning/phrasing'
-import { reference } from '../src/music'
+import { harp, reference } from '../src/music'
 import { loadSample } from '../src/samples'
 
 vi.mock('vue', async () => ({
@@ -51,7 +51,7 @@ function audio() {
     state: 'running',
     destination: {},
     resume: vi.fn(),
-    close: vi.fn(),
+    close: vi.fn(async () => {}),
     createGain: () => ({
       connect: bus,
       gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
@@ -109,6 +109,26 @@ test('延音合并为一次，暂停恢复只补齐剩余时长，末端不重�
   expect(sources[1].stop).toHaveBeenCalledWith(0.75)
 })
 
+test('连续窗口共用位置，精确在上次窗口末尾换速仍补齐和弦，跳过和倒退均重新定位', async () => {
+  const { ctx, output, sources } = audio()
+  const steps = makeSteps([
+    [60, 2],
+    [null, 1],
+    [64, 1],
+    [67, 1],
+  ])
+  steps[0].chord = [64, 67]
+  const voice = await prepareDemo(ctx, steps, 0, 3, 440, 'pure')
+  voice.schedule(0, 1, 0, 1, output)
+  voice.schedule(1, 2, 1, 0.5, output, true)
+  voice.schedule(2, 3, 1, 0.5, output)
+  voice.schedule(4, 5, 1, 0.5, output)
+  voice.schedule(3, 4, 4, 0.5, output)
+  voice.schedule(4, 5, 4, 0.5, output)
+  expect(sources.map((s) => s.start.mock.calls[0][0])).toEqual([0, 0, 0, 1.5, 1.5, 1.5, 3, 5.5, 6])
+  expect(sources.map((s) => s.stop.mock.calls[0][0])).toEqual([2, 2, 2, 2, 2, 2, 3.5, 6, 6.5])
+})
+
 test('单个和弦的显式和弦音共用相同起止点', async () => {
   const { ctx, output, sources } = audio()
   const steps = makeSteps([[60, 1]])
@@ -148,6 +168,35 @@ test('保留同音不同孔路线与逐次轮换，连用同一录音复用缓�
   expect(sources[0].loopStart).toBe(4 / 44100)
 })
 
+test.each([false, true])('口琴音色按吹吸、推键和音高复用，末孔高音 D 选项 %s', async (topD) => {
+  const { ctx, output, sources } = audio()
+  const reeds = [
+    { hole: 5, draw: false, slide: false },
+    { hole: 5, draw: true, slide: false },
+    { hole: 5, draw: true, slide: true },
+    { hole: 12, draw: true, slide: true },
+  ]
+  const slots = reeds.map((reed) => slot(reed, 'normal'))
+  vi.stubGlobal('localStorage', { getItem: () => 'reeds' })
+  vi.mocked(listBanks).mockResolvedValue([{ id: 'reeds', name: '测试', topD, slots }])
+  vi.mocked(readEntry).mockImplementation(async (_, key) => ({
+    key,
+    hz: 300 + key,
+    rate: 44100,
+    pcm: new Int16Array(8),
+    loop: 4,
+  }))
+  const routes = [...reeds, ...reeds.map((r) => ({ ...r }))]
+  const steps = makeSteps(routes.map((r) => [harp(r, topD), 1]))
+  const voice = await prepareDemo(ctx, steps, 0, steps.length - 1, 440, 'harmonica', routes)
+  voice.schedule(0, steps.length, 1, 0.5, output)
+  expect(readEntry).toHaveBeenCalledTimes(reeds.length)
+  expect(loadSample).not.toHaveBeenCalled()
+  expect(sources.map((s) => s.playbackRate.value)).toEqual(
+    routes.map((r) => reference(harp(r, topD), 440) / (300 + slot(r, 'normal'))),
+  )
+})
+
 test('过期和取消的排程不启动音源，包括延迟解码报错', async () => {
   const { ctx, clock, output, sources } = audio()
   const steps = makeSteps([[69, 1]])
@@ -164,7 +213,7 @@ test('过期和取消的排程不启动音源，包括延迟解码报错', async
   expect(sources).toHaveLength(0)
 })
 
-test('独立试听仍使用原接口，完成后关闭音频上下文并回调一次', async () => {
+function preview() {
   const { clock, sources } = audio()
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('document', new EventTarget())
@@ -182,7 +231,11 @@ test('独立试听仍使用原接口，完成后关闭音频上下文并回调�
     return 1
   })
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
-  const demo = useDemo(),
+  return { clock, sources, demo: useDemo(), advance: () => next() }
+}
+
+test('独立试听仍使用原接口，完成后关闭音频上下文并回调一次', async () => {
+  const { clock, sources, demo, advance } = preview(),
     move = vi.fn(),
     finish = vi.fn()
   await demo.play(
@@ -202,8 +255,22 @@ test('独立试听仍使用原接口，完成后关闭音频上下文并回调�
   expect(move).toHaveBeenLastCalledWith(1)
   expect(sources[0].start).toHaveBeenCalledWith(0.11)
   clock.currentTime = 1.2
-  next()
+  advance()
   expect(demo.active.value).toBe(false)
   expect(clock.close).toHaveBeenCalledOnce()
   expect(finish).toHaveBeenCalledOnce()
+})
+
+test('独立试听中断后终止调度并释放设备，迟到的帧不会误报播放完成', async () => {
+  const { clock, demo, advance } = preview()
+  const finish = vi.fn()
+  await demo.play(makeSteps([[60, 1]]), 0, 0, 120, 440, 'pure', undefined, finish)
+  clock.state = 'suspended'
+  advance()
+  clock.currentTime = 2
+  advance()
+  expect(demo.active.value).toBe(false)
+  expect(demo.error.value).toContain('失败')
+  expect(clock.close).toHaveBeenCalledOnce()
+  expect(finish).not.toHaveBeenCalled()
 })

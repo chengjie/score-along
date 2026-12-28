@@ -352,13 +352,17 @@ export async function scoreReadingSmoke(page, click, shot) {
     '<measure><attributes><divisions>1</divisions></attributes>' +
     '<note><rest/><duration>1</duration></note>'.repeat(4) +
     '</measure>'
-  await click('曲谱选项')
+  await click('曲谱库')
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '长谱翻行.musicxml',
     mimeType: 'application/xml',
     buffer: Buffer.from('<score-partwise><part>' + measure.repeat(120) + '</part></score-partwise>'),
   })
-  await page.waitForFunction(() => document.querySelectorAll('.paper-system').length > 16)
+  // The row counter covers the full score but only nearby systems have DOM nodes.
+  await page.waitForFunction(() => {
+    const counter = document.querySelector('.reader .page-group span')?.textContent
+    return Number(counter?.match(/\/\s*(\d+)/)?.[1]) > 16
+  })
   await page.setViewportSize({ width: 940, height: 660 })
   await checkPaper()
   const lineEnd = await boundary()
@@ -390,7 +394,9 @@ export async function scoreReadingSmoke(page, click, shot) {
   await click('回到当前行')
   await align()
   assert.equal(await cursor(), stopped)
-  assert((await paper.locator('.paper-system .paper').count()) < 16)
+  const mounted = await paper.locator('.paper-system').count()
+  assert(mounted > 0 && mounted < 16)
+  assert.equal(await paper.locator('.paper-system .paper').count(), mounted)
   await click('选段与书签')
   await page.getByLabel('选段起点').selectOption('479')
   await click('返回跟谱控制')
@@ -403,6 +409,14 @@ export async function scoreReadingSmoke(page, click, shot) {
       const n = el.getBoundingClientRect()
       return n.top >= v.top - 2 && n.bottom <= v.bottom + 2 && n.right <= v.right + 2
     })
+  await inside()
+  assert.equal(await note(0).count(), 0)
+  await click('单行滚动')
+  const lastNote = page.locator('.single-reader [data-note="479"][aria-current="true"]')
+  await lastNote.waitFor()
+  assert.match(await lastNote.getAttribute('aria-label'), /第 480 个音符/)
+  assert.equal(await lastNote.getAttribute('title'), await lastNote.getAttribute('aria-label'))
+  await click('多行看谱')
   await inside()
   await click('专注看谱')
   await align()

@@ -28,6 +28,7 @@ const second = computed(() => matches.value.find((t) => t.id === id.value))
 const comparable = computed(
   () =>
     second.value?.bpm === props.t.bpm &&
+    (second.value.harmonicaShift ?? 0) === (props.t.harmonicaShift ?? 0) &&
     report.value?.notes.length === prior.value?.notes.length &&
     !report.value?.commentary.check &&
     !prior.value?.commentary.check,
@@ -47,6 +48,7 @@ watch(
     () => props.t.note,
     () => props.t.bpm,
     () => props.t.start,
+    () => props.t.harmonicaShift,
     () => props.sheet.id,
     () => props.left,
     () => props.a4,
@@ -145,7 +147,7 @@ async function save() {
     </template>
     <p v-if="prior && report">
       <template v-if="comparable">本次与对比录音相差 {{ report.score - prior.score }} 分。</template>
-      <template v-else>只在速度、覆盖范围相同且都能对齐谱面时比较分数。</template>
+      <template v-else>只在速度、覆盖范围相同，演奏音区一致且都能对齐谱面时比较分数。</template>
     </p>
   </section>
 </template>

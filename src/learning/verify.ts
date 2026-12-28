@@ -10,6 +10,7 @@ import { pcm, wave, encodeAudio, samples as unpackTape, prepareInput } from './t
 import { toXml } from './editor'
 import { encode, decode } from './archive'
 import { compare } from './follow'
+import { harmonicaOffset } from './notation'
 import { parseMusicXML } from './score'
 import { Monitor, calibrate } from '../capture/monitor'
 import { edit, clean, bounds } from '../capture/editor'
@@ -251,6 +252,12 @@ export async function verifyDesktop(phase: (name: string) => void) {
   )
   if (compare(steps, 0, 0, 60, 25, [{ begin: 0, end: 1000, midi: 60, ms: 1000 }]).score !== 100)
     throw Error('Score tracking')
+  const harmonicaGrade = (midi: number) =>
+    compare(steps, 0, 0, 60, 25, [{ begin: 0, end: 1000, midi, ms: 1000 }], {
+      harmonicaShift: harmonicaOffset('harmonica'),
+    }).score
+  if (harmonicaGrade(72) !== 100 || harmonicaGrade(60) === 100 || steps[0].midi !== 60)
+    throw Error('Harmonica performance register')
   const c4 = {
     ...steps[0],
     chord: [64, 67],
@@ -338,9 +345,17 @@ export async function verifyDesktop(phase: (name: string) => void) {
       e.getBoundingClientRect(),
     )
     const next = center('[data-note="1"] .digit')
+    // An imported D-flat 6 retains both upper dots in harmonica practice.
+    for (const i of [0, 1]) {
+      const figure = mount.querySelector(`[data-note="${i}"] .numbered`)
+      if (
+        figure?.textContent !== '♭2' ||
+        figure.querySelectorAll('.octaves.high i').length !== 2 ||
+        figure.querySelector('.octaves.low')
+      )
+        throw Error('Score numbered octave')
+    }
     if (
-      mount.querySelector('.numbered')?.textContent !== '♭2' ||
-      mount.querySelectorAll('.octaves.high i').length !== 4 ||
       mount.querySelectorAll('.vf-number-beams rect').length !== 2 ||
       shared.left >= head ||
       shared.right <= next ||

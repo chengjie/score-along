@@ -29,8 +29,9 @@ export async function readTake(page) {
 }
 
 export async function scoreSmoke(page, click, shot) {
+  const paperNotes = page.locator('.paper [data-note]')
   const load = async (xml) => {
-    if (await page.locator('.score.on-stand').count()) await click('曲谱选项')
+    if (await page.locator('.score.on-stand').count()) await click('曲谱库')
     await page
       .getByLabel('选择 MusicXML')
       .setInputFiles({ name: '校准.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) })
@@ -54,7 +55,7 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByLabel('选段起点').selectOption('1')
   await click('返回跟谱控制')
   await page.getByText(/延音开始/).waitFor()
-  await page.locator('.paper [data-note]').nth(2).click()
+  await paperNotes.nth(2).click()
   await page.getByText(/保持延音/).waitFor()
   assert.match(await page.locator('.cursor').innerText(), /第 2 小节/)
   await page.locator('.engraving svg .vf-stavenote').first().waitFor()
@@ -65,8 +66,13 @@ export async function scoreSmoke(page, click, shot) {
   await click('暂停')
   await page.setViewportSize({ width: 940, height: 660 })
   await load(data.replace('<note>', '<note><chord/>'))
-  await page.getByText(/暂不支持多声部/).waitFor()
-  assert.equal(await page.locator('.paper [data-note]').count(), 3)
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /暂不支持多声部/ })
+    .waitFor()
+  await click('返回看谱')
+  await paperNotes.first().waitFor()
+  assert.equal(await paperNotes.count(), 3)
   await load(data.replaceAll('<octave>4', '<octave>2'))
   await click('练习工具')
   await page.getByText(/个音超出口琴/).waitFor()
@@ -81,9 +87,9 @@ export async function scoreSmoke(page, click, shot) {
     .locator('.cursor')
     .getByText(/第 0 小节/)
     .waitFor()
-  await page.locator('.paper [data-note]').last().click()
+  await paperNotes.last().click()
   assert.match(await page.locator('.cursor').innerText(), /第 11 小节/)
-  assert.match(await page.locator('.cursor').innerText(), /C♯4/)
+  assert.match(await page.locator('.cursor').innerText(), /C♯5/)
   await page.getByLabel('循环', { exact: true }).uncheck()
   await click('开始练习')
   await page.locator('.beat-label[data-phase="lead"]').waitFor()
@@ -94,13 +100,14 @@ export async function scoreSmoke(page, click, shot) {
       .replaceAll('<step>D</step><alter>-1', '<step>C</step><alter>0')
       .replaceAll('<octave>4', '<octave>5'),
   )
-  await page.locator('.paper [data-note]').nth(1).click()
+  await paperNotes.nth(1).click()
   await click('选段与书签')
   const info = await page.locator('.inspected').innerText()
   assert.match(info, /C5/)
+  assert.match(info, /口琴实奏 C6/)
   assert.doesNotMatch(info, /孔|吹|吸|推键|指法/)
   await click('返回跟谱控制')
-  await click('曲谱选项')
+  await click('曲谱库')
   const zip = zipSync({
     'META-INF/container.xml': strToU8(
       '<container><rootfiles><rootfile full-path="part.xml"/></rootfiles></container>',
@@ -111,12 +118,17 @@ export async function scoreSmoke(page, click, shot) {
     .getByLabel('选择 MusicXML')
     .setInputFiles({ name: '压缩练习.mxl', mimeType: 'application/zip', buffer: Buffer.from(zip) })
   await page.getByTitle('压缩练习.mxl', { exact: true }).waitFor()
-  await click('曲谱选项')
+  await click('保存并收藏曲谱')
+  await click('取消收藏')
+  await click('收藏曲谱')
+  await page.getByRole('button', { name: '取消收藏', pressed: true }).waitFor()
+  await click('曲谱库')
+  await click('更多操作 · 压缩练习')
+  await click('编辑分类')
   await page.getByLabel('曲谱分类').fill('测试组')
-  await click('☆ 收藏')
-  await click('★ 已收藏')
-  await click('☆ 收藏')
-  await click('返回跟谱控制')
+  await click('保存分类')
+  await page.getByLabel('曲谱分类').waitFor({ state: 'detached' })
+  await click('返回看谱')
   await click('选段与书签')
   await page.getByLabel('书签名').fill('延音段')
   await page.getByLabel('选段起点').selectOption('1')
@@ -139,7 +151,7 @@ export async function scoreSmoke(page, click, shot) {
   assert.equal(await page.getByLabel('口琴孔谱').count(), 0)
   await shot('notation-small')
   await click('多行看谱')
-  await click('曲谱选项')
+  await click('曲谱库')
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '跨节.mid',
     mimeType: 'audio/midi',
@@ -149,7 +161,9 @@ export async function scoreSmoke(page, click, shot) {
     ]),
   })
   await page.getByTitle('跨节.mid', { exact: true }).waitFor()
-  assert.equal(await page.locator('.paper [data-note]').count(), 3)
+  // The title can appear a frame before the paper has measured its width.
+  await paperNotes.first().waitFor()
+  assert.equal(await paperNotes.count(), 3)
   await click('保存曲谱')
   await page.locator('.preview-notice').waitFor({ state: 'hidden' })
   await page.getByLabel('跟谱速度').fill('200')
@@ -228,7 +242,7 @@ export async function scoreSmoke(page, click, shot) {
   await fits()
   await page.clock.runFor(1100)
   assert(Number(await level.getAttribute('aria-valuenow')) > -30)
-  assert.match(await page.locator('.judge .status').innerText(), /目标 C4 · 听到 A4 · 偏高/)
+  assert.match(await page.locator('.judge .status').innerText(), /目标 C5 · 听到 A4 · 偏低/)
   await stable()
   await shot('judge-live')
   assert.equal(await mic.finish(1100), '本段 35 分')
@@ -293,7 +307,7 @@ export async function scoreSmoke(page, click, shot) {
   const summary = dialog.getByRole('group', { name: '分项达标音数' })
   const marks = (await summary.innerText()).replace(/\s/g, '')
   assert.match(marks, /音准0\/1起音1\/1时值1\/1漏音0个·多奏0次/)
-  assert.match(await dialog.locator('.mistakes').innerText(), /C4 → A4 · 错音/)
+  assert.match(await dialog.locator('.mistakes').innerText(), /C5 → A4 · 错音/)
   assert.match(await dialog.locator('.mistakes').innerText(), /实奏 .* 秒 \/ 应奏 1\.2 秒/)
   await shot('judge-take-report')
   // Drill the tied attack from this unsaved take. The sidebar owns note clicks
@@ -436,7 +450,7 @@ export async function scoreSmoke(page, click, shot) {
     [6, 8],
     [2, 2],
   ]) {
-    await click('曲谱选项')
+    await click('曲谱库')
     const name = '预备拍' + beats + '.musicxml'
     await page.getByLabel('选择 MusicXML').setInputFiles({
       name,
@@ -451,11 +465,11 @@ export async function scoreSmoke(page, click, shot) {
     await mic.start(0)
     await page.clock.runFor(120)
     const status = page.locator('.judge .status')
-    assert.match(await status.innerText(), new RegExp('预备 ' + beats + ' · 首音 A4'))
+    assert.match(await status.innerText(), new RegExp('预备 ' + beats + ' · 首音 A5'))
     const lit = page.locator('.count-in-bubble .lit')
     assert.equal(await lit.innerText(), String(beats))
     await page.clock.runFor((500 * 4) / unit)
-    assert.match(await status.innerText(), new RegExp('预备 ' + (beats - 1) + ' · 首音 A4'))
+    assert.match(await status.innerText(), new RegExp('预备 ' + (beats - 1) + ' · 首音 A5'))
     assert.equal(await lit.innerText(), String(beats - 1))
     await page.keyboard.press('Escape')
     await mic.released()
@@ -463,7 +477,7 @@ export async function scoreSmoke(page, click, shot) {
     await click('开麦评分')
   }
   // Exercise the live short-note detector through the actual grading controls.
-  await click('曲谱选项')
+  await click('曲谱库')
   const scale = Array.from(
     'CDEFGABC',
     (name, i) =>
@@ -483,7 +497,10 @@ export async function scoreSmoke(page, click, shot) {
   await arm.check()
   const fast = async (notes) => {
     assert(await arm.isChecked())
-    await mic.start(0, { onset: (2 * 60000) / 180, sequence: { notes, ms: 15000 / 180 } })
+    await mic.start(0, {
+      onset: (2 * 60000) / 180,
+      sequence: { notes: notes.map((n) => (n === null ? null : n + 12)), ms: 15000 / 180 },
+    })
     const result = await mic.finish(1700)
     assert.match(await readTake(page), /点音符回听原声/)
     assert.deepEqual(await recordedTapes(page), saved)
@@ -509,7 +526,7 @@ export async function scoreSmoke(page, click, shot) {
   await noteButton(5).click()
   const clips = await notePlays()
   assert.equal(clips.length, count + 3)
-  assert(clips.at(-1).seconds < 0.12 && Math.abs(clips.at(-1).hz - 440) < 24, JSON.stringify(clips))
+  assert(clips.at(-1).seconds < 0.12 && Math.abs(clips.at(-1).hz - 880) < 24, JSON.stringify(clips))
   await click('收起评分')
   await noteButton(0).click()
   await page.clock.runFor(260)

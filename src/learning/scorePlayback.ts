@@ -147,8 +147,9 @@ export function scheduleRange(
   end: number,
   visit: (lap: number, a: number, b: number) => void,
 ) {
-  if (length <= 0 || end <= begin) return
-  for (let lap = Math.floor(begin / length); lap * length < end; lap++) {
+  if (!(length > 0) || !Number.isFinite(end) || end <= begin) return
+  // Very large or non-finite starts can make lap++ stop advancing.
+  for (let lap = Math.floor(begin / length); Number.isSafeInteger(lap) && lap * length < end; lap++) {
     const start = lap * length
     const a = Math.max(0, begin - start),
       b = Math.min(length, end - start)
@@ -176,6 +177,11 @@ export function clickBuffer(context: BaseAudioContext, kind: Rhythm['click']) {
 }
 export function strength(tick: MeterTick) {
   return tick.sub ? 0.22 : tick.accent === 'strong' ? 1 : tick.accent === 'medium' ? 0.72 : 0.48
+}
+
+function playable(length: number, bpm: number, loop: boolean) {
+  const seconds = length * (60 / bpm)
+  return length > 0 && Number.isFinite(seconds) && seconds > 0 && (!loop || seconds >= 0.01)
 }
 
 export class ScorePlayer {
@@ -235,12 +241,7 @@ export class ScorePlayer {
   async start() {
     try {
       const o = this.options
-      if (
-        !(o.meter.length > 0) ||
-        !Number.isFinite(o.meter.length) ||
-        (o.loop && o.meter.length * this.period < 0.01)
-      )
-        throw Error('Invalid playback length')
+      if (!playable(o.meter.length, o.bpm, o.loop)) return this.fail()
       // Silent grading needs no output device. For normal practice keep the
       // clock ready for live mute/unmute without changing the playhead.
       if (o.originMs === undefined || o.rhythm.audible) {
@@ -398,6 +399,7 @@ export class ScorePlayer {
       this.anchor + offset >= Math.min(this.finish, this.recordingEnd) - epsilon
     )
       return
+    if (!playable(o.meter.length, bpm, loop)) return this.fail()
     const prior = this.ready && rebase ? this.cursor(offset) : undefined
     const oldRest = this.rest
     const unmuting = !o.rhythm.audible && rhythm.audible
@@ -423,10 +425,6 @@ export class ScorePlayer {
         return
       }
       // Retiming invalidates every attack already queued on the old buses.
-      if (loop && o.meter.length * this.period < 0.01) {
-        this.fail()
-        return
-      }
       // Gaps have a fixed duration in seconds, even if the tempo changes.
       const remaining = prior.restRemaining ? Math.max(0, prior.restRemaining + this.rest - oldRest) : 0
       this.align(prior.position, prior.lap, Math.max(0, -offset) * this.period, remaining)
@@ -490,12 +488,18 @@ export class ScorePlayer {
     this.scheduleDemo(end)
     this.queued = end
   }
-  private scheduleDemo(end: number) {
+  // Join a secondary voice to the already queued part of the current pass.
+  // Keep the main voice's next attack, metronome and playhead untouched.
+  joinDemo(voice: DemoVoice) {
+    if (this.ready && !this.stopped) this.scheduleDemo(this.queued, voice)
+  }
+  private scheduleDemo(end: number, joining?: DemoVoice) {
     const cycle = this.cycle
-    const voice = this.demo?.voice,
+    const voice = joining ?? this.demo?.voice,
       notes = this.notes
     if (!voice || !notes) return
-    const from = this.resume ? this.anchor + (this.now() - this.origin) / this.period : this.queued
+    let resume = !!joining || this.resume
+    const from = resume ? this.anchor + (this.now() - this.origin) / this.period : this.queued
     scheduleRange(cycle, Math.max(this.anchor, from), end, (lap, a, b) => {
       b = Math.min(this.options.meter.length, b)
       if (a >= b) return
@@ -506,9 +510,10 @@ export class ScorePlayer {
         this.origin + (start - this.anchor) * this.period,
         this.period,
         notes,
-        this.resume,
+        resume,
       )
-      this.resume = false
+      resume = false
+      if (!joining) this.resume = false
     })
   }
   private tick = () => {

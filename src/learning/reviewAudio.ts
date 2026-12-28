@@ -49,6 +49,7 @@ export function matchesTape(
     tape.id !== review.tape ||
     tape.reviewId !== review.id ||
     (tape.sheet !== undefined && tape.sheet !== review.sheet) ||
+    (tape.harmonicaShift ?? 0) !== (review.harmonicaShift ?? 0) ||
     tape.bpm !== review.bpm ||
     tape.start !== 0 ||
     (tape.expires !== 0 && !(tape.expires > now)) ||
