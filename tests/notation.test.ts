@@ -10,9 +10,11 @@ import {
   duration,
   figuresFor,
   figureRhythm,
+  harmonicaOffset,
   heldQuarter,
   keyFor,
   numbered,
+  performanceSteps,
   pitchName,
 } from '../src/learning/notation'
 
@@ -50,6 +52,78 @@ const event = (midi: number | null, name?: string, fifths = 0, length = 1, offse
     tieOut: false,
   }) satisfies Step
 
+test.each([false, true])('口琴以五孔为中音，吹吸、推键、重复音和末孔保持实际音高 (topD=%s)', (topD) => {
+  const shift = harmonicaOffset('harmonica')
+  const reed = (hole: number, draw = false, slide = false) => harp({ hole, draw, slide }, topD)
+  for (const hole of [1, 5, 9]) {
+    const oct = (hole - 5) / 4
+    for (const draw of [false, true]) {
+      const actual = reed(hole, draw)
+      expect(actual).toBe(72 + 12 * oct + (draw ? 2 : 0))
+      const written = event(actual - shift)
+      expect(numbered(written)).toEqual({ text: draw ? '2' : '1', oct })
+      expect(figuresFor([written])[0].tones[0]).toMatchObject({ digit: draw ? '2' : '1', oct })
+      expect(performanceSteps([written], shift)[0].midi).toBe(actual)
+    }
+  }
+  for (const hole of [4, 8]) {
+    expect(reed(hole)).toBe(reed(hole + 1))
+    expect(reed(hole, true, true)).toBe(reed(hole + 1))
+  }
+  expect(reed(12, true, true)).toBe(topD ? 98 : 96)
+  expect(numbered(event(reed(12, true, true) - shift))).toEqual({ text: topD ? '2' : '1', oct: 2 })
+  expect(numbered(event(null))).toEqual({ text: '0', oct: 0 })
+})
+
+test.each([false, true])('普通谱保留原音位，口琴按第 5 孔实奏并保留等音指法 (topD=%s)', (topD) => {
+  const shift = harmonicaOffset('harmonica')
+  expect(shift).toBe(12)
+  const score = [event(60), event(62), event(null), event(48), event(47), event(86)]
+  const before = structuredClone(score)
+  const actual = performanceSteps(score, shift)
+  expect(actual.map((s) => s.midi)).toEqual([72, 74, null, 60, 59, 98])
+  const routes = suggested(actual, topD)
+  expect(routes.map((r) => r?.hole)).toEqual([5, 5, undefined, 1, undefined, topD ? 12 : undefined])
+  expect(suggested([actual[0]], topD)[0]).toEqual({ hole: 5, draw: false, slide: false })
+  expect(suggested([actual[0]], topD, { 0: '4-0-0' })[0]?.hole).toBe(4)
+  for (let hole = 1; hole <= 12; hole++)
+    for (const draw of [false, true])
+      for (const slide of [false, true]) {
+        const m = harp({ hole, draw, slide }, topD)
+        const written = event(m - shift)
+        expect(numbered(written)).toEqual(numbered(event(m), 5))
+        expect(performanceSteps([written], shift)[0].midi).toBe(m)
+      }
+  expect(score).toEqual(before)
+  for (const instrument of ['piano', 'guitar', 'voice'] as const)
+    for (const octave of [4, 5] as const)
+      expect(performanceSteps(score, harmonicaOffset(instrument, octave))).toBe(score)
+  expect(performanceSteps(actual, harmonicaOffset('harmonica', 5))).toBe(actual)
+})
+
+test('口琴试听同步和弦与倚音，保留谱面拼写、延音和越界提示', () => {
+  const step = {
+    ...event(61, 'D♭4'),
+    chord: [65, 68],
+    chordNames: ['F♮4', 'A♭4'],
+    grace: 60,
+    tieOut: true,
+  }
+  const before = structuredClone(step)
+  expect(performanceSteps([step], 12)[0]).toMatchObject({
+    midi: 73,
+    name: 'D♭5',
+    chord: [77, 80],
+    chordNames: ['F♮5', 'A♭5'],
+    grace: 72,
+    tieOut: true,
+  })
+  expect(step).toEqual(before)
+  const high = performanceSteps([event(127)], 12)
+  expect(high[0]).toMatchObject({ midi: 139, name: 'G10' })
+  expect(suggested(high, true)).toEqual([null])
+})
+
 test('all 15 signatures spell the seven unaltered degrees and reconstruct every MIDI pitch', () => {
   for (const [ix, root] of roots.entries()) {
     const f = ix - 7
@@ -58,6 +132,7 @@ test('all 15 signatures spell the seven unaltered degrees and reconstruct every 
       for (const oct of [-2, -1, 0, 1, 2]) {
         const n = event(root + delta + oct * 12, undefined, f)
         expect(numbered(n)).toEqual({ text: String(i + 1), oct })
+        expect(numbered(n, 5)).toEqual({ text: String(i + 1), oct: oct - 1 })
       }
     }
     for (let midi = 0; midi <= 127; midi++) {

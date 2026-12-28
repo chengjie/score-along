@@ -25,6 +25,7 @@ const props = defineProps<{
   judging: boolean
   practicePreview?: PracticePreview
   instrument?: ScoreInstrument
+  tonicOctave?: 4 | 5
   shift?: number
   freeOctave?: boolean
   feedback?: Record<number, NoteFeedback>
@@ -362,6 +363,7 @@ onBeforeUnmount(() => {
             :row-lines="lines"
             :row-lyrics="lyrics"
             :instrument="instrument"
+            :tonic-octave="tonicOctave"
             :shift="shift"
             :free-octave="freeOctave"
             :feedback="feedback"

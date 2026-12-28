@@ -14,7 +14,7 @@ export function tonicName(tonic: number, source?: Step) {
   return signature[7 + atlasKey(tonic, source)].replace('b', '♭').replace('#', '♯')
 }
 
-export function lookupNote(midi: number, tonic: number, source?: Step) {
+export function lookupNote(midi: number, tonic: number, source?: Step, tonicOctave = 4) {
   const fifths = atlasKey(tonic, source)
   const original = source?.midi === midi ? source : undefined
   const name = original?.name ?? pitchName(midi, fifths)
@@ -36,7 +36,7 @@ export function lookupNote(midi: number, tonic: number, source?: Step) {
     tieIn: false,
     tieOut: false,
   }
-  const { text, oct } = numbered(step)
+  const { text, oct } = numbered(step, tonicOctave)
   const digit = text.slice(-1)
   const accidental = text.slice(0, -1)
   const clef = { treble: '高音', bass: '低音', alto: '中音', tenor: '次中音' }[step.clef ?? 'treble']
@@ -250,7 +250,7 @@ const entries = [
     [
       '单音与吹吸',
       'C4',
-      'C 调 Solo 排列的半音阶口琴每四孔一组。第 1 孔松开推键，吹气是 C4，吸气是 D4。先让嘴唇封住相邻孔，用均匀气流发出清晰单音。',
+      'C 调 Solo 排列的半音阶口琴每四孔一组。松开推键时，第 1 孔吹吸为 C4、D4，第 5 孔吹吸为 C5、D5。1=C 时，中音 1 记作 C4，默认吹第 5 孔，实音为 C5。切换乐器会保留原谱的八度点和五线谱音位。',
     ],
     [
       '推键与半音',

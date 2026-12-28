@@ -68,10 +68,17 @@ const props = defineProps<{
   rowMode?: boolean
   rowStart?: number
   staffSteps?: Step[]
+  /** Display-only beat columns at the end of a composition. */
+  blankFrom?: number
+  /** Reserve a separate strip for the composer's interactive chord labels. */
+  harmonyLane?: number
+  printHarmony?: boolean
   rowLines?: readonly boolean[]
   rowWidth?: number
   anchor?: number
   instrument?: ScoreInstrument
+  /** The unmarked tonic belongs to the score, independent of playing controls. */
+  tonicOctave?: 4 | 5
   shift?: number
   freeOctave?: boolean
   feedback?: Record<number, NoteFeedback>
@@ -182,6 +189,7 @@ type Anchor = {
   stride?: number
 }
 const positions = ref<Anchor[]>([])
+const staffGrid = ref({ bottom: 0, spacing: 0 })
 type MeasureBox = { first: number; last: number; x: number; y: number; width: number; height: number }
 const measures = ref<MeasureBox[]>([])
 const startBar = computed(() =>
@@ -190,14 +198,20 @@ const startBar = computed(() =>
 // The first note of a system can stay the same when zoom or a resize moves
 // its last measure to the next line. Vue reuses that row until the post-flush
 // engraving pass, so its old hit targets must not index past the new slice.
+const isBlank = (i: number) => props.blankFrom !== undefined && globalIndex(i) >= props.blankFrom
 const targets = computed(() =>
-  props.isolated ? [] : positions.value.filter(({ i }) => i < props.steps.length),
+  props.isolated ? [] : positions.value.filter(({ i }) => i < props.steps.length && !isBlank(i)),
 )
 const breathMarks = computed(() => new Set(props.breaths))
 const upperMarks = computed(() =>
-  props.steps.map((s, i) => scoreMark(s, props.instrument, breathMarks.value.has(globalIndex(i)))),
+  props.steps.map((s, i) =>
+    props.printHarmony
+      ? s.harmony
+      : scoreMark(s, props.instrument, breathMarks.value.has(globalIndex(i))),
+  ),
 )
-function marks(s: Step) {
+function marks(s: Step, i: number) {
+  if (isBlank(i)) return ''
   return [
     lines.value[0] && !fullRest(s) && duration(s).quantized ? writtenLength(s.length) + '♩' : '',
     showLyrics.value ? s.lyric : '',
@@ -269,6 +283,7 @@ const figures = computed(() =>
     props.staffSteps ?? props.steps,
     props.staffSteps ? (props.rowStart ?? 0) : 0,
     props.steps.length,
+    props.tonicOctave,
   ),
 )
 
@@ -455,10 +470,13 @@ function paint() {
       // Only annotated systems reserve a lane between measure labels and
       // the engraving. Never cover a ledger line, breath mark or fingering.
       const flagged = groups.some((g) => g.some((i) => props.flags?.[globalIndex(i)]))
-      const header = props.isolated ? 0 : (compact ? 22 : 26) + (flagged ? 14 : 0)
+      const header = props.isolated
+        ? 0
+        : (compact ? 22 : 26) + (flagged ? 14 : 0) + (props.harmonyLane ?? 0)
       const annotated = groups.some((g) => g.some((i) => captions.value[i]))
       const markHeight = groups.some((g) => g.some((i) => upperMarks.value[i])) ? 22 : 0
       let x = 0
+      let grid: Stave | undefined
       if (!props.isolated) {
         ctx.setFont('Arial', paperLayout ? '13px' : 11).setFillStyle('#444b65')
         for (const [j, group] of groups.entries()) {
@@ -496,12 +514,14 @@ function paint() {
         const s = props.steps[group[0]],
           clef = s.clef ?? 'treble',
           barWidth = sizes[horizontal ? j : row]
+        // Empty insertion points participate in spacing but never in beams.
+        const written = props.blankFrom === undefined ? group : group.filter((i) => !isBlank(i))
         const rhythm = props.staffSteps
-          ? staffRhythm(props.staffSteps, group.map(globalIndex))
-          : staffRhythm(props.steps, group)
+          ? staffRhythm(props.staffSteps, written.map(globalIndex))
+          : staffRhythm(props.steps, written)
         if (lines.value[1]) {
           const start = anchors.length
-          for (const { first, last, level } of numberBeams(props.steps, group, rhythm))
+          for (const { first, last, level } of numberBeams(props.steps, written, rhythm))
             reductions.push({ first: start + first, last: start + last, level })
         }
         if (!lines.value[0]) {
@@ -510,6 +530,7 @@ function paint() {
           const prior = j > 0 ? props.steps[group[0] - 1] : undefined
           const stave = staves?.[j] ?? makeStave(group, prior, barWidth)
           stave.setX(x + (prior ? 0 : 4)).setWidth(barWidth - (prior ? 0 : 4))
+          grid = stave
           stave.setNoteStartX(Math.max(x + (paperLayout ? 5 : 18), stave.getNoteStartX()))
           stave.setContext(ctx).draw()
           const notes = group.map((i) => {
@@ -517,7 +538,8 @@ function paint() {
               { base, dots, quantized } = fullRest(step)
                 ? { base: 1, dots: 0, quantized: false }
                 : duration(step)
-            if (quantized) warning.value = '标有 ♩ 时长的音符使用近似符值，按所标时长跟奏。'
+            if (quantized && !isBlank(i))
+              warning.value = '标有 ♩ 时长的音符使用近似符值，按所标时长跟奏。'
             const rest = step.midi === null
             const { heads } = spelling(i)
             // VexFlow positions R on line four for a whole rest and on
@@ -531,6 +553,7 @@ function paint() {
               auto_stem: true,
               align_center: group.length === 1,
             })
+            if (isBlank(i)) note.render_options.draw = false
             for (let d = 0; d < dots; d++) Dot.buildAndAttach([note])
             heads.forEach(({ accidental }, k) => {
               if (accidental) note.addModifier(new Accidental(accidental), k)
@@ -589,6 +612,12 @@ function paint() {
       const bounds = ink.getBBox()
       const inset = props.isolated ? 9 : compact ? 5 : 12
       const music = lines.value[0] ? Math.ceil(bounds.height * fit) + 2 * inset : 0
+      // Relative to the same hit targets used by the numbered notation layer.
+      if (grid && props.blankFrom !== undefined)
+        staffGrid.value = {
+          bottom: markHeight + inset + (grid.getYForLine(4) - bounds.y) * fit,
+          spacing: grid.getSpacingBetweenLines() * fit,
+        }
       ink.setAttribute(
         'transform',
         'translate(0 ' + (y + header + markHeight + inset - bounds.y * fit) + ') scale(' + fit + ')',
@@ -624,7 +653,7 @@ function paint() {
         }
         ctx.closeGroup()
       }
-      if (markHeight) ctx.setFont('Arial', '14px', 'bold')
+      if (markHeight || props.harmonyLane) ctx.setFont('Arial', '14px', 'bold')
       for (const [index, point] of anchors.entries()) {
         const room =
           Math.min(
@@ -634,7 +663,7 @@ function paint() {
         const size = Math.max(1, Math.min(56, room))
         // Preserve the full symbol (including slash bass) even in a dense
         // measure. Measure in the same face as the printed line below.
-        const mark = upperMarks.value[point.i]
+        const mark = props.harmonyLane ? props.steps[point.i].harmony : upperMarks.value[point.i]
         const markScale = mark ? Math.min(1, room / (ctx.measureText(mark).width + 10)) : undefined
         found.push({ ...point, top: y + header, pad, size, markScale, baseline, numbers, signsHeight })
       }
@@ -815,6 +844,9 @@ watch(
     width,
     lines,
     () => props.instrument,
+    () => props.tonicOctave,
+    () => props.blankFrom,
+    () => props.harmonyLane,
     captions,
     upperMarks,
     () => props.flags,
@@ -991,6 +1023,7 @@ onBeforeUnmount(() => observer.disconnect())
           <small>{{ details[i].voice?.target }}</small>
         </span>
       </button>
+      <slot name="overlay" :positions="positions" :grid="staffGrid" :measures="measures" />
     </div>
     <small v-if="warning">{{ warning }}</small>
   </div>

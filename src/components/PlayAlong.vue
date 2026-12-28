@@ -154,6 +154,7 @@ onBeforeUnmount(() => {
           <Staff
             instrument="piano"
             secondary
+            :tonic-octave="work.tonicOctave"
             :steps="work.steps"
             :left="0"
             :right="work.steps.length - 1"

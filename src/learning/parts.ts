@@ -2,6 +2,7 @@ import { parseMusicXML, type Step } from './score'
 import { harmonyXML, readHarmony } from './scoreMarks'
 import type { Part } from './scoreFiles'
 import { toXml } from './editor'
+import { canLowerSteps, lowerPart } from './scoreRegister'
 export const escapeXml = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 // A part with independent voices uses backup/forward to move the measure cursor.
@@ -12,6 +13,11 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   const parts = [...doc.querySelectorAll('score-partwise > part')]
   if (!parts.length || doc.querySelector('parsererror')) throw Error('无法读取 MusicXML')
+  const octave = doc
+    .querySelector(
+      'score-partwise > identification > miscellaneous > miscellaneous-field[name="score-along-tonic-octave"]',
+    )
+    ?.textContent?.trim()
   const out: Part[] = []
   for (const [pi, part] of parts.entries()) {
     // MusicXML can reuse a voice number on the two staves of a piano.
@@ -123,6 +129,7 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
     for (const [i, s] of measures.entries()) {
       const steps = parseMusicXML('<score-partwise><part>' + s + '</part></score-partwise>')
       out.push({
+        ...(octave === '5' ? { tonicOctave: 5 } : {}),
         name:
           parts.length === 1 && ids.length === 1
             ? name
@@ -134,12 +141,21 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
       })
     }
   }
-  return out
+  return octave === '5' && out.every((part) => canLowerSteps(part.steps)) ? out.map(lowerPart) : out
 }
-export function partsXML(steps: Step[], bpm: number, others: Part[]) {
-  const all = [{ name: 'Studio', steps }, ...others]
+export function partsXML(steps: Step[], bpm: number, others: Part[], tonicOctave: 4 | 5 = 4) {
+  const parts = [{ name: 'Studio', steps, bpm }, ...others]
+  const lower = tonicOctave === 5 && parts.every((part) => canLowerSteps(part.steps))
+  const all = lower ? parts.map(lowerPart) : parts
+  // Only unconvertible legacy material still needs the old notation marker.
+  const reference =
+    tonicOctave === 5 && !lower
+      ? '<identification><miscellaneous><miscellaneous-field name="score-along-tonic-octave">5</miscellaneous-field></miscellaneous></identification>'
+      : ''
   return (
-    '<score-partwise version="4.0"><part-list>' +
+    '<score-partwise version="4.0">' +
+    reference +
+    '<part-list>' +
     all
       .map(
         (p, i) =>

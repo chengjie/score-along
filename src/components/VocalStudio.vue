@@ -749,6 +749,7 @@ onBeforeUnmount(() => {
       </div>
       <VocalLane
         v-if="guide !== 'lyrics' && steps.length"
+        :tonic-octave="song.tonicOctave"
         :steps="steps"
         :bpm="bpm"
         :guide="guide"

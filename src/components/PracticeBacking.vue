@@ -14,6 +14,7 @@ const props = defineProps<{
   beat: number
   steps: Step[]
   instrument: ScoreInstrument
+  tonicOctave?: 4 | 5
   parts: Part[]
   part: number
   otherScores: Part[]
@@ -115,6 +116,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
           <StaffView
             secondary
             :instrument="instrument"
+            :tonic-octave="tonicOctave"
             :steps="p.steps"
             :current="atBeat(p.steps, beat)"
             :left="0"

@@ -1,6 +1,6 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { pitchName } from './notation'
-import { fingerings, type Reed } from '../music'
+import { scoreFingerings, type Reed } from '../music'
 import { separate } from './parts'
 import { type Step } from './score'
 import type { Item } from './shelf'
@@ -16,6 +16,8 @@ export type Mark = {
   restSeconds?: number
 }
 export type Sheet = Item & {
+  // Unmarked and current sheets use 4. Only the old harmonica format used 5.
+  tonicOctave?: 4 | 5
   parts?: Part[]
   tags?: string[]
   locks?: Record<number, string>
@@ -28,7 +30,7 @@ export type Sheet = Item & {
   steps: Step[]
   bpm: number
 }
-export type Part = { name: string; steps: Step[]; bpm: number }
+export type Part = { name: string; steps: Step[]; bpm: number; tonicOctave?: 4 | 5 }
 function xmlFile(data: Uint8Array) {
   let bytes = 0,
     files = 0
@@ -203,6 +205,23 @@ export function midiParts(data: Uint8Array): Part[] {
   if (!parts.length) throw Error('没有可用的单声部 MIDI 音轨。请分离和弦或鼓轨。')
   return parts
 }
+export function sheetFromPart(filename: string, parts: Part[], n: number): Sheet {
+  const v = parts[n]
+  return {
+    id: crypto.randomUUID(),
+    kind: 'sheet',
+    time: Date.now(),
+    name: filename + (parts.length > 1 ? ' · ' + v.name : ''),
+    ...(v.tonicOctave === 5 ? { tonicOctave: 5 } : {}),
+    category: '',
+    star: false,
+    marks: [],
+    steps: v.steps,
+    parts: parts.filter((_, i) => i !== n),
+    bpm: v.bpm,
+  }
+}
+
 export async function readScore(f: File) {
   if (!f.size || f.size > 2_000_000) throw Error('请选择不超过 2 MB 的谱面。')
   const data = new Uint8Array(await f.arrayBuffer())
@@ -234,7 +253,7 @@ export function suggested(
   const runs: { from: number; end: number; midi: number | null; all: Reed[]; lock?: Reed }[] = []
   for (let i = 0; i < steps.length;) {
     const midi = steps[i].midi
-    if (midi !== null && !byPitch.has(midi)) byPitch.set(midi, fingerings(midi, topD))
+    if (midi !== null && !byPitch.has(midi)) byPitch.set(midi, scoreFingerings(midi, topD))
     const all = midi === null ? [] : byPitch.get(midi)!
     // A lock can be stored on any fragment of a tie. The first valid one
     // wins, including when an older lock is invalid under the current tuning.

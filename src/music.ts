@@ -21,6 +21,13 @@ export function fingerings(midi: number, topD: boolean): Reed[] {
     )
     .filter((r) => harp(r, topD) === midi)
 }
+// Start the middle register on hole 5. Keep unisons available to the player
+// and to phrase routing (locks, habits and shorter movements still win).
+export function scoreFingerings(midi: number, topD: boolean): Reed[] {
+  const positions = fingerings(midi, topD)
+  if (midi === 72 || midi === 73) positions.sort((a, b) => Number(b.hole === 5) - Number(a.hole === 5))
+  return positions
+}
 export const reedText = (r: Reed) =>
   r.hole + ' 孔 · ' + (r.draw ? '吸气' : '吹气') + ' · ' + (r.slide ? '按下' : '松开') + '推键'
 

@@ -1,16 +1,23 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 import { ArrowUpRight, Volume2 } from '@lucide/vue'
-import { fingerings, reedText, reference, label } from '../music'
+import { scoreFingerings, reedText, reference, label } from '../music'
 import { lookupNote, tonicName } from '../learning/encyclopedia'
-import { pitchName } from '../learning/notation'
+import { harmonicaOffset, performanceName, pitchName } from '../learning/notation'
+import { practiceSounds } from '../tones'
 import type { Step } from '../learning/score'
 import { positions, type Tuning } from '../learning/instruments'
 import { pianoKey, pianoNotes } from '../learning/piano'
 import NumberGlyph from './NumberGlyph.vue'
 import Keyboard from './Keyboard.vue'
 import Frets from './Frets.vue'
-const props = defineProps<{ target: number; topD: boolean; a4: number; step?: Step }>()
+const props = defineProps<{
+  target: number
+  topD: boolean
+  a4: number
+  step?: Step
+  tonicOctave?: 4 | 5
+}>()
 const emit = defineEmits<{
   listen: [hz: number]
   change: [m: number]
@@ -24,12 +31,20 @@ const tonic = defineModel<number>('tonic', { required: true })
 const tuning = defineModel<Tuning>('tuning', { required: true })
 const visibleFret = computed(() => positions(tuning.value).some((p) => p.midi === props.target))
 const visibleKey = computed(() => !!pianoKey(props.target))
-const reeds = computed(() => fingerings(props.target, props.topD))
+const sound = computed(() => practiceSounds[instrument.value])
+const tonicOctave = computed(() => props.tonicOctave ?? 4)
+const offset = computed(() => harmonicaOffset(sound.value, tonicOctave.value))
+// A score supplies a written pitch. Standalone lookup and the virtual
+// instrument compare physical pitches, including the first-hole C4.
+const written = computed(() => (props.step ? props.target : props.target - offset.value))
+const note = computed(() => lookupNote(written.value, tonic.value, props.step, tonicOctave.value))
+const sounding = computed(() => written.value + offset.value)
+const soundingName = computed(() => performanceName(note.value.step.name, offset.value))
+const reeds = computed(() => scoreFingerings(sounding.value, props.topD))
 const playable = computed(
   () => [reeds.value.length > 0, visibleKey.value, visibleFret.value][instrument.value],
 )
 const Staff = defineAsyncComponent(() => import('./StaffView.vue'))
-const note = computed(() => lookupNote(props.target, tonic.value, props.step))
 const tones = computed(() => {
   const notes = [...pianoNotes]
   const original = props.step?.midi ?? props.target
@@ -48,10 +63,10 @@ const longFigure = computed(() => {
     return { transform: 'scale(' + (extra > 3 ? 1 : 1.5) + ') translateX(' + -7 * extra + 'px)' }
   if (override) return { transform: 'scale(1.15) translateX(-24px)' }
 })
-const hz = computed(() => reference(props.target, props.a4))
+const hz = computed(() => reference(sounding.value, props.a4))
 function pick(m: number) {
   emit('change', m)
-  emit('listen', reference(m, props.a4))
+  emit('listen', reference(props.step ? m + offset.value : m, props.a4))
 }
 </script>
 <template>
@@ -65,7 +80,7 @@ function pick(m: number) {
         </select>
       </label>
       <label
-        >音名
+        >{{ step ? '谱面音名' : '实际音名' }}
         <select
           aria-label="查看音名"
           :value="target"
@@ -75,7 +90,7 @@ function pick(m: number) {
         </select>
       </label>
       <button class="primary" @click="emit('listen', hz)">
-        <Volume2 :size="16" />试听 {{ note.step.name }}
+        <Volume2 :size="16" />试听 {{ soundingName }}
       </button>
     </div>
     <div v-if="note.context" class="context">
@@ -86,7 +101,14 @@ function pick(m: number) {
     </div>
     <div class="atlas">
       <div class="pitch-example" role="img" :aria-label="note.clef + ' ' + note.step.name">
-        <Staff :steps="[note.step]" :current="0" :left="0" :right="0" isolated />
+        <Staff
+          :steps="[note.step]"
+          :tonic-octave="tonicOctave"
+          :current="0"
+          :left="0"
+          :right="0"
+          isolated
+        />
       </div>
       <span>固定唱名<strong>{{ note.fixed }}</strong></span>
       <span>首调唱名<strong>{{ note.movable }}</strong></span>
@@ -99,18 +121,19 @@ function pick(m: number) {
       </span>
     </div>
     <div class="caption">
-      <span>{{ note.clef }} · 简谱中音 1 为 {{ tonicName(tonic, step) }}4</span>
-      <span
-        >{{ note.step.name
-        }}<template v-if="note.step.name !== label(target)">（同 {{ label(target) }}）</template> ·
-        {{ hz.toFixed(2) }} Hz</span
-      >
+      <span>{{ note.clef }} · 简谱中音 1 为 {{ tonicName(tonic, step) }}{{ tonicOctave }}</span>
+      <span>
+        {{ offset ? '谱面 ' : '' }}{{ note.step.name }}
+        <template v-if="offset"> · 口琴实音 {{ soundingName }}</template>
+        <template v-else-if="note.step.name !== label(target)">（同 {{ label(target) }}）</template>
+        · {{ hz.toFixed(2) }} Hz
+      </span>
     </div>
     <div class="sources">
       <button v-for="(v, i) in views" :key="v" :aria-pressed="view === v" @click="instrument = i">
         {{ v }}
       </button>
-      <button class="open-instrument" v-if="playable" @click="emit('play', target)">
+      <button class="open-instrument" v-if="playable" @click="emit('play', sounding)">
         在虚拟乐器中打开 <ArrowUpRight :size="15" />
       </button>
     </div>

@@ -86,10 +86,10 @@ it('切换末孔不采纳旧配置中已换音的指法，休止与超音域阻�
   expect(keys(suggested(input(96, 98), false, locks))).toEqual(['12-1-1', null])
   expect(keys(suggested(input(96, 98), true, locks))).toEqual(['12-0-0', '12-1-1'])
   for (const gap of [null, 59, 72.5, 99, NaN]) {
-    expect(keys(suggested(input(72, gap, 72), false, { 0: '5-0-0', 1: '4-0-0' }))).toEqual([
-      '5-0-0',
-      null,
+    expect(keys(suggested(input(72, gap, 72), false, { 0: '4-0-0', 1: '4-1-1' }))).toEqual([
       '4-0-0',
+      null,
+      '5-0-0',
     ])
   }
   expect(suggested([], true)).toEqual([])

@@ -1,7 +1,35 @@
 import { pitch, writtenPitch, type Step } from './score'
+import type { ScoreInstrument } from './scoreGuide'
 
-// Major key for 1 (relative major for minor scores). A written tonic in
-// octave 4 is the reference, even for C-flat and spellings crossing B/C.
+// The unmarked tonic is always written in octave 4. Octave 5 is accepted
+// only as a fallback for legacy data that cannot be lowered losslessly.
+export function harmonicaOffset(instrument?: ScoreInstrument, tonicOctave: 4 | 5 = 4): 0 | 12 {
+  return instrument === 'harmonica' && tonicOctave === 4 ? 12 : 0
+}
+
+// An octave change preserves accidentals, including explicit naturals.
+export function performanceName(name: string, offset: number) {
+  return name.replace(/-?\d+$/, (n) => String(Number(n) + offset / 12))
+}
+
+// Keep out-of-range pitches visible to fingering and scoring checks.
+export function performanceSteps(steps: Step[], offset: number): Step[] {
+  if (!offset) return steps
+  return steps.map((s) =>
+    s.midi === null && s.grace === undefined && !s.chord?.length
+      ? s
+      : {
+          ...s,
+          midi: s.midi === null ? null : s.midi + offset,
+          name: s.midi === null ? s.name : performanceName(s.name, offset),
+          ...(s.chord && { chord: s.chord.map((m) => m + offset) }),
+          ...(s.chordNames && { chordNames: s.chordNames.map((n) => performanceName(n, offset)) }),
+          ...(s.grace !== undefined && { grace: s.grace + offset }),
+        },
+  )
+}
+
+// Major key for 1 (relative major for minor scores).
 export const signature = [
   'Cb',
   'Gb',
@@ -49,20 +77,20 @@ export function degreeName(midi: number, fifths: number, degree: number) {
 }
 
 type Tone = { digit: string; accidental: string; oct: number }
-function tone(midi: number, name: string | undefined, fifths: number): Tone {
+function tone(midi: number, name: string | undefined, fifths: number, tonicOctave: number): Tone {
   const p = writtenPitch(midi, name ?? pitchName(midi, fifths))
   const distance = letters.indexOf(p.step) - tonicIndex(fifths)
   const delta = p.alter - alteration(p.step, fifths)
   return {
     digit: String(1 + mod(distance, 7)),
     accidental: (delta < 0 ? '♭' : '♯').repeat(Math.abs(delta)),
-    oct: p.octave - 4 + Math.floor(distance / 7),
+    oct: p.octave - tonicOctave + Math.floor(distance / 7),
   }
 }
 
-export function numbered(s: Step) {
+export function numbered(s: Step, tonicOctave = 4) {
   if (s.midi === null) return { text: '0', oct: 0 }
-  const { digit, accidental, oct } = tone(s.midi, s.name, s.fifths ?? 0)
+  const { digit, accidental, oct } = tone(s.midi, s.name, s.fifths ?? 0, tonicOctave)
   return { text: accidental + digit, oct }
 }
 
@@ -129,7 +157,7 @@ export function figureRhythm(s: Step) {
   return { bars: Math.log2(base / 4), dots, extra: 0, override: '' }
 }
 
-export function figuresFor(steps: Step[], start = 0, count = steps.length - start) {
+export function figuresFor(steps: Step[], start = 0, count = steps.length - start, tonicOctave = 4) {
   let first = start
   while (first > 0 && steps[first].offset > 0 && steps[first - 1].offset < steps[first].offset) first--
   const state = new Set<string>()
@@ -148,7 +176,7 @@ export function figuresFor(steps: Step[], start = 0, count = steps.length - star
     const tones = pitches
       .sort((a, b) => b.midi - a.midi)
       .map(({ midi, name }) => {
-        const t = tone(midi, name, s.fifths ?? 0)
+        const t = tone(midi, name, s.fifths ?? 0, tonicOctave)
         const key = t.digit + '/' + t.oct
         if (t.accidental) state.add(key)
         else if (state.delete(key)) t.accidental = '♮'
