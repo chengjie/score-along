@@ -62,6 +62,24 @@ export async function scoreLibrarySmoke(page, click, shot) {
       assert.equal(new Set(cells.map((c) => c.height)).size, 1)
       const count = cells.filter((c) => c.top === cells[0].top).length
       assert.equal(count, Math.min(cells.length, width === 940 ? 2 : width === 1220 ? 3 : 4))
+      const previews = await books.locator('svg.melody').evaluateAll((svgs) =>
+        svgs.map((svg) => {
+          const [staff, notes] = svg.querySelectorAll('path')
+          const box = svg.getBoundingClientRect()
+          return {
+            lines: staff.getAttribute('d').split('M').length - 1,
+            path: notes.getAttribute('d'),
+            visible: box.width > 0 && box.height >= 24 && getComputedStyle(staff).stroke !== 'none',
+          }
+        }),
+      )
+      assert.equal(previews.length, cells.length)
+      for (const { lines, path, visible } of previews) {
+        assert.equal(lines, 5)
+        assert(visible)
+        assert.doesNotMatch(path, /NaN|Infinity/)
+        assert(path.split('M').length <= 25)
+      }
     }
     if (await menu.isVisible())
       assert(await menu.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
@@ -70,6 +88,12 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await active('全部曲谱').waitFor()
   const builtIns = await books.count()
   const nightGrades = await gradeColors()
+  const excerpts = await books
+    .locator('.melody path:last-child')
+    .evaluateAll((paths) => paths.map((path) => path.getAttribute('d')))
+  assert.equal(excerpts.length, builtIns)
+  assert(excerpts.every((d) => d.startsWith('M')))
+  assert(new Set(excerpts).size > 1)
   await shot('library-grades')
   assert(builtIns > 3)
   assert.equal(await local.count(), 0)
@@ -164,6 +188,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await click('全部曲谱')
   await field('分级筛选').waitFor()
   await layout('graded')
+  assert.equal(await local.locator('.melody path:last-child').getAttribute('d'), '')
   await click('导入曲谱')
   await material(/从音频提取旋律/)
   await page.getByText('本地歌曲分析', { exact: true }).waitFor()
@@ -281,6 +306,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await click('我的收藏')
   assert.equal(await books.count(), 2)
   await layout('favorites', 940, 660)
+  assert.equal(await books.locator('.melody').count(), 0)
   assert.equal(await toy.locator('.grade').evaluate((el) => getComputedStyle(el).color), nightGrades[1])
   assert.equal(await books.filter({ hasText: '节奏练习' }).locator('.bars').count(), 0)
   assert(await books.first().evaluate((b) => b.closest('li').clientHeight <= 60))

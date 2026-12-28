@@ -12,7 +12,7 @@ const level = computed(() => stages.indexOf(grade.value ?? ''))
 <template>
   <span class="grade" :title="label">
     <span v-if="grade" class="bars" aria-hidden="true">
-      <i v-for="(_, i) in stages" :key="i" :class="{ filled: i <= level }" />
+      <i v-for="(_, i) in stages" :key="i" :class="{ filled: i <= level }" :style="{ '--step': i }" />
     </span>
     <span class="label">{{ label }}</span>
   </span>
@@ -26,12 +26,12 @@ const level = computed(() => stages.indexOf(grade.value ?? ''))
   min-width: 0;
   height: 24px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: calc(var(--control-radius) - 2px);
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
   color: var(--grade-ink);
-  background: color-mix(in srgb, currentColor 12%, var(--panel));
+  background: color-mix(in srgb, currentColor 10%, var(--panel));
 }
 .label {
   overflow: hidden;
@@ -40,11 +40,12 @@ const level = computed(() => stages.indexOf(grade.value ?? ''))
 }
 .bars {
   display: flex;
+  align-items: flex-end;
   gap: 2px;
 }
 .bars i {
   width: 3px;
-  height: 11px;
+  height: calc(5px + var(--step) * 1.5px);
   border-radius: 1.5px;
   background: currentColor;
   opacity: 0.22;

@@ -7,6 +7,7 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  Disc3,
   Ellipsis,
   Eye,
   FileUp,
@@ -24,6 +25,7 @@ import {
   X,
 } from '@lucide/vue'
 import { readScore, sheetFromPart, type Sheet } from '../learning/scoreFiles'
+import { NumberScore, ScoreBooks } from './musicIcons'
 import LibraryActions from './LibraryActions.vue'
 import LibraryDrafts from './LibraryDrafts.vue'
 import { compositionDrafts, type Composition } from '../learning/composition'
@@ -363,31 +365,29 @@ function source(s: Sheet) {
           <FileUp :size="16" />导入曲谱<ChevronDown :size="15" />
         </button>
         <div class="file-menu" v-if="menu" role="group" aria-label="选择导入方式">
-          <strong>你手里有什么材料？</strong>
+          <strong>选择导入方式</strong>
           <button @click="chooseFiles(false)">
-            <FileUp :size="18" /><span
-              >打开曲谱文件<small>MusicXML、MXL 或 MIDI，先预览再保存</small></span
-            >
+            <FileUp :size="18" /><span>打开曲谱文件<small>MusicXML、MXL、MIDI，预览后保存</small></span>
           </button>
           <button @click="emit('create', 'scan')">
             <ScanLine :size="18" /><span
-              >识别五线谱图片或 PDF<small>单声部印刷谱，支持 PNG、JPG，PDF 仅限 Mac 版</small></span
+              >识别五线谱图片或 PDF<small>单声部印刷谱，支持 PNG、JPG 和 PDF（Mac 版）</small></span
             >
           </button>
           <button @click="emit('create', 'numbers')">
-            <PencilLine :size="18" /><span
+            <NumberScore :size="18" /><span
               >输入简谱<small>手动输入或粘贴数字简谱，不支持简谱照片</small></span
             >
           </button>
           <button @click="openAudio">
             <AudioLines :size="18" /><span
-              >从音频提取旋律<small>从歌曲或清唱录音中提取主唱单声部，核对后保存</small></span
+              >从音频提取旋律<small>提取歌曲或清唱录音中的主唱声部</small></span
             >
           </button>
           <div class="batch">
             <button @click="chooseFiles(true)">
               <Files :size="18" /><span
-                >批量导入曲谱文件<small>MusicXML、MXL 或 MIDI，最多 50 份，直接入库</small></span
+                >批量导入曲谱文件<small>MusicXML、MXL、MIDI，最多 50 份直接入库</small></span
               >
             </button>
           </div>
@@ -439,19 +439,21 @@ function source(s: Sheet) {
     />
     <div class="collections" role="group" aria-label="曲谱来源">
       <button :aria-pressed="!showingDrafts && graded" @click="switchCollection('all')">
-        全部曲谱 <span aria-hidden="true">{{ entries.length }}</span>
+        <ScoreBooks :size="18" />全部曲谱 <span aria-hidden="true">{{ entries.length }}</span>
       </button>
       <button
         class="my-scores"
         :aria-pressed="!showingDrafts && !graded"
         @click="switchCollection('favorites')"
       >
-        我的收藏 <span aria-hidden="true">{{ favorites.length }}</span>
+        <Star :size="16" />我的收藏 <span aria-hidden="true">{{ favorites.length }}</span>
       </button>
       <button :aria-pressed="showingDrafts" @click="switchCollection('drafts')">
-        草稿 <span aria-hidden="true">{{ drafts.length }}</span>
+        <PencilLine :size="16" />草稿 <span aria-hidden="true">{{ drafts.length }}</span>
       </button>
-      <small v-if="!showingDrafts && !managing && results.length">方向键选曲 · 空格预览</small>
+      <small v-if="!showingDrafts && !managing && results.length"
+        ><kbd>方向键</kbd>选曲 <kbd>空格</kbd>预览 <kbd>回车</kbd>打开</small
+      >
     </div>
     <div v-if="batchStatus" class="message" role="status">
       <span>{{ batchStatus }}</span>
@@ -474,32 +476,43 @@ function source(s: Sheet) {
       >
         <div v-if="graded || featured.star" class="launch">
           <div class="art" aria-hidden="true" v-once>
-            <svg viewBox="0 0 600 124" preserveAspectRatio="none">
+            <svg viewBox="0 0 680 140" preserveAspectRatio="none" fill="none">
               <path
-                v-for="i in 26"
+                v-for="i in 5"
                 :key="i"
-                :d="
-                  'M0 ' +
-                  (62 + i * 1.7) +
-                  ' C165 ' +
-                  (168 - i * 6) +
-                  ',190 ' +
-                  (-130 + i * 6) +
-                  ',335 ' +
-                  (53 + i * 2.2) +
-                  ' S500 ' +
-                  (164 - i * 4) +
-                  ',620 ' +
-                  (14 - i * 3)
-                "
+                :transform="`translate(0 ${(i - 3) * 9})`"
+                d="M0 75 Q116 3 226 76 T437 70 Q536 13 688 52"
+                stroke="#d8ccff"
+                opacity=".36"
               />
+              <path
+                v-for="i in 5"
+                :key="'echo' + i"
+                :transform="`translate(0 ${(i - 3) * 7})`"
+                d="M0 111 C164 192 243 -23 370 35 S501 158 690 100"
+                stroke="#cbafff"
+                opacity=".2"
+              />
+              <g fill="#e5dbff">
+                <ellipse cx="132" cy="56" rx="7" ry="4.8" transform="rotate(-23 132 56)" />
+                <ellipse cx="172" cy="66" rx="7" ry="4.8" transform="rotate(-23 172 66)" />
+                <path d="M137 54V19l42 10v35h-2V36l-38-9v27z" />
+              </g>
+              <g fill="#8df5df">
+                <ellipse cx="211" cy="85" rx="7" ry="4.8" transform="rotate(-23 211 85)" />
+                <path d="M216 83V48h2c1 10 19 13 11 29 2-12-6-12-11-17v23z" />
+              </g>
             </svg>
-            <div class="vinyl"></div>
+            <div class="vinyl" />
           </div>
           <div class="last">
-            <span :title="featured.label">{{ featured.label }}</span>
+            <span class="eyebrow" :title="featured.label">
+              <Bookmark v-if="featured.markCount" :size="15" />
+              <Disc3 v-else :size="16" />
+              <span>{{ featured.label }}</span>
+            </span>
             <h2 :title="featured.title">{{ title(featured.title) }}</h2>
-            <span>{{ featured.detail }}</span>
+            <span :title="featured.detail">{{ featured.detail }}</span>
           </div>
           <div class="launch-actions">
             <button
@@ -522,7 +535,7 @@ function source(s: Sheet) {
         </div>
         <div class="recent-edit" v-if="recent">
           <div class="last">
-            <span>最近编辑</span>
+            <span class="eyebrow"><PencilLine :size="15" />最近编辑</span>
             <h2 :title="draftTitle(recent)">{{ draftTitle(recent) }}</h2>
             <span>{{ draftTime(recent.modified) }} · {{ recent.music.notes.length }} 个音符</span>
           </div>
@@ -754,18 +767,19 @@ function source(s: Sheet) {
 .tag-tools input,
 .manage,
 .import-options > button {
-  height: 36px;
-  border-radius: 9px;
+  height: var(--control-height);
+  border-radius: var(--control-radius);
   padding: 0 13px;
 }
 .import-options > button {
-  height: 34px;
+  height: calc(var(--control-height) - 2px);
 }
 .import-options,
 .score-library .tag-tools input {
   color: var(--ink);
-  background: var(--panel);
+  background: var(--field);
   border: var(--rim);
+  box-shadow: var(--shadow-sm);
 }
 .import-options:hover,
 .manage:hover,
@@ -778,11 +792,12 @@ function source(s: Sheet) {
 }
 .import-options {
   position: relative;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 .new-score {
   background: var(--green);
-  color: var(--panel);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-sm);
 }
 .new-score:hover {
   filter: brightness(1.08);
@@ -804,7 +819,7 @@ function source(s: Sheet) {
   background: var(--panel);
   border: var(--rim);
   color: var(--ink);
-  border-radius: 14px;
+  border-radius: var(--radius);
   box-shadow: 0 12px 40px #08062236;
   padding: 8px;
 }
@@ -824,6 +839,10 @@ function source(s: Sheet) {
   white-space: normal;
 }
 .file-menu svg {
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: var(--control-radius);
+  background: var(--sea);
   color: var(--green);
 }
 .file-menu button:hover,
@@ -844,7 +863,8 @@ function source(s: Sheet) {
   padding-top: 5px;
 }
 .file-menu > small {
-  padding: 3px 10px 5px;
+  padding: 6px 10px 4px;
+  border-top: var(--rim);
 }
 .audio-import {
   width: min(840px, 90vw);
@@ -855,7 +875,7 @@ function source(s: Sheet) {
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
-  border-radius: 18px;
+  border-radius: var(--radius);
   box-shadow: 0 16px 70px #0004;
 }
 .audio-import::backdrop {
@@ -867,12 +887,13 @@ function source(s: Sheet) {
 }
 .collections {
   border-bottom: var(--rim);
-  margin-bottom: 16px;
-  gap: 26px;
+  margin-bottom: 18px;
+  gap: 24px;
 }
 .collections button {
-  padding: 0 2px 14px;
-  font-size: 15px;
+  padding: 0 2px 12px;
+  font-size: 14px;
+  font-weight: 520;
   position: relative;
   color: var(--muted);
 }
@@ -888,13 +909,16 @@ function source(s: Sheet) {
 .collections button:hover {
   color: var(--green);
 }
+.collections button[aria-pressed='true'] {
+  font-weight: 620;
+}
 .collections button[aria-pressed='true'] span {
   background: var(--sea);
 }
 .collections button[aria-pressed='true']:after {
   content: '';
   position: absolute;
-  height: 3px;
+  height: 2px;
   border-radius: 4px;
   inset: auto 0 -1px;
   background: var(--green);
@@ -915,8 +939,9 @@ function source(s: Sheet) {
   gap: 10px;
   border: var(--rim);
   background: linear-gradient(115deg, color-mix(in srgb, var(--sea) 55%, var(--panel)), var(--panel));
-  border-radius: 16px;
+  border-radius: var(--radius);
   padding: 14px 20px;
+  box-shadow: var(--shadow-sm);
   min-width: 0;
 }
 .recent-edit .last {
@@ -936,8 +961,8 @@ function source(s: Sheet) {
   white-space: nowrap;
   background: var(--sea);
   color: var(--green);
-  height: 36px;
-  border-radius: 10px;
+  height: var(--control-height);
+  border-radius: var(--control-radius);
   padding: 0 14px;
 }
 .recent-edit button:hover {
@@ -956,112 +981,141 @@ function source(s: Sheet) {
   margin-right: 10px;
 }
 .paired .vinyl {
-  width: 180px;
-  right: 34px;
-  top: 12px;
+  width: clamp(156px, 18cqw, 210px);
+  right: 44%;
+  top: 62%;
 }
 .paired .art {
   opacity: 0.68;
+  mask-image: linear-gradient(to right, transparent 6%, #000 48%);
 }
 .launch {
   min-width: 0;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--radius);
   justify-content: space-between;
-  padding: 14px 21px;
+  padding: 20px 26px;
+  min-height: clamp(124px, 16vh, 156px);
   color: #fff;
   background:
-    radial-gradient(ellipse at 66% 120%, #7056ad, transparent 56%),
-    linear-gradient(113deg, #27213f 5%, #3b315d 52%, #30264e);
-  box-shadow: inset 0 0 0 1px #e4deff16;
+    radial-gradient(ellipse 30% 140% at 67% 115%, #7c69d9, transparent),
+    radial-gradient(ellipse 44% 140% at 72% -10%, #7762bd, transparent),
+    linear-gradient(104deg, #242039, #453574 52%, #2c2054);
+  box-shadow:
+    inset 0 0 0 1px #e4deff24,
+    var(--shadow-sm);
 }
 .art {
   position: absolute;
   inset: 0 0 0 auto;
-  width: min(76%, 780px);
+  width: 73%;
   z-index: -1;
-  mask-image: linear-gradient(to right, transparent, #000 38%);
+  mask-image: linear-gradient(to right, transparent, #000 24%);
 }
 .art svg {
   width: 100%;
   height: 100%;
-  fill: none;
-  stroke: #c9b1ff;
-  stroke-width: 0.7;
-  opacity: 0.32;
+  stroke-width: 1;
 }
 .vinyl {
   position: absolute;
-  top: calc(50% - 78px);
-  right: clamp(156px, 19cqw, 240px);
-  width: 222px;
+  top: 58%;
+  right: 45%;
+  width: clamp(192px, 24cqw, 270px);
   aspect-ratio: 1;
   border-radius: 50%;
   background:
-    repeating-radial-gradient(circle, transparent 0 2px, #d1cfff1c 2px 2.8px, transparent 3.1px 4px),
+    repeating-radial-gradient(circle, transparent 0 2px, #d1cfff20 2px 2.8px, transparent 3.1px 4px),
+    repeating-radial-gradient(circle, transparent 0 23px, #07051c66 24px 26px),
     conic-gradient(
-      from 45deg,
-      #131125,
-      #403964 13%,
-      #17132e 25%,
-      #1d1a37 43%,
-      #100d20 52%,
-      #51446b 66%,
-      #211937 78%,
-      #131125
+      from 19deg,
+      #131223,
+      #514d7b 12%,
+      #211c3a 20%,
+      #09091a 35%,
+      #211c3a 53%,
+      #625a83 60%,
+      #211c3a 71%,
+      #0c0a22 84%,
+      #131223
     );
   box-shadow:
-    inset 0 0 0 2px #14101f,
-    inset 0 0 0 3px #d2bffc33,
-    0 8px 30px #0b071c66;
-  transform: rotate(15deg);
+    inset 0 0 0 3px #14101f,
+    inset 0 0 0 4px #d2bffc55,
+    0 0 0 1px #ebddff36,
+    0 10px 28px #0a051b94;
+  transform: translate(50%, -50%);
 }
 .vinyl:before,
 .vinyl:after {
   content: '';
   position: absolute;
-  inset: 32%;
+  inset: 31%;
   border-radius: 50%;
-  background: linear-gradient(135deg, #edcbff, #b699f7 40%, #816ada);
+  background:
+    linear-gradient(
+      152deg,
+      transparent 48%,
+      #fff2 48% 51%,
+      transparent 51% 58%,
+      #fff2 58% 61%,
+      transparent 61%
+    ),
+    linear-gradient(135deg, #f2d4ff, #b398f9 42%, #7861cd);
   box-shadow:
-    0 0 0 6px #110e20,
-    0 0 0 7px #d2bffc36,
+    0 0 0 5px #120f22,
+    0 0 0 6px #d2bffc36,
     inset 0 0 0 3px #eedcff2e;
 }
 .vinyl:after {
   inset: 48%;
-  background: #25203b;
+  background: #19152a;
   box-shadow:
-    0 0 0 2px #fff3,
-    0 0 0 13px #cebaff46,
-    0 0 0 14px #e4ddff66;
+    0 0 0 2px #fff4,
+    0 0 0 13px #cebaff55,
+    0 0 0 14px #e4ddff66,
+    0 0 0 27px #ccbfff22,
+    0 0 0 28px #e4ddff55;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vinyl {
+    transition: transform 800ms cubic-bezier(0.16, 0.78, 0.24, 1);
+  }
+  .launch:has(button:enabled:is(:hover, :focus-visible)) .vinyl {
+    transform: translate(50%, -50%) rotate(30deg);
+  }
 }
 .last {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 5px;
-  width: 52%;
+  gap: 6px;
+  width: 38%;
 }
-.last span {
+.last > span {
   overflow-wrap: anywhere;
   color: #ded7f6;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.last span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #d4c1ff;
+.last .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #a0f3df;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
 }
 .last h2 {
-  font-size: 20px;
-  line-height: 1.45;
+  font-size: clamp(20px, 2.5cqw, 26px);
+  line-height: 1.4;
   font-weight: 650;
+}
+.last .eyebrow span,
+.last h2 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1073,11 +1127,11 @@ function source(s: Sheet) {
 }
 .launch button {
   white-space: nowrap;
-  background: #efe9ff;
+  background: #f4f0ff;
   color: #312452;
-  border-radius: 10px;
-  padding: 0 16px;
-  height: 36px;
+  border-radius: var(--control-radius);
+  padding: 0 15px;
+  height: var(--control-height);
   font-weight: 620;
   box-shadow: 0 4px 14px #15112b24;
 }
@@ -1098,20 +1152,31 @@ function source(s: Sheet) {
 }
 .collections small {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   padding-bottom: 12px;
   color: var(--muted);
   font-size: 12px;
+}
+.collections kbd {
+  background: var(--field);
+  border: var(--rim);
+  box-shadow: var(--shadow-sm);
+  font-size: 11px;
+  padding: 1px 5px;
+  margin-left: 7px;
 }
 .view-mode {
   display: flex;
   background: var(--panel);
   border: var(--rim);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   padding: 2px;
   margin-left: auto;
 }
 .view-mode button {
-  height: 30px;
+  height: calc(var(--control-height) - 6px);
   width: 34px;
   border-radius: 6px;
 }
@@ -1135,7 +1200,7 @@ function source(s: Sheet) {
   margin-left: 0;
 }
 .catalog-note {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   font-size: 12px;
   color: var(--muted);
 }
@@ -1167,7 +1232,7 @@ function source(s: Sheet) {
 .score-list {
   background: var(--panel);
   border: var(--rim);
-  border-radius: 14px;
+  border-radius: var(--radius);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1177,7 +1242,7 @@ function source(s: Sheet) {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 12px;
+  border-radius: var(--radius);
   min-width: 0;
   margin: 0;
   padding-right: 10px;
@@ -1230,7 +1295,7 @@ function source(s: Sheet) {
   padding: 8px 14px;
   gap: 12px;
   text-align: left;
-  border-radius: 12px;
+  border-radius: inherit;
   color: var(--muted);
   font-weight: 450;
 }
@@ -1243,7 +1308,7 @@ function source(s: Sheet) {
   display: grid;
   place-items: center;
   width: 36px;
-  height: 36px;
+  height: var(--control-height);
   font-size: 16px;
   font-weight: 620;
   flex: none;
@@ -1334,7 +1399,7 @@ function source(s: Sheet) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 12px;
+  gap: 14px;
   border: 0;
   background: none;
 }
@@ -1343,49 +1408,53 @@ function source(s: Sheet) {
   border: var(--rim);
   padding: 0;
   align-items: stretch;
+  box-shadow: var(--shadow-sm);
 }
-.grid li[data-grade]:not(.chosen, :hover) {
-  background-image: linear-gradient(
-    120deg,
-    color-mix(in srgb, var(--grade-ink) 8%, transparent),
-    transparent 65%
-  );
-  border-color: color-mix(in srgb, var(--grade-ink) 20%, var(--line));
-}
-.grid li:hover {
+.grid li:is(:hover, :focus-within) {
   border-color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .grid li {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .grid li:hover {
+    box-shadow: 0 4px 12px #1a163c14;
+  }
 }
 .score-list .tile {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding: 11px 16px 14px;
+  padding: 15px 17px;
   align-content: start;
 }
 .grid .more {
   position: absolute;
   right: 8px;
-  bottom: 6px;
+  bottom: 7px;
 }
 .grid :is(.mark-slot, .star, .quick-look, .edit, .check) {
   position: absolute;
 }
 .grid :is(.star, .quick-look, .edit) {
-  top: 7px;
-  right: 8px;
+  top: 11px;
+  right: 10px;
 }
 .grid .quick-look {
-  right: 41px;
+  right: 43px;
 }
 .grid .edit {
-  right: 74px;
+  right: 76px;
 }
 .grid .mark-slot {
   right: 10px;
-  top: 63px;
+  top: 73px;
   justify-content: flex-end;
 }
 .grid .check {
-  top: 15px;
+  top: 18px;
   right: 16px;
 }
 @container library (min-width: 840px) {
@@ -1407,7 +1476,7 @@ function source(s: Sheet) {
   border-radius: 5px;
 }
 .chosen .check {
-  color: var(--panel);
+  color: var(--on-primary);
   background: var(--green);
   border-color: var(--green);
 }
@@ -1415,10 +1484,19 @@ function source(s: Sheet) {
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 35px;
+  padding: 56px 20px;
   color: var(--muted);
-  border: 1px dashed var(--line);
-  border-radius: 14px;
+  border: var(--rim);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.empty > svg {
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: var(--sea);
+  color: var(--green);
+  padding: 14px;
+  margin-bottom: 4px;
 }
 .empty b {
   color: var(--ink);
@@ -1426,12 +1504,17 @@ function source(s: Sheet) {
 }
 .empty button {
   color: var(--green);
-  padding: 4px 8px;
+  padding: 8px 12px;
+  border-radius: var(--control-radius);
+}
+.empty button:hover {
+  background: var(--sea);
 }
 @container library (max-width:790px) {
   .launch,
   .recent-edit {
-    padding: 12px 14px;
+    padding: 14px 18px;
+    min-height: 104px;
   }
   .recent {
     margin-bottom: 14px;
@@ -1441,7 +1524,10 @@ function source(s: Sheet) {
     padding: 0 10px;
   }
   .paired .vinyl {
-    right: 10px;
+    right: 42%;
+  }
+  .paired .art {
+    mask-image: linear-gradient(to right, transparent 20%, #000 80%);
   }
   .mark-slot:empty {
     width: 0;
@@ -1450,16 +1536,23 @@ function source(s: Sheet) {
     display: none;
   }
   .vinyl {
-    right: 136px;
-    width: 178px;
-    top: calc(50% - 68px);
+    right: 50%;
+    width: 22cqw;
   }
-  .last {
-    width: 49%;
+  .last > span {
+    font-size: 12px;
+  }
+  .score-list.grid {
+    gap: 12px;
   }
   .manage,
   .new-score {
     padding-inline: 10px;
+  }
+}
+@container library (max-width:670px) {
+  .collections small {
+    display: none;
   }
 }
 @container library (max-width:600px) {
@@ -1467,7 +1560,7 @@ function source(s: Sheet) {
     grid-template-columns: minmax(0, 1fr);
   }
   .art {
-    opacity: 0.45;
+    opacity: 0.25;
   }
   .last {
     width: 60%;

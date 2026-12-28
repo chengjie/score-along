@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import { BookOpen, Copy, PenLine, X } from '@lucide/vue'
+import { BookOpen, Copy, Eye, PenLine, X } from '@lucide/vue'
 import type { Sheet } from '../learning/scoreFiles'
 import { describeFigure, figuresFor, writtenLength } from '../learning/notation'
 import { paperRows } from '../learning/paperRows'
@@ -91,7 +91,7 @@ function shortcut(event: KeyboardEvent) {
     <div class="preview-body">
       <div class="preview-title">
         <div>
-          <small id="quick-look-label">快速预览</small>
+          <small id="quick-look-label"><Eye :size="16" />快速预览</small>
           <h2 id="quick-look-title" :title="sheet.name">{{ sheet.name }}</h2>
         </div>
         <button class="close-preview" aria-label="关闭快速预览" @click="emit('close')">
@@ -124,7 +124,7 @@ function shortcut(event: KeyboardEvent) {
       </div>
       <div class="preview-actions">
         <span>{{ excerpt.label }} · {{ sheet.bpm }} BPM</span>
-        <small>空格关闭 · 回车打开</small>
+        <small><kbd>空格</kbd>关闭 <kbd>回车</kbd>打开</small>
         <button v-if="local" class="link" @click="emit('edit')"><PenLine :size="16" />编辑曲谱</button>
         <button class="link" aria-haspopup="dialog" @click="emit('compose')">
           <Copy :size="16" />另存副本
@@ -146,7 +146,7 @@ function shortcut(event: KeyboardEvent) {
   background: var(--panel);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius);
   box-shadow: 0 22px 72px #07061555;
 }
 .score-quick-look::backdrop {
@@ -171,6 +171,9 @@ function shortcut(event: KeyboardEvent) {
   align-items: flex-start;
 }
 .preview-title small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--green);
   font-weight: 600;
 }
@@ -185,11 +188,11 @@ function shortcut(event: KeyboardEvent) {
 }
 .close-preview {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: var(--control-height);
+  height: var(--control-height);
   background: var(--surface);
   color: var(--muted);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 .close-preview:hover {
   background: var(--sea);
@@ -221,8 +224,17 @@ function shortcut(event: KeyboardEvent) {
 }
 .preview-actions small {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.preview-actions kbd {
+  margin-left: 5px;
+  background: var(--field);
+  border-color: var(--line);
+  box-shadow: var(--shadow-sm);
 }
 .preview-actions .primary {
-  border-radius: 9px;
+  border-radius: var(--control-radius);
 }
 </style>

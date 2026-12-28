@@ -12,6 +12,28 @@ const description = computed(() => {
   const measures = sheet.steps.reduce((n, step, index) => n + Number(!index || step.offset === 0), 0)
   return measures + ' 小节'
 })
+
+// A bounded piano roll shows the opening without mounting a notation renderer
+// for every book. Rests leave gaps in the phrase.
+const melody = computed(() => {
+  const intro = props.entry.sheet.steps.slice(0, 24)
+  const pitches = intro.flatMap((step) => (step.midi === null ? [] : [step.midi]))
+  if (!pitches.length) return ''
+  const low = Math.min(...pitches)
+  const high = Math.max(...pitches)
+  const middle = (low + high) / 2
+  const units = 24 / Math.max(10, high - low)
+  const beats = intro.reduce((sum, step) => sum + step.length, 0)
+  const scale = 256 / Math.max(8, beats)
+  return intro
+    .map((step) => {
+      if (step.midi === null) return ''
+      const x = (step.start - intro[0].start) * scale + 2
+      const y = 16 - (step.midi - middle) * units
+      return `M${x} ${y}h${Math.max(0.2, step.length * scale - 4)}`
+    })
+    .join('')
+})
 const details = computed(() => {
   const { work, sheet } = props.entry
   const key = keyName(sheet)
@@ -36,6 +58,10 @@ const details = computed(() => {
     <span class="description" :class="{ marked: entry.sheet.marks.length }" :title="description">{{
       description
     }}</span>
+    <svg viewBox="0 0 256 32" preserveAspectRatio="none" class="melody" aria-hidden="true">
+      <path d="M0 4H256M0 10H256M0 16H256M0 22H256M0 28H256" stroke-width="1" opacity="0.16" />
+      <path :d="melody" stroke-linecap="round" stroke-width="3" />
+    </svg>
     <span class="facts">{{ details }}</span>
   </span>
 </template>
@@ -44,7 +70,7 @@ const details = computed(() => {
 .repertoire-card {
   display: grid;
   align-content: start;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   color: var(--muted);
   font-size: 13px;
@@ -56,14 +82,14 @@ const details = computed(() => {
   min-width: 0;
   gap: 8px;
   padding-right: 95px;
+  margin-bottom: 6px;
   white-space: nowrap;
 }
 .skill {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-size: 12px;
 }
+.skill,
 .description,
 .repertoire-card b {
   white-space: nowrap;
@@ -72,9 +98,12 @@ const details = computed(() => {
 }
 .repertoire-card b {
   color: var(--ink);
-  margin-top: 2px;
-  font-size: 16px;
+  font-size: 17px;
+  line-height: 24px;
   font-weight: 650;
+}
+.description {
+  line-height: 19px;
 }
 .description.marked {
   padding-right: 90px;
@@ -82,6 +111,7 @@ const details = computed(() => {
 .draft-label {
   display: inline-block;
   vertical-align: 2px;
+  line-height: 15px;
   color: var(--green);
   font-size: 11px;
   margin-right: 6px;
@@ -89,13 +119,26 @@ const details = computed(() => {
   padding: 2px 5px;
   border-radius: 5px;
 }
+.melody {
+  width: 100%;
+  min-width: 0;
+  height: clamp(26px, 4vh, 38px);
+  margin-block: 7px;
+  stroke: var(--grade-ink);
+  fill: none;
+  opacity: 0.82;
+}
 .facts {
   padding-right: 24px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: 5px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+@media (max-height: 700px) {
+  .melody {
+    margin-block: 4px;
+  }
 }
 </style>

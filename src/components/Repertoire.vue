@@ -63,7 +63,7 @@ function resetAdvanced() {
           <option v-for="v in ['口琴', '钢琴', '人声', '吉他']" :key="v">{{ v }}</option>
         </select>
         <button class="tune" :aria-expanded="advanced" @click="advanced = !advanced">
-          <SlidersHorizontal :size="15" aria-hidden="true" />音域与速度
+          <SlidersHorizontal :size="16" aria-hidden="true" />音域与速度
         </button>
       </template>
       <slot />
@@ -114,7 +114,6 @@ function resetAdvanced() {
 .search {
   flex: 1;
   min-width: 160px;
-  max-width: 425px;
 }
 .repertoire .search,
 .repertoire .limits input,
@@ -122,17 +121,22 @@ function resetAdvanced() {
 .tune {
   font: inherit;
   color: var(--ink);
-  background: var(--panel);
+  background-color: var(--field);
   border: 1px solid var(--line);
-  height: 36px;
-  padding: 0 11px;
-  border-radius: 9px;
+  height: var(--control-height);
+  border-radius: var(--control-radius);
+  box-shadow: var(--shadow-sm);
 }
 .repertoire .search {
   color: var(--muted);
+  padding: 0 11px;
+}
+.tune {
+  padding: 0 12px;
 }
 .repertoire .filter-bar select {
   max-width: 138px;
+  padding: 0 8px;
   text-overflow: ellipsis;
 }
 .search:focus-within {
@@ -146,6 +150,7 @@ function resetAdvanced() {
   border: 0;
   outline: none;
   padding: 0;
+  box-shadow: none;
   width: 100%;
   min-width: 0;
 }
@@ -167,15 +172,21 @@ function resetAdvanced() {
   background: var(--sea);
 }
 .applied {
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   margin-top: 12px;
   padding: 5px 10px;
 }
 .limits {
   margin-top: 12px;
   gap: 16px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 .repertoire .limits label {
+  display: flex;
+  align-items: center;
   margin: 0;
   min-height: 0;
   border: 0;
@@ -183,7 +194,7 @@ function resetAdvanced() {
 }
 .repertoire .limits input {
   width: 74px;
-  height: 32px;
+  padding: 0 8px;
 }
 @container library (max-width:790px) {
   .filter-bar {

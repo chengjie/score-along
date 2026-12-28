@@ -231,6 +231,6 @@ footer button {
 .save,
 .save:enabled:hover {
   background: var(--green);
-  color: var(--panel);
+  color: var(--on-primary);
 }
 </style>

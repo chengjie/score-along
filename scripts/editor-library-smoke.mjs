@@ -63,6 +63,8 @@ export async function editorLibrarySmoke(page, click, shot) {
   }
   await showDrafts()
   await page.getByText('还没有草稿').waitFor()
+  await page.locator('.drafts .empty-staff').waitFor()
+  await shot('library-drafts-empty')
   await click('新建曲谱')
   await title.fill(original)
   await click('写入')
@@ -92,6 +94,7 @@ export async function editorLibrarySmoke(page, click, shot) {
   await title.fill(revised)
   await click('返回上一页')
   await local.getByText('有草稿', { exact: true }).waitFor()
+  assert.match(await local.locator('.melody path:last-child').getAttribute('d'), /^M[^M]+$/)
   assert.deepEqual(await librarySheets(page), [saved])
   await layout('pending')
   await click('新建曲谱')

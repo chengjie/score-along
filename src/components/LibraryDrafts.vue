@@ -109,7 +109,28 @@ function remove() {
       </li>
     </ul>
     <div v-else class="empty" role="status">
-      <FilePenLine :size="25" />
+      <Search v-if="drafts.length" :size="25" aria-hidden="true" />
+      <svg v-else class="empty-staff" viewBox="0 0 600 84" aria-hidden="true">
+        <path
+          v-for="i in 5"
+          :key="i"
+          :transform="'translate(0 ' + (i * 6 - 18) + ')'"
+          d="M0 35 C110 16 140 76 252 45 S434 17 510 43 Q550 57 600 52"
+        />
+        <g transform="translate(163 54) rotate(-10)">
+          <ellipse rx="6" ry="4" />
+          <path d="M5 0v-26q9 4 8 12" />
+        </g>
+        <g transform="translate(286 30) rotate(-12)">
+          <ellipse rx="6" ry="4" />
+          <path d="M5 0v-24h28v23" />
+          <ellipse cx="28" cy="-1" rx="6" ry="4" />
+        </g>
+        <g transform="translate(448 38)">
+          <ellipse rx="6" ry="4" />
+          <path d="M5 0v-27" />
+        </g>
+      </svg>
       <b>{{ drafts.length ? '没有匹配的草稿' : '还没有草稿' }}</b>
       <button
         v-if="drafts.length"
@@ -163,12 +184,12 @@ footer {
 .search {
   flex: 1;
   min-width: 240px;
-  max-width: 425px;
-  background: var(--panel);
+  background: var(--field);
   border: 1px solid var(--line);
-  height: 36px;
+  height: var(--control-height);
   padding: 0 11px;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
+  box-shadow: var(--shadow-sm);
 }
 .search:focus-within {
   border-color: var(--accent);
@@ -179,6 +200,7 @@ footer {
   background: transparent;
   flex: 1;
   min-width: 0;
+  box-shadow: none;
   outline: 0;
   font: inherit;
   font-size: 13px;
@@ -193,7 +215,7 @@ footer {
   grid-template-columns: minmax(0, 1fr);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
 }
 .draft-list li {
   margin: 0;
@@ -290,8 +312,23 @@ footer {
   justify-items: center;
   gap: 10px;
   padding: 52px 16px;
-  border: 1px dashed var(--line);
-  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.empty-staff {
+  width: min(100%, 660px);
+  height: clamp(54px, 9vh, 94px);
+  stroke: var(--accent);
+  fill: none;
+  mask-image: linear-gradient(90deg, transparent, black 33% 67%, transparent);
+}
+.empty-staff > path {
+  stroke-width: 1;
+  opacity: 0.35;
+}
+.empty-staff ellipse {
+  fill: var(--accent);
 }
 .empty button {
   color: var(--green);
