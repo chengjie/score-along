@@ -1,4 +1,4 @@
-import { critique } from './critique'
+import { assessTake } from './critique'
 import type { NoteResult } from './follow'
 import type { PracticeReview } from './practiceReview'
 import type { Step } from './score'
@@ -36,13 +36,14 @@ export function reliable(steps: Step[], row: PracticeReview): boolean {
       const missed = n.issues.includes('漏音')
       return rest ? n.cents === null && !missed : missed === (n.cents === null)
     }) &&
-    !critique(steps, row.notes, { ...row, source: 'live' }).check
+    assessTake(steps, row.notes, row)?.status === 'ready'
   )
 }
 
 // A tie copies pitch/timing issues to its continuations. Extra attacks still
 // belong to the written position that heard them, even in silence.
 function issuesAt(steps: Step[], left: number, note: NoteResult) {
+  if (!note.issues.length) return []
   const step = steps[note.index]
   return step.midi === null || (note.index > left && step.tieIn)
     ? note.issues.filter((issue) => issue === '多奏')
@@ -59,6 +60,7 @@ export function compareReviews(steps: Step[], previous: PracticeReview, current:
     return
   const changes: { index: number; before: string[]; after: string[] }[] = []
   for (const [i, note] of previous.notes.entries()) {
+    if (!note.issues.length && !current.notes[i].issues.length) continue
     const before = issuesAt(steps, previous.left, note)
     const after = issuesAt(steps, current.left, current.notes[i])
     if (before.length !== after.length || before.some((issue, j) => issue !== after[j]))
@@ -120,31 +122,35 @@ function corrected(note: NoteResult, issue: string) {
 export function weakSpots(steps: Step[], rows: PracticeReview[], now: number) {
   const cohort = recentReviews(steps, rows, now)
   const total = cohort.length
-  const days = new Set(cohort.map((r) => new Date(r.time).toDateString())).size
+  const dates = new Map(cohort.map((r) => [r, new Date(r.time).toDateString()]))
+  const days = new Set(dates.values()).size
   const spots: WeakSpot[] = []
   if (total < 3 || days < 2) return { total, days, spots }
   const left = cohort[0].left
+  const counts = new Map<string, PracticeReview[]>()
   for (const [i, { index }] of cohort[0].notes.entries()) {
-    const counts = new Map<string, PracticeReview[]>()
+    if (counts.size) counts.clear()
     for (const row of cohort) {
+      const note = row.notes[i]
+      if (!note.issues.length) continue
       // Multiple extras at the same index in one take are one observation.
-      for (const issue of new Set(issuesAt(steps, left, row.notes[i]))) {
-        const hits = counts.get(issue) ?? []
-        hits.push(row)
-        counts.set(issue, hits)
+      for (const issue of issuesAt(steps, left, note)) {
+        const hits = counts.get(issue)
+        if (!hits) counts.set(issue, [row])
+        else if (hits.at(-1) !== row) hits.push(row)
       }
     }
     for (const [issue, hits] of counts) {
       if (hits.length < 3 || 2 * hits.length < total) continue
-      const dates = new Set(hits.map((r) => new Date(r.time).toDateString()))
-      if (dates.size < 2) continue
-      const resolved = cohort.slice(0, 2).every((row) => corrected(row.notes[i], issue))
+      const hitDays = new Set(hits.map((r) => dates.get(r))).size
+      if (hitDays < 2) continue
+      const resolved = corrected(cohort[0].notes[i], issue) && corrected(cohort[1].notes[i], issue)
       spots.push({
         index,
         issue,
         hits: hits.length,
         total,
-        days: dates.size,
+        days: hitDays,
         last: hits[0].time,
         observations: cohort.map((r) => ({ time: r.time, hit: hits.includes(r) })).reverse(),
         resolved,

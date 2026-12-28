@@ -70,7 +70,10 @@ describe('跨次练习对比', () => {
 
   it('rejects incomplete, sparsely matched, globally shifted, and out-of-range results', () => {
     const a = take(day(-1))
+    const sparse = take(now)
+    delete sparse.notes[2]
     for (const bad of [
+      sparse,
       take(now, [hit(0)]),
       take(
         now,
@@ -99,6 +102,24 @@ describe('跨次练习对比', () => {
     const silent = take(now, [hit(0), hit(2), hit(3)], rest)
     expect(reliable(steps, silent)).toBe(false)
     expect(reliable(rest, a)).toBe(false)
+  })
+
+  it('can check a take and compare it without rendering bar positions or pitch labels', () => {
+    const a = take(day(-1))
+    const b = take(now, clean)
+    const raw = steps.map((s) => ({
+      ...s,
+      get name(): string {
+        throw Error('unnecessary pitch label')
+      },
+      get bar(): string {
+        throw Error('unnecessary bar layout')
+      },
+    }))
+    expect(reliable(raw, a)).toBe(true)
+    expect(compareReviews(raw, a, b)).toEqual(compareReviews(steps, a, b))
+    const rows = [a, b, take(day(-2)), take(day(-3))]
+    expect(weakSpots(raw, rows, now)).toEqual(weakSpots(steps, rows, now))
   })
 
   it('compares absolute positions on a partial segment and includes gains and new errors', () => {

@@ -1,5 +1,5 @@
-import { fingerings } from '../music'
-import { targetName, targets, type NoteResult, type ScoringPitch } from './follow'
+import { hasFingering } from '../music'
+import { onsetToleranceMs, targetName, targets, type NoteResult, type ScoringPitch } from './follow'
 import type { Step } from './score'
 import { scoreMeter } from './scoreMeter'
 import { heardNote } from './scoreFeedback'
@@ -23,37 +23,135 @@ export type Commentary = {
   check?: boolean
 }
 
+// These are local measurement arrays. Sorting in place keeps the stored notes
+// in score order and avoids a second copy for every historical take.
 function median(values: number[]) {
-  const sorted = values.slice().sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return Math.round((sorted[middle] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2)
+  values.sort((a, b) => a - b)
+  const middle = Math.floor(values.length / 2)
+  return Math.round((values[middle] + values[Math.floor((values.length - 1) / 2)]) / 2)
 }
 
-// compare() repeats a tied attack on every written note and also emits
-// placeholders for rests. Only the first attack can provide pitch/timing evidence.
-export function critique(steps: Step[], notes: NoteResult[], context: Context): Commentary {
-  const { bpm, tolerance, instrument } = context
-  const left = notes[0]?.index,
-    right = notes.at(-1)?.index ?? -1
-  const noNotes: Commentary = {
-    title: '没有可点评的旋律',
-    observation: '这一段没有完整的可评音符。',
-    suggestion: '请选择包含清晰单音的片段再试。',
-    check: true,
-  }
-  if (
-    !steps[left] ||
-    !steps[right] ||
-    !Number.isFinite(bpm) ||
-    bpm <= 0 ||
-    notes.some((n, i) => n.index !== left + i)
-  )
-    return noNotes
+type MeasuredNote = NoteResult & { cents: number; delay: number }
+function measured(n: NoteResult): n is MeasuredNote {
+  return n.cents !== null && n.delay !== null && n.duration > 0
+}
+
+// A similar offset on nearly every attack can be a shifted recording or input
+// latency. A median outside the tolerance needs at least half the observations
+// outside it, including the even case where the two middle values straddle it.
+function commonOffset(heard: MeasuredNote[], total: number, bpm: number) {
+  if (heard.length < 3 || heard.length < total * 0.8) return
+  const limit = Math.floor(onsetToleranceMs(bpm))
+  let outside = 0
+  for (const n of heard) if (Math.abs(n.delay) > limit) outside++
+  if (outside * 2 < heard.length) return
+  const center = median(heard.map((n) => n.delay))
+  if (Math.abs(center) <= limit) return
+  let consistent = 0
+  for (const n of heard) if (Math.abs(n.delay - center) <= 55) consistent++
+  if (consistent >= total * 0.8) return center
+}
+
+// Both history and live commentary apply exactly these checks. History only
+// needs the verdict, so leave meter layout, note labels and issue summaries
+// to the report that is actually displayed.
+export function assessTake(steps: Step[], notes: NoteResult[], context: Omit<Context, 'source'>) {
+  const { bpm } = context
+  const left = notes[0]?.index
+  if (!steps[left] || !Number.isFinite(bpm) || bpm <= 0) return
+  for (let i = 0; i < notes.length; i++) if (notes[i]?.index !== left + i || !steps[left + i]) return
+  const right = left + notes.length - 1
   const goals = targets(steps, left, right, bpm, context)
-  if (!goals.length) return noNotes
-  const resultAt = (index: number) => notes[index - left]
-  const grid = scoreMeter(steps, left, right)
+  if (!goals.length) return
+  if (context.instrument === 'harmonica') {
+    const topD = !!context.topD
+    let count = 0,
+      first = -1
+    for (const { midi, index } of goals) {
+      if (!hasFingering(midi, topD)) {
+        if (!count) first = index
+        count++
+      }
+    }
+    if (count) return { status: 'range', goals, first, count } as const
+  }
+  // A tie repeats the same measurements on each written continuation. Only
+  // the original attack can provide pitch and timing evidence.
+  const heard: MeasuredNote[] = []
+  for (const goal of goals) {
+    const note = notes[goal.index - left]
+    if (measured(note)) heard.push(note)
+  }
+  if (heard.length * 2 < goals.length) return { status: 'sparse', goals, heard } as const
+  const offset = commonOffset(heard, goals.length, bpm)
+  if (offset !== undefined) return { status: 'shifted', goals, heard, offset } as const
+  return { status: 'ready', goals, heard } as const
+}
+
+type Goals = ReturnType<typeof targets>
+const priorities = ['错音', '漏音', '多奏', '抢拍', '拖拍', '偏高', '偏低', '时值短', '时值长']
+
+function primaryIssue(goals: Goals, notes: NoteResult[]) {
+  const left = notes[0].index
+  const occurrences = new Map<string, { index: number; count: number }>()
+  function add(issue: string, index: number) {
+    const found = occurrences.get(issue)
+    if (found) found.count++
+    else occurrences.set(issue, { index, count: 1 })
+  }
+  for (const g of goals) {
+    const { issues } = notes[g.index - left]
+    for (const issue of issues.length > 1 ? new Set(issues) : issues)
+      if (issue !== '多奏') add(issue, g.index)
+  }
+  // Extra attacks have their own physical position, including on rests or
+  // inside a tie. Group by location rather than guessing an attack count.
+  for (const n of notes) if (n.issues.includes('多奏')) add('多奏', n.index)
+  let main: { cause: string; index: number; count: number } | undefined
+  for (const cause of priorities) {
+    const hit = occurrences.get(cause)
+    if (hit && (!main || hit.count > main.count)) main = { cause, ...hit }
+  }
+  return main
+}
+
+// A rest or an extra attack inside a tie interrupts an otherwise clean run.
+function bestRun(goals: Goals, notes: NoteResult[]) {
+  const left = notes[0].index
+  let run = 0,
+    best = 0,
+    first = 0
+  for (const [i, g] of goals.entries()) {
+    const prev = goals[i - 1]
+    if (!prev || prev.last + 1 !== g.index) run = 0
+    const n = notes[g.index - left]
+    run = measured(n) && !n.issues.length ? run + 1 : 0
+    for (let j = g.index + 1; j <= g.last && run; j++)
+      if (notes[j - left].issues.includes('多奏')) run = 0
+    if (run > best) {
+      best = run
+      first = goals[i - run + 1].index
+    }
+  }
+  return { first, best }
+}
+
+export function critique(steps: Step[], notes: NoteResult[], context: Context): Commentary {
+  const { tolerance, instrument } = context
+  const assessment = assessTake(steps, notes, context)
+  if (!assessment)
+    return {
+      title: '没有可点评的旋律',
+      observation: '这一段没有完整的可评音符。',
+      suggestion: '请选择包含清晰单音的片段再试。',
+      check: true,
+    }
+  const { goals } = assessment
+  const left = notes[0].index,
+    right = left + notes.length - 1
+  let grid: ReturnType<typeof scoreMeter> | undefined
   function where(i: number) {
+    grid ??= scoreMeter(steps, left, right)
     const s = steps[i]
     return '第 ' + s.bar + ' 小节第 ' + grid.at(s.start - steps[left].start).beat + ' 拍'
   }
@@ -72,43 +170,26 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
     while (b < right && steps[b].tieOut) b++
     return { index, left: a, right: b }
   }
-  const attacks = goals.map((g) => {
-    const n = resultAt(g.index)
-    const matched = n.cents !== null && n.delay !== null && n.duration > 0
-    const held = g.end - g.begin
-    const name = targetName(steps[g.index], context)
-    const issues = new Set(n.issues)
-    for (let i = g.index + 1; i <= g.last; i++)
-      if (resultAt(i).issues.includes('多奏')) issues.add('多奏')
-    return { ...g, n, name, matched, held, issues }
-  })
-  if (instrument === 'harmonica') {
-    const playable = new Map<number, boolean>()
-    const outside = attacks.filter((g) => {
-      if (!playable.has(g.midi)) playable.set(g.midi, fingerings(g.midi, !!context.topD).length > 0)
-      return !playable.get(g.midi)
-    })
-    if (outside.length) {
-      const g = outside[0]
-      return {
-        title: '先核对口琴音域',
-        check: true,
-        focus: focus(g.index),
-        observation:
-          where(g.index) +
-          ' 的 ' +
-          g.name +
-          ' 超出当前口琴音域，选段里共有 ' +
-          outside.length +
-          ' 个这样的音。',
-        suggestion: '先在「工具」查看移调建议，或选取音域内的片段再练。',
-      }
+  if (assessment.status === 'range') {
+    const { first, count } = assessment
+    return {
+      title: '先核对口琴音域',
+      check: true,
+      focus: focus(first),
+      observation:
+        where(first) +
+        ' 的 ' +
+        targetName(steps[first], context) +
+        ' 超出当前口琴音域，选段里共有 ' +
+        count +
+        ' 个这样的音。',
+      suggestion: '先在「工具」查看移调建议，或选取音域内的片段再练。',
     }
   }
-  const heard = attacks.filter((g) => g.matched)
-  const total = attacks.length
+  const { heard } = assessment
+  const total = goals.length
   const record = context.source === 'recording'
-  if (heard.length * 2 < total) {
+  if (assessment.status === 'sparse') {
     return {
       title: '能对上谱的声音太少',
       check: true,
@@ -119,62 +200,43 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
         : '先确认选段、速度和麦克风电平。戴耳机，听完预备拍再开始，尽量只录到单音。',
     }
   }
-  const aligned = heard.filter(
-    (g) => Math.abs(g.n.cents!) <= tolerance && !g.n.issues.some((i) => /错音|偏高|偏低/.test(i)),
-  )
-  const timely = heard.filter((g) => !g.n.issues.some((i) => /抢拍|拖拍/.test(i)))
-  const pitchGood = aligned.length / total >= 0.8
-  const timeGood = timely.length / total >= 0.8
+  let aligned = 0,
+    timely = 0
+  for (const n of heard) {
+    if (Math.abs(n.cents) <= tolerance && !n.issues.some((i) => /错音|偏高|偏低/.test(i))) aligned++
+    if (!n.issues.some((i) => /抢拍|拖拍/.test(i))) timely++
+  }
+  const pitchGood = aligned / total >= 0.8
+  const timeGood = timely / total >= 0.8
   const accuracy =
     total < 2
       ? undefined
       : pitchGood
-        ? total + ' 个目标音中有 ' + aligned.length + ' 个音高在 ±' + tolerance + ' 音分以内。'
+        ? total + ' 个目标音中有 ' + aligned + ' 个音高在 ±' + tolerance + ' 音分以内。'
         : timeGood
-          ? total + ' 个目标音中有 ' + timely.length + ' 个起音落在节拍容差内。'
+          ? total + ' 个目标音中有 ' + timely + ' 个起音落在节拍容差内。'
           : undefined
-  // A similar offset on nearly every attack may be a shifted recording or
-  // input latency. Don't present that as a playing habit.
-  if (heard.length >= 3) {
-    const delays = heard.map((g) => g.n.delay!)
-    const center = median(delays)
-    const consistent = delays.filter((d) => Math.abs(d - center) <= 55).length
-    if (Math.abs(center) > Math.min(145, (60000 / bpm) * 0.24) && consistent >= total * 0.8) {
-      return {
-        title: '先检查整段对齐',
-        check: true,
-        strength: pitchGood ? accuracy : undefined,
-        observation:
-          '大部分起音整体偏' +
-          (center > 0 ? '晚' : '早') +
-          '，偏移中位数约 ' +
-          Math.abs(center) +
-          ' 毫秒。',
-        suggestion: record
-          ? '先把曲谱首拍对准录音中的对应拍点，确认速度后再分析。'
-          : '先在「录音回放」核对设备延迟补偿，再对着节拍器试一遍。',
-      }
+  if (assessment.status === 'shifted') {
+    const center = assessment.offset
+    return {
+      title: '先检查整段对齐',
+      check: true,
+      strength: pitchGood ? accuracy : undefined,
+      observation:
+        '大部分起音整体偏' +
+        (center > 0 ? '晚' : '早') +
+        '，偏移中位数约 ' +
+        Math.abs(center) +
+        ' 毫秒。',
+      suggestion: record
+        ? '先把曲谱首拍对准录音中的对应拍点，确认速度后再分析。'
+        : '先在「录音回放」核对设备延迟补偿，再对着节拍器试一遍。',
     }
   }
-  const occurrences = new Map<string, number[]>()
-  function add(issue: string, index: number) {
-    const arr = occurrences.get(issue) ?? []
-    arr.push(index)
-    occurrences.set(issue, arr)
-  }
-  for (const g of attacks) {
-    for (const issue of g.issues) if (issue !== '多奏') add(issue, g.index)
-  }
-  // Extra attacks have their own physical position, including on rests or
-  // inside a tie. Group by location rather than guessing an attack count.
-  for (const n of notes) if (n.issues.includes('多奏')) add('多奏', n.index)
-  const priorities = ['错音', '漏音', '多奏', '抢拍', '拖拍', '偏高', '偏低', '时值短', '时值长']
-  const cause = priorities
-    .filter((i) => occurrences.has(i))
-    .sort((a, b) => occurrences.get(b)!.length - occurrences.get(a)!.length)[0]
-  if (!cause) {
-    const cents = median(heard.map((g) => Math.abs(g.n.cents!)))
-    const delay = median(heard.map((g) => Math.abs(g.n.delay!)))
+  const issue = primaryIssue(goals, notes)
+  if (!issue) {
+    const cents = median(heard.map((n) => Math.abs(n.cents)))
+    const delay = median(heard.map((n) => Math.abs(n.delay)))
     return {
       title: total === 1 ? '这个音对得准' : '音高和起拍都很稳',
       observation:
@@ -193,27 +255,11 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
           : '下一遍保持这个速度，少看光标，听听句尾是否自然收住。',
     }
   }
-  const indexes = occurrences.get(cause)!
-  const index = indexes[0]
-  const g = attacks.find((g) => g.index === index)
+  const { index, count, cause } = issue
   const s = steps[index]
   const place = where(index)
-  const point = place + ' 的 ' + (g?.name ?? s.name)
-  const repeated = indexes.length > 1 ? '同类情况有 ' + indexes.length + ' 处。' : ''
-  // Name a specific run worth keeping, even when isolated misses bring
-  // the whole-take percentage down. A written rest breaks the run.
-  let run = 0,
-    best = 0,
-    first = 0
-  for (const [i, g] of attacks.entries()) {
-    const prev = attacks[i - 1]
-    if (!prev || prev.last + 1 !== g.index) run = 0
-    run = g.matched && !g.issues.size ? run + 1 : 0
-    if (run > best) {
-      best = run
-      first = attacks[i - run + 1].index
-    }
-  }
+  const repeated = count > 1 ? '同类情况有 ' + count + ' 处。' : ''
+  const { first, best } = bestRun(goals, notes)
   const strength =
     best >= 3
       ? '从' + where(first) + '开始，连续 ' + best + ' 个音的音高、起音和时值都对上了。'
@@ -233,7 +279,10 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
           : '慢练这一小节，听听同一个音是否被分成了两次起音。',
     }
   }
-  const n = resultAt(index)
+  // Only extra attacks can be attached to a rest or a continuation.
+  const attack = goals.find((goal) => goal.index === index)!
+  const point = place + ' 的 ' + targetName(s, context)
+  const n = notes[index - left]
   if (cause === '漏音')
     return {
       ...common,
@@ -253,7 +302,7 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
       observation:
         point +
         '，听到的音接近 ' +
-        heardNote(g!.midi, cents, context.register === 'free') +
+        heardNote(attack.midi, cents, context.register === 'free') +
         '，偏' +
         (cents > 0 ? '高' : '低') +
         (octave ? '约一个八度' : Math.abs(cents) + ' 音分') +
@@ -264,7 +313,7 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
           ? '先确认唱名和八度设置，听准目标音后再唱这一小节。'
           : octave
             ? '先对照目标音的八度，单独试听这个音，再连回原句。'
-            : index === attacks[0].index
+            : index === goals[0].index
               ? '先试听起始音，用逐音练习对准后再从选段开头试一次。'
               : '先试听这个音，再用逐音练习慢慢接上前一个音。',
     }
@@ -299,7 +348,6 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
   }
   // BPM here is expressed in quarter notes. Count the actual beats on the
   // player's metronome, including a meter change under a tie.
-  const attack = g!
   let pulses = 0
   for (let i = index; i <= attack.last; i++) pulses += steps[i].length / steps[i].unit
   const rounded = Math.round(pulses * 100) / 100
@@ -313,7 +361,7 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
       ' 应保持 ' +
       beats +
       '（约 ' +
-      Math.round(attack.held) +
+      Math.round(attack.end - attack.begin) +
       ' 毫秒），检测到 ' +
       n.duration +
       ' 毫秒。' +

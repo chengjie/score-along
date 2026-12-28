@@ -97,6 +97,26 @@ describe('演奏点评', () => {
     expect(critique(s, notes, { ...live, source: 'recording' }).suggestion).toContain('首拍')
     expect(analyze(s, [hit(0), hit(1), hit(2, 0, 190), hit(3)]).observation).toContain('晚了 190 毫秒')
   })
+  it('requires a strict offset beyond the limit and agreement on 80% of all targets', () => {
+    const s = repeated(5)
+    const assess = (delay: number, n: number) =>
+      analyze(
+        s,
+        Array.from({ length: n }, (_, i) => hit(i, 0, delay)),
+      )
+    for (const direction of [-1, 1]) {
+      expect(assess(direction * 145, 4).check).toBeUndefined()
+      expect(assess(direction * 146, 4).title).toBe('先检查整段对齐')
+      expect(assess(direction * 146, 3).check).toBeUndefined()
+    }
+  })
+  it('breaks a clean run on an extra attack midway through a tie', () => {
+    const s = repeated(7)
+    s[2].tieOut = s[3].tieIn = true
+    const r = analyze(s, [hit(0), hit(1), hit(2, 0, 0, 2000), hit(3), hit(4), hit(5), hit(6)])
+    expect(r.strength).toContain('从第 2 小节第 1 拍开始，连续 3 个音')
+    expect(r.focus?.index).toBe(3)
+  })
   it('distinguishes transposition and octave errors from free-octave singing', () => {
     const s = single()
     const opts = { ...live, instrument: 'voice', register: 'lower', transpose: 2 } as const
