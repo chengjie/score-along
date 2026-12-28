@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref } from 'vue'
-defineProps<{ warning: string; discardLabel?: string; title?: string }>()
-defineEmits<{ stay: []; discard: [] }>()
+defineProps<{ warning: string; discardLabel?: string; title?: string; alternative?: string }>()
+defineEmits<{ stay: []; discard: []; alternative: [] }>()
 const dialog = ref<HTMLDialogElement>()
 onMounted(() => dialog.value?.showModal())
 onBeforeUnmount(() => dialog.value?.close())
@@ -20,6 +20,7 @@ onBeforeUnmount(() => dialog.value?.close())
       <button class="primary" autofocus @click="$emit('stay')">
         {{ title ? '取消' : '留在此页' }}
       </button>
+      <button v-if="alternative" @click="$emit('alternative')">{{ alternative }}</button>
       <button @click="$emit('discard')">{{ discardLabel || '放弃并离开' }}</button>
     </div>
   </dialog>

@@ -5,15 +5,16 @@ import { label } from '../music'
 import { pianoLow, pianoHigh } from '../learning/piano'
 import { initialFilters, rangeError, type LibraryFilters } from '../learning/scoreLibrary'
 
-defineProps<{ graded: boolean; categories: string[] }>()
+const props = defineProps<{ graded: boolean; categories: string[]; topD: boolean }>()
 const filters = defineModel<LibraryFilters>({ required: true })
 const query = ref<HTMLInputElement>()
 const advanced = ref(false)
 const preset = computed(() => {
   const name = filters.value.instrument
   if (name === '钢琴') return { low: pianoLow, high: pianoHigh }
+  if (name === '口琴') return { low: 60, high: props.topD ? 98 : 97 }
   return {
-    low: name === '口琴' ? 60 : name ? 36 : 0,
+    low: name ? 36 : 0,
     high: name === '人声' ? 81 : name ? 98 : 127,
   }
 })

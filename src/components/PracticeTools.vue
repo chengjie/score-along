@@ -14,10 +14,33 @@ export type DrillRequest = {
   cumulative?: boolean
   next?: (PracticeRange | Mark)[]
 }
+type Choice = PracticeRange & {
+  title: string
+  manual?: boolean
+  tip?: string
+  exact?: boolean
+  source?: 'score' | 'mark'
+  scoredBpm?: number
+  mark?: Mark
+  cumulative?: boolean
+  next?: (PracticeRange | Mark)[]
+}
+export type ToolSelection = {
+  tab: 'focus' | 'sections'
+  choice: Choice
+  all: boolean
+  size: number
+  anchor: number
+  context: boolean
+  repeats: 'once' | 'twice' | 'saved'
+  speed: number
+  dockLeft: boolean
+}
 </script>
 
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
+import { targetName } from '../learning/follow'
 import {
   ArrowUpRight,
   AudioLines,
@@ -30,6 +53,7 @@ import {
   Minus,
   PanelLeft,
   PanelRight,
+  PenLine,
   ScanLine,
   Shuffle,
   Wind,
@@ -48,6 +72,7 @@ import PracticeHistory from './PracticeHistory.vue'
 
 const props = defineProps<{
   initial: ToolTab
+  selection?: ToolSelection
   book: ReviewBook
   topD: boolean
   sheet: Sheet
@@ -74,6 +99,7 @@ const span = defineModel<number>('span', { required: true })
 const emit = defineEmits<{
   close: []
   collapse: []
+  compose: [selection?: PracticeRange]
   storeSheet: []
   reviewPlaying: [value: boolean]
   listen: [target: PracticeRange, bpm: number]
@@ -84,16 +110,6 @@ const emit = defineEmits<{
   atlas: [index: number]
 }>()
 
-type Choice = PracticeRange & {
-  title: string
-  tip?: string
-  exact?: boolean
-  source?: 'score' | 'mark'
-  scoredBpm?: number
-  mark?: Mark
-  cumulative?: boolean
-  next?: (PracticeRange | Mark)[]
-}
 const tabs = [
   ['focus', '专项', '专项练习'],
   ['sections', '分段', '分段练习'],
@@ -112,8 +128,13 @@ function pickReview(index: number, title: string, detail: string, bpm: number) {
   stopHistory()
   select({ left: index, right: index, title, tip: detail, source: 'score', scoredBpm: bpm })
 }
-const all = ref(false)
+const all = ref(props.selection?.all ?? false)
 const steps = computed(() => props.sheet.steps)
+function soundingName(i: number) {
+  return targetName(steps.value[i], {
+    harmonicaShift: props.instrument === 'harmonica' ? props.shift : 0,
+  })
+}
 const full = computed(() => props.left === 0 && props.right === steps.value.length - 1)
 const scope = computed(() =>
   all.value ? { left: 0, right: steps.value.length - 1 } : { left: props.left, right: props.right },
@@ -136,7 +157,7 @@ function describe(r: PracticeRange) {
 }
 const parts = computed(() => props.sections.filter(inScope))
 const firstNumber = computed(() => props.sections.indexOf(parts.value[0]) + 1)
-const size = ref(4)
+const size = ref(props.selection?.size ?? 4)
 const groups = computed(() => segments(props.sheet, size.value).filter(inScope))
 const difficult = computed(() =>
   props.sheet.marks.filter((m) => m.difficult && inScope(m)).sort((a, b) => a.left - b.left),
@@ -157,6 +178,10 @@ const reviewed = computed<Choice | undefined>(() => {
   }
 })
 const pick = shallowRef<Choice>()
+const copyRange = computed(() => {
+  if (pick.value?.manual) return { left: pick.value.left, right: pick.value.right }
+  if (props.explicit && !all.value) return { left: props.left, right: props.right }
+})
 const preparing = computed(
   () => tab.value === 'focus' || tab.value === 'sections' || (browsingHistory.value && !!pick.value),
 )
@@ -167,15 +192,17 @@ const markTempo = computed(() =>
   !all.value && pick.value?.source !== 'score' ? props.bookmark : undefined,
 )
 const savedRepeat = computed(() => pick.value?.mark ?? markTempo.value)
-const repeats = ref<'once' | 'twice' | 'saved'>('once')
+const repeats = ref<ToolSelection['repeats']>('once')
 const settings = computed<Repeats>(() => {
   if (repeats.value === 'saved' && savedRepeat.value) return savedRepeat.value
   return repeats.value === 'twice'
     ? { loop: true, repeatCount: 2, restSeconds: 2 }
     : { loop: false, repeatCount: 0, restSeconds: 0 }
 })
-function select(c: Choice) {
-  pick.value = c
+// Suggestions shown on opening a tab are not explicit selections. Only a
+// player's own choice overrides the existing score range for composing.
+function select(c: Choice, manual = true) {
+  pick.value = { ...c, manual }
   anchor.value = c.left
   context.value = !c.exact
   repeats.value = savedRepeat.value ? 'saved' : 'once'
@@ -188,19 +215,22 @@ function select(c: Choice) {
       c.scoredBpm ?? props.assessment?.bpm,
     )
 }
-function mine() {
-  select({
-    left: props.left,
-    right: props.right,
-    title: '我的选段',
-    exact: !!props.bookmark || props.right - props.left > 1,
-  })
+function mine(manual = true) {
+  select(
+    {
+      left: props.left,
+      right: props.right,
+      title: '我的选段',
+      exact: !!props.bookmark || props.right - props.left > 1,
+    },
+    manual,
+  )
 }
-function currentPhrase() {
+function currentPhrase(manual = true) {
   const r =
     parts.value.find((v) => v.left <= props.current && v.right >= props.current) ?? parts.value[0]
   if (r) {
-    select({ ...r, title: '当前乐句', exact: true })
+    select({ ...r, title: '当前乐句', exact: true }, manual)
     anchor.value = props.current
   } else pick.value = undefined
 }
@@ -210,17 +240,23 @@ function initialChoice() {
     pick.value = undefined
     return
   }
-  if (tab.value === 'sections') return currentPhrase()
+  if (tab.value === 'sections') return currentPhrase(false)
   if (reviewed.value && (props.review || !props.explicit) && inScope(reviewed.value))
-    return select(reviewed.value)
+    return select(reviewed.value, false)
   if (props.explicit && !all.value) {
-    mine()
+    mine(false)
     anchor.value = props.current
     return
   }
-  currentPhrase()
+  currentPhrase(false)
 }
-initialChoice()
+if (props.selection) {
+  pick.value = props.selection.choice
+  anchor.value = props.selection.anchor
+  context.value = props.selection.context
+  speed.value = props.selection.speed
+  repeats.value = props.selection.repeats
+} else initialChoice()
 watch([tab, all], initialChoice, { flush: 'sync' })
 watch(
   () => [props.left, props.right, props.instrument, props.bpm, props.assessment],
@@ -243,7 +279,15 @@ function point(i: number, end = i) {
     steps.value[i - 1].midi != null
       ? i - 1
       : i
-  select({ left, right: end, title: single && left !== i ? '两音衔接' : '手选位置', exact: !single })
+  select(
+    {
+      left,
+      right: end,
+      title: single && left !== i ? '两音衔接' : '手选位置',
+      exact: !single,
+    },
+    !single,
+  )
   anchor.value = i
 }
 function seam(i: number) {
@@ -335,7 +379,21 @@ const preview = computed(() => {
   return { ...r, targetLeft: p.target.left, targetRight: p.target.right }
 })
 const dock = ref<HTMLElement>()
-const dockLeft = ref(false)
+const dockLeft = ref(props.selection?.dockLeft ?? false)
+function compositionSelection(): ToolSelection | undefined {
+  if ((tab.value !== 'focus' && tab.value !== 'sections') || !pick.value?.manual) return
+  return {
+    tab: tab.value,
+    choice: pick.value,
+    size: size.value,
+    all: all.value,
+    anchor: anchor.value,
+    context: context.value,
+    speed: speed.value,
+    repeats: repeats.value,
+    dockLeft: dockLeft.value,
+  }
+}
 function focusTab() {
   dock.value
     ?.querySelector<HTMLButtonElement>('.tool-tabs [aria-pressed=true]')
@@ -353,6 +411,7 @@ function listen() {
   else if (practice.value) emit('listen', practice.value, speed.value)
 }
 defineExpose({
+  compositionSelection,
   preview,
   point,
   focusStart,
@@ -431,10 +490,22 @@ watch([all, tab, size], () => {
   <section class="tool-dock" :class="{ 'dock-left': dockLeft }" ref="dock" aria-label="练习工具">
     <div class="tool-heading">
       <h3>练习工具</h3>
-      <button @click="dockLeft = !dockLeft">
+      <button
+        title="预览并复制到创作草稿，保留当前曲谱"
+        :aria-label="copyRange ? '用选段创作' : '用副本创作'"
+        aria-haspopup="dialog"
+        @click="emit('compose', copyRange)"
+      >
+        <PenLine :size="14" />{{ copyRange ? '用选段创作' : '用副本创作' }}
+      </button>
+      <button
+        :aria-label="dockLeft ? '移到右侧' : '移到左侧'"
+        :title="dockLeft ? '移到右侧' : '移到左侧'"
+        @click="dockLeft = !dockLeft"
+      >
         <PanelRight v-if="dockLeft" :size="15" />
         <PanelLeft v-else :size="15" />
-        {{ dockLeft ? '移到右侧' : '移到左侧' }}
+        <span v-if="!copyRange">{{ dockLeft ? '移到右侧' : '移到左侧' }}</span>
       </button>
       <button
         v-if="preparing && practice"
@@ -493,7 +564,7 @@ watch([all, tab, size], () => {
           </button>
           <template v-else>
             <button v-for="i in badNotes.slice(0, volume)" :key="i" @click="anchor = i">
-              {{ where(i) }} · {{ steps[i].name }}
+              {{ where(i) }} · {{ soundingName(i) }}
             </button>
             <button v-if="badNotes.length > volume" @click="volume += 12">查看更多位置</button>
           </template>
@@ -517,8 +588,8 @@ watch([all, tab, size], () => {
           </div>
           <div class="tool-line section-name"><b>我的练习</b><small>可在谱上点选或拖选</small></div>
           <div class="tool-actions">
-            <button @click="currentPhrase"><ListMusic :size="15" />当前乐句</button>
-            <button v-if="explicit" @click="mine"><ScanLine :size="15" />我的选段</button>
+            <button @click="currentPhrase()"><ListMusic :size="15" />当前乐句</button>
+            <button v-if="explicit" @click="mine()"><ScanLine :size="15" />我的选段</button>
             <button
               v-else-if="parts.length > 1"
               @click="
@@ -657,6 +728,9 @@ watch([all, tab, size], () => {
             <b>{{ where(anchor) }}</b><strong>{{ steps[anchor].name }}</strong>
           </div>
           <p v-if="instrumentNote">{{ instrumentNote }}</p>
+          <p v-else-if="instrument === 'harmonica' && shift && steps[anchor].midi !== null">
+            口琴实奏 {{ soundingName(anchor) }}，示范与评分比谱面高一个八度。
+          </p>
           <p v-else>点选谱面上的音符查看或调整换气位置。</p>
           <template v-if="canBreathe">
             <button class="breath-button" :disabled="blocked" @click="emit('breath', anchor)">
@@ -833,6 +907,8 @@ watch([all, tab, size], () => {
 }
 .tool-heading {
   padding: 10px var(--inset) 8px;
+  gap: 4px;
+  white-space: nowrap;
 }
 .tool-heading h3 {
   font-size: 17px;
@@ -842,7 +918,8 @@ watch([all, tab, size], () => {
 .tool-heading button {
   background: transparent;
   color: var(--muted);
-  padding: 5px;
+  padding: 5px 4px;
+  gap: 4px;
 }
 .tool-tabs {
   margin: 0 var(--inset) 8px;

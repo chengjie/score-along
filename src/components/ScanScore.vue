@@ -4,7 +4,7 @@ import { isTauri, invoke } from '@tauri-apps/api/core'
 import { detectStaff, type Head } from '../learning/scan'
 import { label } from '../music'
 import type { Draft } from '../learning/editor'
-const emit = defineEmits<{ accept: [notes: Draft[]] }>()
+const props = defineProps<{ accept: (notes: Draft[]) => boolean }>()
 const heads = ref<Head[]>([]),
   canvas = ref<HTMLCanvasElement>(),
   bass = ref(false),
@@ -12,10 +12,8 @@ const heads = ref<Head[]>([]),
   status = ref(''),
   busy = ref(false)
 let file: File | undefined
-const panel = ref<HTMLDetailsElement>()
 const fileInput = ref<HTMLInputElement>()
 function focusFile() {
-  if (panel.value) panel.value.open = true
   fileInput.value?.focus()
 }
 defineExpose({ focusFile })
@@ -40,8 +38,12 @@ async function scan(e?: Event) {
         )
       : file
     const im = await createImageBitmap(source)
-    const c = canvas.value!,
-      g = c.getContext('2d')!
+    const c = canvas.value
+    if (!c) {
+      im.close()
+      return
+    }
+    const g = c.getContext('2d')!
     const r = Math.min(1, 2250 / Math.max(im.width, im.height))
     c.width = im.width * r
     c.height = im.height * r
@@ -67,10 +69,21 @@ async function scan(e?: Event) {
     busy.value = false
   }
 }
+function append() {
+  const notes = heads.value
+    .filter((s) => s.midi !== null)
+    .map(({ midi, length, clef }) => ({ midi, length, clef }))
+  if (!notes.length) {
+    status.value = '请至少保留一个音符。'
+    return
+  }
+  if (!props.accept(notes)) return
+  heads.value = []
+  status.value = '已追加到可编辑草稿'
+}
 </script>
 <template>
-  <details ref="panel">
-    <summary>识别五线谱图片或扫描 PDF</summary>
+  <section class="scan">
     <p>
       仅处理有权使用的清晰水平单声部印刷谱。按自然音与实心符头估算，调号、空心符头、休止、连线、附点请人工校对。每次一页。
     </p>
@@ -103,20 +116,41 @@ async function scan(e?: Event) {
         </select></label
       >
     </div>
-    <button
-      v-if="heads.length"
-      @click="
-        emit(
-          'accept',
-          heads
-            .filter((s) => s.midi !== null)
-            .map(({ midi, length, clef }) => ({ midi, length, clef })),
-        );
-        heads = [];
-        status = '已追加到可编辑草稿'
-      "
-    >
-      追加校对结果
-    </button>
-  </details>
+    <button v-if="heads.length" class="primary" @click="append">追加校对结果</button>
+  </section>
 </template>
+<style scoped>
+.scan p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 14px 0;
+  color: var(--muted);
+}
+.tools,
+.scan label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tools input[type='number'] {
+  width: 60px;
+}
+.scan input,
+.scan select,
+.tools button {
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--surface);
+  max-width: 100%;
+}
+.scan label {
+  display: inline-flex;
+  margin: 4px 8px 4px 0;
+}
+.scan .primary {
+  margin-top: 12px;
+}
+</style>

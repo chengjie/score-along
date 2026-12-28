@@ -4,7 +4,7 @@ import { pitchRange } from '../learning/repertoire'
 import { keyName, meter, type LibraryEntry } from '../learning/scoreLibrary'
 import ScoreGrade from './ScoreGrade.vue'
 
-const props = defineProps<{ entry: LibraryEntry; title: string; source: string }>()
+const props = defineProps<{ entry: LibraryEntry; title: string; source: string; draft: boolean }>()
 const description = computed(() => {
   const { work, sheet } = props.entry
   const info = [work?.author, ...(sheet.tags ?? [])].filter(Boolean).join(' · ')
@@ -32,7 +32,7 @@ const details = computed(() => {
       <ScoreGrade :entry="entry" />
       <span class="skill">{{ entry.work?.skill || source }}</span>
     </span>
-    <b>{{ title }}</b>
+    <b><span v-if="draft" class="draft-label">有草稿</span>{{ title }}</b>
     <span class="description" :class="{ marked: entry.sheet.marks.length }" :title="description">{{
       description
     }}</span>
@@ -55,11 +55,13 @@ const details = computed(() => {
   align-items: center;
   min-width: 0;
   gap: 8px;
-  padding-right: 62px;
+  padding-right: 95px;
   white-space: nowrap;
 }
 .skill {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
 }
 .description,
@@ -77,7 +79,21 @@ const details = computed(() => {
 .description.marked {
   padding-right: 90px;
 }
+.draft-label {
+  display: inline-block;
+  vertical-align: 2px;
+  color: var(--green);
+  font-size: 11px;
+  margin-right: 6px;
+  background: var(--sea);
+  padding: 2px 5px;
+  border-radius: 5px;
+}
 .facts {
+  padding-right: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-top: 5px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;

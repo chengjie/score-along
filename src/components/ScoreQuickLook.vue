@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import { BookOpen, X } from '@lucide/vue'
+import { BookOpen, Copy, PenLine, X } from '@lucide/vue'
 import type { Sheet } from '../learning/scoreFiles'
 import { describeFigure, figuresFor, writtenLength } from '../learning/notation'
 import { paperRows } from '../learning/paperRows'
 import { barAt } from '../learning/scoreSession'
 
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
-const props = defineProps<{ sheet: Sheet }>()
-const emit = defineEmits<{ close: []; open: [] }>()
+const props = defineProps<{ sheet: Sheet; local: boolean }>()
+const emit = defineEmits<{ close: []; open: []; edit: []; compose: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const paper = ref<HTMLElement>()
 const width = ref(0)
@@ -35,7 +35,7 @@ const excerpt = computed(() => {
   const first = part[0]?.bar
   const last = part.at(-1)?.bar
   const range = first === last ? first : first + '–' + last
-  const figures = figuresFor(part)
+  const figures = figuresFor(part, 0, part.length, props.sheet.tonicOctave)
   const notes = part.map((step, i) => {
     const bar = step.offset === 0 ? '第 ' + step.bar + ' 小节，' : ''
     const note = step.midi === null ? '休止' : describeFigure(figures[i])
@@ -111,6 +111,7 @@ function shortcut(event: KeyboardEvent) {
             row-mode
             inert
             :row-lines="lines"
+            :tonic-octave="sheet.tonicOctave"
             :row-width="width"
             :row-start="row.start"
             :staff-steps="excerpt.part"
@@ -124,6 +125,10 @@ function shortcut(event: KeyboardEvent) {
       <div class="preview-actions">
         <span>{{ excerpt.label }} · {{ sheet.bpm }} BPM</span>
         <small>空格关闭 · 回车打开</small>
+        <button v-if="local" class="link" @click="emit('edit')"><PenLine :size="16" />编辑曲谱</button>
+        <button class="link" aria-haspopup="dialog" @click="emit('compose')">
+          <Copy :size="16" />另存副本
+        </button>
         <button class="primary" @click="emit('open')">
           <BookOpen :size="16" aria-hidden="true" />打开曲谱
         </button>

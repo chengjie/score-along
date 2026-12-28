@@ -15,6 +15,7 @@ import {
   Piano,
   Guitar,
   ArrowRight,
+  PenLine,
   CircleHelp,
   Keyboard as KeyboardIcon,
 } from '@lucide/vue'
@@ -51,6 +52,7 @@ function holeHint(hole: number, draw: boolean) {
   return reedText(reed) + ' · ' + label(harp(reed, props.topD))
 }
 const emit = defineEmits<{
+  compose: []
   atlas: []
   swap: [index: number]
   pick: [r: Reed]
@@ -87,6 +89,7 @@ const emit = defineEmits<{
     <button v-else class="drill-link" @click="jump">
       {{ instrument === 1 ? 'MIDI 跟谱' : '调音与和弦' }} <ArrowRight :size="15" />
     </button>
+    <button @click="emit('compose')"><PenLine :size="16" />用这件乐器创作</button>
   </div>
   <section class="panel instrument" :class="{ inhale: !instrument && reed.draw }">
     <div class="stage">
