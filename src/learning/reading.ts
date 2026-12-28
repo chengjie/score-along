@@ -50,13 +50,26 @@ export function readDisplay(raw: string | null, instrument?: ScoreInstrument) {
 export function readLyrics(raw: string | null) {
   return settings(raw).voice?.lyrics !== false
 }
-// The keyboard sits outside the staff and never counts as a readable line.
-export function readMiniPiano(raw: string | null) {
-  return settings(raw).piano?.keyboard !== false
-}
-export function storeMiniPiano(raw: string | null, keyboard: boolean) {
+// The mini instrument is separate from the notation layers. Keep the original
+// piano preference and the top-level harmonica profile in existing libraries.
+export function readMiniGuides(raw: string | null) {
   const root = settings(raw)
-  return JSON.stringify({ ...root, piano: { ...root.piano, keyboard } })
+  return {
+    piano: root.piano?.keyboard !== false,
+    guitar: root.guitar?.fretboard !== false,
+    harmonica: root.miniHarmonica !== false,
+  }
+}
+export function storeMiniGuide(
+  raw: string | null,
+  instrument: Exclude<ScoreInstrument, 'voice'>,
+  visible: boolean,
+) {
+  const root = settings(raw)
+  if (instrument === 'harmonica') root.miniHarmonica = visible
+  else if (instrument === 'guitar') root.guitar = { ...root.guitar, fretboard: visible }
+  else root.piano = { ...root.piano, keyboard: visible }
+  return JSON.stringify(root)
 }
 
 export function storeDisplay(
@@ -67,8 +80,8 @@ export function storeDisplay(
 ) {
   const root = settings(raw)
   if (instrument === 'harmonica') Object.assign(root, data)
-  else if (instrument === 'piano') root.piano = { ...root.piano, ...data }
-  else root[instrument] = instrument === 'voice' ? { ...data, lyrics } : data
+  else if (instrument === 'voice') root.voice = { ...data, lyrics }
+  else root[instrument] = { ...root[instrument], ...data }
   return JSON.stringify(root)
 }
 

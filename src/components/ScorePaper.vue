@@ -59,7 +59,7 @@ const props = defineProps<{
   flags?: BookmarkFlags
   editedNotes?: ReadonlySet<number>
 }>()
-const miniPiano = defineModel<boolean | undefined>('miniPiano', { default: undefined })
+const showMini = defineModel<boolean | undefined>('showMini', { default: undefined })
 const emit = defineEmits<{ seek: [index: number]; range: [left: number, right: number]; legacy: [] }>()
 const { lines, zoom, lyrics, names, tip } = useScoreDisplay(() => props.instrument)
 const hasLyrics = computed(() => props.instrument === 'voice' && props.steps.some((s) => s.lyric))
@@ -279,8 +279,8 @@ onBeforeUnmount(() => {
       :names="names"
       :tip="tip"
       :has-lyrics="hasLyrics"
-      :mini-piano="instrument === 'piano' ? miniPiano : undefined"
-      @update:mini-piano="miniPiano = $event"
+      :instrument="instrument"
+      v-model:show-mini="showMini"
     >
       <button
         v-if="!editedNotes"

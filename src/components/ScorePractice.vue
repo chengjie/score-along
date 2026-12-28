@@ -103,12 +103,14 @@ import {
   type ScoreInstrument,
 } from '../learning/scoreGuide'
 import MiniPiano from './MiniPiano.vue'
+import MiniHarmonica from './MiniHarmonica.vue'
+import MiniGuitar from './MiniGuitar.vue'
 import {
   readingKey,
   readInstrument,
   storeInstrument,
-  readMiniPiano,
-  storeMiniPiano,
+  readMiniGuides,
+  storeMiniGuide,
 } from '../learning/reading'
 import { practicePhrases, practicePhraseIndex } from '../learning/practicePhrases'
 import {
@@ -231,13 +233,19 @@ const instrument = ref<ScoreInstrument>(
     (props.reader && !props.requested ? workspace?.instrument : undefined) ??
     readInstrument(preferences.getItem(readingKey)),
 )
-const miniPiano = ref(readMiniPiano(preferences.getItem(readingKey)))
-watch(miniPiano, (enabled) => {
-  try {
-    preferences.setItem(readingKey, storeMiniPiano(preferences.getItem(readingKey), enabled))
-  } catch {
-    notice.value = '无法保存迷你键盘设置。'
-  }
+const miniGuides = ref(readMiniGuides(preferences.getItem(readingKey)))
+const showMini = computed({
+  get: () => (instrument.value === 'voice' ? undefined : miniGuides.value[instrument.value]),
+  set(visible) {
+    const kind = instrument.value
+    if (kind === 'voice' || visible === undefined) return
+    miniGuides.value[kind] = visible
+    try {
+      preferences.setItem(readingKey, storeMiniGuide(preferences.getItem(readingKey), kind, visible))
+    } catch {
+      notice.value = '无法保存迷你乐器显示设置。'
+    }
+  },
 })
 const mode = ref<SessionMode>(sessionMode(rhythm.value.mode))
 const scoreEnabled = ref(false)
@@ -2434,7 +2442,10 @@ onBeforeUnmount(() => {
 
     <template v-if="steps.length">
       <div v-show="onStand" class="session">
-        <div class="stand" :class="{ 'paper-mode': !singleLine, 'awaiting-entry': awaitingEntry }">
+        <div
+          class="stand"
+          :class="{ 'paper-mode': !singleLine, 'awaiting-entry': awaitingEntry, 'with-mini': showMini }"
+        >
           <div v-if="(playerError || problem) && !rangePanel" class="player-alert" role="alert">
             {{ playerError || problem }}
             <button class="link" aria-label="关闭练习提示" @click="problem = playerError = ''">
@@ -2446,7 +2457,7 @@ onBeforeUnmount(() => {
             ref="paper"
             :key="sheet?.id"
             v-bind="readerProps"
-            v-model:mini-piano="miniPiano"
+            v-model:show-mini="showMini"
             :running="playing || preview || judging"
             @range="paperRange"
             @legacy="singleLine = true"
@@ -2456,7 +2467,7 @@ onBeforeUnmount(() => {
             <StaffView
               single-reader
               v-bind="readerProps"
-              v-model:mini-piano="miniPiano"
+              v-model:show-mini="showMini"
               @multi="singleLine = false"
               @range="paperRange"
               @seek="point"
@@ -2468,11 +2479,16 @@ onBeforeUnmount(() => {
             :max="to - from"
             aria-label="跟谱进度"
           ></progress>
-          <MiniPiano
-            v-if="instrument === 'piano' && miniPiano"
-            :step="active"
-            :preparing="awaitingEntry"
-          />
+          <template v-if="showMini">
+            <MiniPiano v-if="instrument === 'piano'" :step="active" :preparing="awaitingEntry" />
+            <MiniHarmonica
+              v-else-if="instrument === 'harmonica'"
+              :step="sounding[current]"
+              :reed="recommended[current]"
+              :preparing="awaitingEntry"
+            />
+            <MiniGuitar v-else-if="instrument === 'guitar'" :step="active" :preparing="awaitingEntry" />
+          </template>
         </div>
         <PracticeTools
           v-if="tools && sheet && onStand"
@@ -3809,10 +3825,10 @@ onBeforeUnmount(() => {
   border: 0;
 }
 @media (max-height: 710px) {
-  .stand:has(.mini-piano) > progress {
+  .stand.with-mini > progress {
     margin-block: 3px;
   }
-  .stand:has(.mini-piano) :deep(.paper-system) {
+  .stand.with-mini :deep(.paper-system) {
     padding-block: 1px;
   }
 }
@@ -3825,6 +3841,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
 }
 .single-reader {
+  container: single-reader / size;
   min-width: 0;
   overflow: auto;
   position: relative;

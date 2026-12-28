@@ -14,8 +14,8 @@ import {
   readDisplay,
   readInstrument,
   readLyrics,
-  readMiniPiano,
-  storeMiniPiano,
+  readMiniGuides,
+  storeMiniGuide,
   storeDisplay,
   storeInstrument,
 } from '../src/learning/reading'
@@ -67,19 +67,25 @@ it('未设置或损坏的显示选项使用乐器默认值', () => {
   ])
   expect(readLyrics(null)).toBe(true)
 })
-it('记住迷你键盘开关，和琴键号、缩放、其他乐器分别保存', () => {
-  expect(readMiniPiano(null)).toBe(true)
-  expect(readMiniPiano('{')).toBe(true)
+it('兼容旧钢琴键盘开关，三种迷你乐器独立于谱层和缩放保存', () => {
+  const defaults = { piano: true, guitar: true, harmonica: true }
+  expect(readMiniGuides(null)).toEqual(defaults)
+  expect(readMiniGuides('{')).toEqual(defaults)
   const display = { zoom: 120, lines: [false, false, true] }
-  let data = storeMiniPiano(null, false)
+  let data = JSON.stringify({ piano: { keyboard: false } })
+  expect(readMiniGuides(data)).toEqual({ ...defaults, piano: false })
+  data = storeMiniGuide(data, 'harmonica', false)
+  data = storeDisplay(data, 'harmonica', display, true)
   data = storeDisplay(data, 'piano', display, true)
   data = storeInstrument(data, 'guitar')
+  expect(readMiniGuides(data)).toEqual({ piano: false, guitar: true, harmonica: false })
+  data = storeMiniGuide(data, 'guitar', false)
   data = storeDisplay(data, 'guitar', { zoom: 80, lines: [true, true, false] }, true)
-  expect(readMiniPiano(data)).toBe(false)
-  data = storeMiniPiano(data, true)
-  expect(readMiniPiano(data)).toBe(true)
+  data = storeMiniGuide(data, 'piano', true)
+  expect(readMiniGuides(data)).toEqual({ piano: true, guitar: false, harmonica: false })
   expect(readInstrument(data)).toBe('guitar')
   expect(readDisplay(data, 'piano')).toEqual(display)
+  expect(readDisplay(data, 'harmonica')).toEqual(display)
   expect(readDisplay(data, 'guitar').zoom).toBe(80)
 })
 it('从 A0 起按白键等宽排满，黑键位于两白键之间，中央 C 是第 40 键', () => {

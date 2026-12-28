@@ -104,7 +104,7 @@ const props = defineProps<{
   right: number
   errors?: Record<number, string>
 }>()
-const miniPiano = defineModel<boolean | undefined>('miniPiano', { default: undefined })
+const showMini = defineModel<boolean | undefined>('showMini', { default: undefined })
 const emit = defineEmits<{ seek: [n: number]; range: [left: number, right: number]; multi: [] }>()
 const {
   lines: layerSettings,
@@ -907,8 +907,8 @@ onBeforeUnmount(() => observer.disconnect())
       :names="names"
       :tip="tip"
       :has-lyrics="hasLyrics"
-      :mini-piano="instrument === 'piano' ? miniPiano : undefined"
-      @update:mini-piano="miniPiano = $event"
+      :instrument="instrument"
+      v-model:show-mini="showMini"
     >
       <button
         v-if="singleReader"
@@ -940,7 +940,7 @@ onBeforeUnmount(() => observer.disconnect())
     <div
       ref="host"
       class="paper"
-      :class="{ 'practice-preview': practicePreview }"
+      :class="{ 'practice-preview': practicePreview, 'stacked-page': pageMode && lines.every(Boolean) }"
       :inert="singleReader && judging"
       v-on="gestures"
       @click.capture="beforeClick"
@@ -1108,6 +1108,18 @@ onBeforeUnmount(() => observer.disconnect())
   color-scheme: light;
   scrollbar-width: thin;
   scrollbar-color: #b2b0bb transparent;
+}
+/* Leave room for two systems with all three layers, slurs and tuplets.
+   Keep the scale steady across page turns and the toolbar at native size. */
+@container single-reader (max-height: 510px) {
+  .single-mode .stacked-page {
+    zoom: 0.9;
+  }
+}
+@container single-reader (max-height: 465px) {
+  .single-mode .stacked-page {
+    zoom: 0.82;
+  }
 }
 .preview-bar {
   margin-block: 12px;

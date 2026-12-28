@@ -54,12 +54,13 @@ export function guideHeight(instrument?: ScoreInstrument) {
 
 // Single-note tab uses sounding pitch. Prefer the lowest available fret
 // consistently, including across line wraps and held notes.
+export const lastFret = 20
 export function fretFor(midi: number | null) {
   if (midi === null) return
   const opens = GUITAR_TUNINGS.standard.midi
   for (let i = opens.length - 1; i >= 0; i--) {
     const fret = midi - opens[i]
-    if (fret >= 0 && fret <= 20) return { string: 6 - i, fret }
+    if (fret >= 0 && fret <= lastFret) return { string: 6 - i, fret }
   }
 }
 

@@ -117,6 +117,7 @@ export async function harmonicaNotationSmoke(page, click, shot) {
   const reader = page.locator('.score.on-stand .reader')
   const instrument = page.getByLabel('跟谱对象', { exact: true })
   await figures(reader, harp)
+  const mini = page.locator('.stand .mini-harmonica[role="img"]')
   const guide = (i) => reader.locator('button[data-note="' + i + '"] .harmonica-guide')
   for (const [i, expected] of [
     [0, '1孔吹'],
@@ -125,7 +126,13 @@ export async function harmonicaNotationSmoke(page, click, shot) {
     [9, '5孔吸推'],
   ]) {
     assert.equal((await guide(i).innerText()).replace(/\s/g, ''), expected)
+    await reader.locator('button[data-note="' + i + '"]').click()
+    assert.deepEqual(
+      await mini.locator('.active').evaluate(({ dataset: d }) => [d.hole, d.draw, d.slide]),
+      [expected.split('孔')[0], String(expected.includes('吸')), String(expected.includes('推'))],
+    )
   }
+  assert.match(await mini.getAttribute('aria-label'), /5 孔 · 吸气 · 按下推键/)
   assert.match(await reader.locator('[data-note="9"]').getAttribute('title'), /5 孔 · 吸气 · 按下推键/)
   await reader.locator('button[data-note="2"]').click()
   const sounding = () => page.locator('.cursor .note-detail b').innerText()
