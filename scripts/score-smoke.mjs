@@ -30,7 +30,7 @@ export async function readTake(page) {
 
 export async function scoreSmoke(page, click, shot) {
   const load = async (xml) => {
-    if (await page.locator('.score.on-stand').count()) await click('曲谱选项')
+    if (await page.locator('.score.on-stand').count()) await click('曲谱库')
     await page
       .getByLabel('选择 MusicXML')
       .setInputFiles({ name: '校准.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) })
@@ -65,7 +65,11 @@ export async function scoreSmoke(page, click, shot) {
   await click('暂停')
   await page.setViewportSize({ width: 940, height: 660 })
   await load(data.replace('<note>', '<note><chord/>'))
-  await page.getByText(/暂不支持多声部/).waitFor()
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /暂不支持多声部/ })
+    .waitFor()
+  await click('返回看谱')
   assert.equal(await page.locator('.paper [data-note]').count(), 3)
   await load(data.replaceAll('<octave>4', '<octave>2'))
   await click('练习工具')
@@ -101,7 +105,7 @@ export async function scoreSmoke(page, click, shot) {
   assert.match(info, /口琴实奏 C6/)
   assert.doesNotMatch(info, /孔|吹|吸|推键|指法/)
   await click('返回跟谱控制')
-  await click('曲谱选项')
+  await click('曲谱库')
   const zip = zipSync({
     'META-INF/container.xml': strToU8(
       '<container><rootfiles><rootfile full-path="part.xml"/></rootfiles></container>',
@@ -112,11 +116,10 @@ export async function scoreSmoke(page, click, shot) {
     .getByLabel('选择 MusicXML')
     .setInputFiles({ name: '压缩练习.mxl', mimeType: 'application/zip', buffer: Buffer.from(zip) })
   await page.getByTitle('压缩练习.mxl', { exact: true }).waitFor()
-  await click('曲谱选项')
-  await click('☆ 收藏')
-  await click('★ 已收藏')
-  await click('☆ 收藏')
-  await click('返回跟谱控制')
+  await click('保存并收藏曲谱')
+  await click('取消收藏')
+  await click('收藏曲谱')
+  await page.getByRole('button', { name: '取消收藏', pressed: true }).waitFor()
   await click('曲谱库')
   await click('更多操作 · 压缩练习')
   await click('编辑分类')
@@ -146,7 +149,7 @@ export async function scoreSmoke(page, click, shot) {
   assert.equal(await page.getByLabel('口琴孔谱').count(), 0)
   await shot('notation-small')
   await click('多行看谱')
-  await click('曲谱选项')
+  await click('曲谱库')
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '跨节.mid',
     mimeType: 'audio/midi',
@@ -443,7 +446,7 @@ export async function scoreSmoke(page, click, shot) {
     [6, 8],
     [2, 2],
   ]) {
-    await click('曲谱选项')
+    await click('曲谱库')
     const name = '预备拍' + beats + '.musicxml'
     await page.getByLabel('选择 MusicXML').setInputFiles({
       name,
@@ -470,7 +473,7 @@ export async function scoreSmoke(page, click, shot) {
     await click('开麦评分')
   }
   // Exercise the live short-note detector through the actual grading controls.
-  await click('曲谱选项')
+  await click('曲谱库')
   const scale = Array.from(
     'CDEFGABC',
     (name, i) =>

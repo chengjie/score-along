@@ -187,7 +187,7 @@ export async function toolsSmoke(page, click, shot) {
       note('G', '', 2) +
       '</measure></part></score-partwise>'
     const f = { name: '和弦.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) }
-    await click('曲谱选项')
+    await click('曲谱库')
     await page.getByLabel('选择 MusicXML').setInputFiles(f)
     await click('练习工具')
     await click('伴奏与回听')

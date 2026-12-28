@@ -245,19 +245,33 @@ export async function scoreSessionSmoke(page, click, shot) {
   await click('选段与书签')
   assert.equal(await page.getByLabel('选段批注').inputValue(), '')
   await click('返回跟谱控制')
+  // Search by the local category to wait for the saved edition rather than
+  // the built-in result that is available before IndexedDB finishes loading.
+  await click('曲谱库')
+  await click('更多操作 · 小星星变奏曲 · 主题')
+  await click('编辑分类')
+  await page.getByLabel('曲谱分类').fill('书签检索测试')
+  await click('保存分类')
+  await page.getByLabel('曲谱分类').waitFor({ state: 'detached' })
   await click('虚拟乐器')
-  await search('小星星变奏曲 · 主题')
+  await page.keyboard.press('Meta+k')
+  await page.getByLabel('全局搜索').fill('书签检索测试')
+  await page.locator('dialog .hit').filter({ hasText: '小星星变奏曲 · 主题' }).click()
   await page.locator('.paper svg .vf-stavenote').first().waitFor()
   assert.equal(await page.getByLabel('跟谱速度').inputValue(), '72')
-  await click('曲谱选项')
-  await click('移除曲谱')
-  await click('确认移除曲谱')
-  await page.getByText('已从曲谱库移除，当前仍可预览。').first().waitFor()
-  await click('返回跟谱控制')
+  await click('曲谱库')
+  await click('更多操作 · 小星星变奏曲 · 主题')
+  await click('删除曲谱')
+  await click('确认删除曲谱')
+  await page.getByText(/已删除「小星星变奏曲/).waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('studio.score.resume')), null)
   await click('我的曲谱')
   await waitForSavedCount(0)
+  // The deleted search result must not bring its old bookmarks back into the preview.
   await click('打开入门谱例')
+  await click('书签菜单')
+  assert(await page.getByRole('button', { name: '从书签恢复练习' }).isDisabled())
+  await page.keyboard.press('Escape')
   const preview = page.locator('.score .preview-notice')
   await preview.filter({ hasText: '临时预览' }).waitFor()
   await page.locator('.paper svg .vf-stavenote').first().waitFor()
@@ -273,7 +287,7 @@ export async function scoreSessionSmoke(page, click, shot) {
   await click('录音回放')
   await click('返回演奏')
   await preview.waitFor()
-  await click('曲谱选项')
+  await click('曲谱快捷菜单')
   await click('用这首谱练唱')
   await click('打开演奏练习')
   await preview.waitFor()
@@ -355,7 +369,7 @@ export async function scoreSessionSmoke(page, click, shot) {
 
   // A single silent calibration pitch, no playback. Changing the actual
   // last-hole layout must change playability for written D6, sounding D7.
-  await click('曲谱选项')
+  await click('曲谱库')
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '音域校验.musicxml',
     mimeType: 'application/xml',

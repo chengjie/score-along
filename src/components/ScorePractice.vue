@@ -50,7 +50,8 @@ import {
   ScanLine,
   ListMusic,
   Repeat2,
-  FileUp,
+  Info,
+  Star,
   Maximize2,
   Minimize2,
 } from '@lucide/vue'
@@ -138,6 +139,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   reader: [on: boolean]
+  clearRequest: []
   compose: [options: CompositionStart]
   editPractice: [options: CompositionStart]
   sing: [sheet: Sheet]
@@ -257,16 +259,18 @@ const feedback = shallowRef<Record<number, NoteFeedback>>({})
 const repeatCount = ref(0),
   restSeconds = ref(0)
 let pausedRest = 0
-type Panel = 'selection' | 'manage' | 'restore' | 'continue'
+type Panel = 'selection' | 'restore' | 'continue'
 const rangePanel = ref<Panel>()
 const panelTitles: Record<Panel, string> = {
   selection: '选段与书签',
-  manage: '曲谱选项',
   restore: '从书签恢复练习',
   continue: '选择要慢练的书签',
 }
 const choosingPractice = computed(() => rangePanel.value === 'continue')
 const tray = ref<HTMLDialogElement>()
+const songInfo = ref<HTMLDialogElement>()
+const viewingInfo = ref(false)
+const titleButton = ref<HTMLButtonElement>()
 const { play: playNote, stop: stopNote, active: hearing, error: noteError } = useDemo()
 function listenToDrill(range: DrillRequest['local'], speed: number) {
   if (toolsBlocked.value) return
@@ -307,8 +311,17 @@ function atlas(index = current.value) {
   const view = instrument.value === 'harmonica' ? 0 : instrument.value === 'guitar' ? 2 : 1
   emit('atlas', s.midi, view, (120 + 7 * (s.fifths ?? 0)) % 12, s, tonicOctave.value)
 }
+async function showSongInfo() {
+  pause()
+  // The menu item disappears as the dialog opens. Restore focus to the title on close.
+  titleButton.value?.focus({ preventScroll: true })
+  viewingInfo.value = true
+  await nextTick()
+  songInfo.value?.showModal()
+}
 function sing() {
   if (!sheet.value) return
+  pause()
   closePanel()
   emit('sing', sheet.value)
 }
@@ -764,8 +777,7 @@ const sheet = shallowRef<Sheet>(),
   libraryReady = ref(false),
   graded = ref(true),
   drawer = ref(true),
-  notice = ref(''),
-  deleting = ref(false)
+  notice = ref('')
 const flags = computed(() => bookmarkFlags(sheet.value?.marks ?? []))
 const markName = ref('')
 const memo = ref('')
@@ -1063,7 +1075,6 @@ function acceptEdit(revised: Sheet, revision?: ScoreRevision) {
   }
   const copy = sheet.value?.id !== revised.id
   sheets.value = [revised, ...sheets.value.filter((s) => s.id !== revised.id)]
-  removed = false
   sheet.value = revised
   steps.value = revised.steps
   name.value = revised.name
@@ -1093,17 +1104,6 @@ async function browseLibrary(catalog = graded.value) {
   focused.value = false
   pause()
   cancelPick()
-  if (removed) {
-    detachTrack()
-    steps.value = []
-    sheet.value = undefined
-    parts.value = []
-    name.value = ''
-    notice.value = ''
-    workspace = undefined
-    resumeMark.value = undefined
-    removed = false
-  }
   if (!catalog && (!sheets.value.some((s) => s.star) || (sheet.value && !sheet.value.star)))
     catalog = true
   if (catalog !== graded.value) filters.value = initialFilters()
@@ -1203,7 +1203,6 @@ function openFullScore() {
   )
   notice.value = ''
 }
-let removed = false
 function restoreLoop(mark?: PracticePosition) {
   const prefs = readLoopPrefs(mark)
   repeatCount.value = prefs.repeatCount
@@ -1218,10 +1217,6 @@ let returningToComposer = false
 function leaveDesk() {
   if (returningToComposer) return
   if (!sheet.value) return
-  if (removed) {
-    workspace = undefined
-    return
-  }
   workspace = {
     instrument: instrument.value,
     selection: copySelection && { time: sheet.value.time, tools: copySelection },
@@ -1322,7 +1317,6 @@ function show(data: Sheet, saved = false) {
   take.clear()
   recording.enabled = false
   guided.value = undefined
-  removed = false
   closePanel()
   cancelPick()
   if (sheet.value && sheet.value.id !== data.id) {
@@ -1347,7 +1341,6 @@ function show(data: Sheet, saved = false) {
   rangeSource.value = 'cursor'
   loop.value = true
   sheet.value = data
-  deleting.value = false
   drawer.value = false
   problem.value = notice.value = ''
   if (saved) {
@@ -1372,7 +1365,6 @@ async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段
   try {
     await put(data)
     if (sheet.value?.id === data.id) {
-      removed = false
       sheet.value = data
       notice.value = msg
     }
@@ -1380,23 +1372,6 @@ async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段
     return sheet.value?.id === data.id
   } catch {
     if (sheet.value?.id === data.id) problem.value = '保存失败，请检查存储空间。'
-  }
-}
-async function erase() {
-  if (!sheet.value) return
-  try {
-    const id = sheet.value.id
-    if (!(await book.eraseSheet())) throw Error()
-    if (workspace?.mark.id === id) workspace = undefined
-    if (resumeMark.value?.data.id === id) resumeMark.value = undefined
-    if (sheet.value?.id === id) {
-      removed = true
-      deleting.value = false
-      notice.value = '已从曲谱库移除，当前仍可预览。'
-    }
-    await refresh()
-  } catch {
-    problem.value = '未能删除曲谱。'
   }
 }
 function selectedRange() {
@@ -1516,6 +1491,8 @@ function switchPart(index: number) {
 }
 async function deleteFromLibrary(target: Sheet) {
   if (!(await book.eraseLibrarySheet(target))) throw Error('无法移除曲谱。')
+  // The library shares the reader's instance. Don't reopen a deleted search result as a preview.
+  if (props.requested?.id === target.id) emit('clearRequest')
   if (workspace?.mark.id === target.id) workspace = undefined
   if (resumeMark.value?.data.id === target.id) resumeMark.value = undefined
   if (sheet.value?.id === target.id) {
@@ -1525,7 +1502,6 @@ async function deleteFromLibrary(target: Sheet) {
     parts.value = []
     name.value = ''
     notice.value = ''
-    removed = false
   }
   await refresh()
 }
@@ -2279,7 +2255,17 @@ onBeforeUnmount(() => {
         <ArrowLeft :size="15" /><span>返回编辑</span>
       </button>
       <div class="score-title">
-        <h2 :title="name">{{ displayName }}</h2>
+        <h2 :title="name" :aria-label="displayName">
+          <button
+            ref="titleButton"
+            :aria-label="'查看曲目信息 · ' + displayName"
+            aria-haspopup="dialog"
+            :disabled="toolsBlocked"
+            @click="showSongInfo"
+          >
+            <span>{{ displayName }}</span><Info :size="15" />
+          </button>
+        </h2>
         <small
           v-if="onStand && !saved"
           class="preview-notice"
@@ -2319,6 +2305,17 @@ onBeforeUnmount(() => {
         >
           <PencilLine :size="16" />
         </button>
+        <button
+          v-if="sheet"
+          class="tool-button favorite"
+          :aria-label="sheet.star ? '取消收藏' : saved ? '收藏曲谱' : '保存并收藏曲谱'"
+          :title="sheet.star ? '取消收藏' : saved ? '收藏曲谱' : '保存到我的曲谱并收藏'"
+          :aria-pressed="sheet.star"
+          :disabled="!!drill || savingMark || picking"
+          @click="save({ star: !sheet.star }, sheet.star ? '已取消收藏。' : '已收藏曲谱。')"
+        >
+          <Star :size="17" :fill="sheet.star ? 'currentColor' : 'none'" />
+        </button>
         <div class="bookmark-actions" role="group" aria-label="曲谱与书签">
           <button
             class="store"
@@ -2355,15 +2352,11 @@ onBeforeUnmount(() => {
         >
           <SlidersHorizontal :size="16" /><span>工具</span>
         </button>
-        <button
-          class="tool-button"
-          aria-label="曲谱选项"
-          title="曲谱选项 · 导入、收藏与练唱"
-          :disabled="!!drill"
-          @click="openPanel('manage')"
-        >
-          <Ellipsis :size="17" />
-        </button>
+        <StandPopover class="quick-menu" below label="曲谱快捷菜单" :disabled="toolsBlocked">
+          <template #button><Ellipsis :size="17" /></template>
+          <button @click="sing"><MicVocal :size="16" />用这首谱练唱</button>
+          <button aria-haspopup="dialog" @click="showSongInfo"><Info :size="16" />曲目信息</button>
+        </StandPopover>
       </template>
       <button
         v-if="onStand"
@@ -3013,6 +3006,27 @@ onBeforeUnmount(() => {
         </section>
       </div>
       <dialog
+        v-if="viewingInfo && onStand && sheet"
+        ref="songInfo"
+        @close="viewingInfo = false"
+        aria-label="曲目信息"
+        class="song-info"
+        @click.self="songInfo?.close()"
+      >
+        <div>
+          <div class="info-heading">
+            <h2>{{ displayName }}</h2>
+            <button aria-label="关闭曲目信息" @click="songInfo?.close()"><X :size="18" /></button>
+          </div>
+          <p class="info-stats">谱面音域 {{ pitchRange(sheet) }}　·　原速 {{ tempoBase }} BPM</p>
+          <template v-if="work">
+            <p>{{ work.author }} · {{ work.source }} · {{ work.form }}</p>
+            <p>{{ study[work.id][3] }} {{ work.guide }} {{ work.harmony }}</p>
+            <p v-if="instrument === 'harmonica'"><b>难点与换气　</b>{{ study[work.id][2] }}</p>
+          </template>
+        </div>
+      </dialog>
+      <dialog
         ref="tray"
         class="score-tray"
         aria-labelledby="tray-title"
@@ -3038,216 +3052,168 @@ onBeforeUnmount(() => {
               <X :size="20" />
             </button>
           </div>
-          <template v-if="rangePanel !== 'manage'">
+          <template v-if="rangePanel === 'selection'">
+            <div class="inspected">
+              <strong
+                >第 {{ active.bar }} 小节 · 第 {{ current + 1 }} 音　{{ active.name }}　{{
+                  Number(active.length.toFixed(3))
+                }}
+                ♩</strong
+              >
+              <span v-if="rangeWarning || guide(current) || holdText"
+                >{{ rangeWarning || guide(current) }} {{ holdText }}</span
+              >
+              <small v-if="harmonicaShift && active.midi !== null"
+                >口琴实奏 {{ shortName(current) }} · 比谱面高一个八度</small
+              >
+              <small>{{ noteValue }}</small>
+              <small v-if="flags[current]" class="annotation">{{ flags[current].text }}</small>
+              <small v-if="issues[current]">{{ issues[current] }}</small>
+              <div v-if="active.midi !== null" class="note-actions">
+                <button class="link" @click="editCurrent"><PencilLine :size="15" />编辑此音</button>
+                <button class="link" @click="hearNote">
+                  <AudioLines :size="15" />{{ hearing ? '停止试听' : '试听此音' }}
+                </button>
+                <button class="link" @click="atlas()"><BookOpen :size="15" />查这个音</button>
+              </div>
+              <small v-if="noteError" role="alert">{{ noteError }}</small>
+            </div>
+            <div class="selection-heading">
+              <b>{{ full ? '全曲' : '选段' }} · 第 {{ left + 1 }}–{{ right + 1 }} 音</b>
+              <small>{{ Math.ceil(((to - from) * 60) / bpm) }} 秒 / 遍</small>
+              <button class="link" @click="selectRange">点谱选段</button>
+            </div>
+            <div :inert="picking">
+              <div class="tools">
+                <button :disabled="!bar?.left" @click="chooseBar(-1)">上一小节</button>
+                <button @click="chooseBar(0)">只练本小节</button>
+                <button :disabled="!bar || bar.right >= steps.length - 1" @click="chooseBar(1)">
+                  下一小节
+                </button>
+                <button
+                  :disabled="rangeSource === 'cursor'"
+                  @click="retry(0, steps.length - 1, 'cursor')"
+                >
+                  恢复全曲
+                </button>
+              </div>
+              <small>可在谱面直接拖选，双击音符只练所在小节。点击下方乐句即可循环。</small>
+              <div class="tools phrase-list">
+                <button
+                  v-for="(p, i) in sections"
+                  :key="p.left"
+                  :aria-pressed="p.left === left && p.right === right"
+                  @click="retry(p.left, p.right)"
+                >
+                  第 {{ i + 1 }} 句 · {{ steps[p.left].bar }}–{{ steps[p.right].bar }} 小节
+                </button>
+              </div>
+              <div class="bounds" :inert="judging" v-memo="[steps, left, right, judging]">
+                <label
+                  >从<select v-model="left" aria-label="选段起点">
+                    <option v-for="(s, i) in steps" :key="i" :value="i" :disabled="i > right">
+                      {{ s.bar }} 小节 · {{ i + 1 }} {{ s.name }}
+                    </option>
+                  </select></label
+                >
+                <label
+                  >到<select v-model="right" aria-label="选段终点">
+                    <option v-for="(s, i) in steps" :key="i" :value="i" :disabled="i < left">
+                      {{ s.bar }} 小节 · {{ i + 1 }} {{ s.name }}
+                    </option>
+                  </select></label
+                >
+              </div>
+            </div>
+          </template>
+          <section
+            v-if="sheet"
+            class="bookmarks"
+            :class="{ restoring: rangePanel === 'restore' || choosingPractice }"
+            :inert="judging || savingMark"
+            aria-label="选段书签"
+          >
             <template v-if="rangePanel === 'selection'">
-              <div class="inspected">
-                <strong
-                  >第 {{ active.bar }} 小节 · 第 {{ current + 1 }} 音　{{ active.name }}　{{
-                    Number(active.length.toFixed(3))
-                  }}
-                  ♩</strong
+              <div class="mark-summary">
+                <b>{{ edited ? '编辑书签' : '保存为书签' }}</b>
+                <span
+                  >{{ rangeLabel(markSettings.left, markSettings.right) }} · {{ markSettings.bpm }} BPM
+                  · {{ loopSummary(markSettings) }}</span
                 >
-                <span v-if="rangeWarning || guide(current) || holdText"
-                  >{{ rangeWarning || guide(current) }} {{ holdText }}</span
-                >
-                <small v-if="harmonicaShift && active.midi !== null"
-                  >口琴实奏 {{ shortName(current) }} · 比谱面高一个八度</small
-                >
-                <small>{{ noteValue }}</small>
-                <small v-if="flags[current]" class="annotation">{{ flags[current].text }}</small>
-                <small v-if="issues[current]">{{ issues[current] }}</small>
-                <div v-if="active.midi !== null" class="note-actions">
-                  <button class="link" @click="editCurrent"><PencilLine :size="15" />编辑此音</button>
-                  <button class="link" @click="hearNote">
-                    <AudioLines :size="15" />{{ hearing ? '停止试听' : '试听此音' }}
-                  </button>
-                  <button class="link" @click="atlas()"><BookOpen :size="15" />查这个音</button>
-                </div>
-                <small v-if="noteError" role="alert">{{ noteError }}</small>
               </div>
-              <div class="selection-heading">
-                <b>{{ full ? '全曲' : '选段' }} · 第 {{ left + 1 }}–{{ right + 1 }} 音</b>
-                <small>{{ Math.ceil(((to - from) * 60) / bpm) }} 秒 / 遍</small>
-                <button class="link" @click="selectRange">点谱选段</button>
-              </div>
-              <div :inert="picking">
-                <div class="tools">
-                  <button :disabled="!bar?.left" @click="chooseBar(-1)">上一小节</button>
-                  <button @click="chooseBar(0)">只练本小节</button>
-                  <button :disabled="!bar || bar.right >= steps.length - 1" @click="chooseBar(1)">
-                    下一小节
-                  </button>
-                  <button
-                    :disabled="rangeSource === 'cursor'"
-                    @click="retry(0, steps.length - 1, 'cursor')"
-                  >
-                    恢复全曲
-                  </button>
-                </div>
-                <small>可在谱面直接拖选，双击音符只练所在小节。点击下方乐句即可循环。</small>
-                <div class="tools phrase-list">
-                  <button
-                    v-for="(p, i) in sections"
-                    :key="p.left"
-                    :aria-pressed="p.left === left && p.right === right"
-                    @click="retry(p.left, p.right)"
-                  >
-                    第 {{ i + 1 }} 句 · {{ steps[p.left].bar }}–{{ steps[p.right].bar }} 小节
-                  </button>
-                </div>
-                <div class="bounds" :inert="judging" v-memo="[steps, left, right, judging]">
-                  <label
-                    >从<select v-model="left" aria-label="选段起点">
-                      <option v-for="(s, i) in steps" :key="i" :value="i" :disabled="i > right">
-                        {{ s.bar }} 小节 · {{ i + 1 }} {{ s.name }}
-                      </option>
-                    </select></label
-                  >
-                  <label
-                    >到<select v-model="right" aria-label="选段终点">
-                      <option v-for="(s, i) in steps" :key="i" :value="i" :disabled="i < left">
-                        {{ s.bar }} 小节 · {{ i + 1 }} {{ s.name }}
-                      </option>
-                    </select></label
-                  >
-                </div>
-              </div>
-            </template>
-            <section
-              v-if="sheet"
-              class="bookmarks"
-              :class="{ restoring: rangePanel === 'restore' || choosingPractice }"
-              :inert="judging || savingMark"
-              aria-label="选段书签"
-            >
-              <template v-if="rangePanel === 'selection'">
-                <div class="mark-summary">
-                  <b>{{ edited ? '编辑书签' : '保存为书签' }}</b>
-                  <span
-                    >{{ rangeLabel(markSettings.left, markSettings.right) }} ·
-                    {{ markSettings.bpm }} BPM · {{ loopSummary(markSettings) }}</span
-                  >
-                </div>
-                <small v-if="edited">只更新名称、难点和批注，保留原选段、速度和循环设置。</small>
-                <small v-else
-                  >{{
-                    saved ? '' : '曲谱将一并入库。'
-                  }}下次点曲谱旁的书签，恢复选段、速度和循环设置。</small
-                >
-                <div class="mark-editor">
-                  <input
-                    ref="markInput"
-                    v-model="markName"
-                    maxlength="36"
-                    aria-label="书签名"
-                    placeholder="书签名（可选）"
-                  />
-                  <label><input type="checkbox" v-model="difficult" />标记难点</label>
-                  <button v-if="edited || draftChanged" @click="editMark()" class="cancel-mark">
-                    取消
-                  </button>
-                  <button class="primary" @click="bookmark">
-                    {{ edited ? '更新书签' : '保存这段练习' }}
-                  </button>
-                </div>
-                <textarea
-                  v-model="memo"
-                  aria-label="选段批注"
-                  maxlength="180"
-                  rows="2"
-                  placeholder="批注（可选）"
+              <small v-if="edited">只更新名称、难点和批注，保留原选段、速度和循环设置。</small>
+              <small v-else
+                >{{
+                  saved ? '' : '曲谱将一并入库。'
+                }}下次点曲谱旁的书签，恢复选段、速度和循环设置。</small
+              >
+              <div class="mark-editor">
+                <input
+                  ref="markInput"
+                  v-model="markName"
+                  maxlength="36"
+                  aria-label="书签名"
+                  placeholder="书签名（可选）"
                 />
-                <b v-if="sheet.marks.length" class="restore-title">点击书签恢复练习</b>
-              </template>
-              <template v-else>
-                <b>{{ name }}</b>
-                <small v-if="choosingPractice"
-                  >沿用书签的速度和循环设置，选好后可听示范或直接跟练。</small
-                >
-                <small v-else>选择书签，回到选段起点并恢复速度和循环设置。</small>
-              </template>
-              <div class="bookmark-row" v-for="(m, i) in sheet.marks" :key="i">
-                <button
-                  class="jump-mark"
-                  :aria-label="m.name + ' · ' + m.bpm"
-                  :aria-describedby="'mark-settings-' + i"
-                  @click="applyMark(m, choosingPractice)"
-                >
-                  <span
-                    ><Bookmark :size="14" :class="{ difficult: m.difficult }" />{{
-                      m.difficult ? '难点 · ' : ''
-                    }}{{ m.name }}</span
-                  >
-                  <small :id="'mark-settings-' + i">{{ bookmarkSummary(m) }}</small>
-                  <small v-if="m.memo">{{ m.memo }}</small>
+                <label><input type="checkbox" v-model="difficult" />标记难点</label>
+                <button v-if="edited || draftChanged" @click="editMark()" class="cancel-mark">
+                  取消
                 </button>
-                <button
-                  v-if="!choosingPractice"
-                  :disabled="draftChanged"
-                  :aria-label="'编辑书签 ' + m.name"
-                  title="编辑名称与批注"
-                  @click="editMark(i)"
-                >
-                  <PencilLine :size="15" />
-                </button>
-                <button
-                  v-if="!choosingPractice"
-                  :disabled="!!edited"
-                  :aria-label="'删除书签 ' + m.name"
-                  title="删除书签"
-                  @click="removeMark(i)"
-                >
-                  <X :size="16" />
+                <button class="primary" @click="bookmark">
+                  {{ edited ? '更新书签' : '保存这段练习' }}
                 </button>
               </div>
-            </section>
-          </template>
-          <template v-else>
-            <div class="tools">
-              <button @click="sing"><MicVocal :size="15" />用这首谱练唱</button>
-            </div>
-            <div class="tools">
-              <button class="link" @click="protectTake(() => browseLibrary())">
-                <ListMusic :size="15" />曲谱库 · {{ sheets.length }}
-              </button>
-              <label class="import"
-                ><FileUp :size="15" />导入曲谱<input
-                  type="file"
-                  accept=".musicxml,.xml,.mxl,.mid,.midi"
-                  aria-label="选择 MusicXML"
-                  @change="(event) => protectTake(() => read(event))"
-              /></label>
-            </div>
-            <div class="tools" v-if="sheet">
+              <textarea
+                v-model="memo"
+                aria-label="选段批注"
+                maxlength="180"
+                rows="2"
+                placeholder="批注（可选）"
+              />
+              <b v-if="sheet.marks.length" class="restore-title">点击书签恢复练习</b>
+            </template>
+            <template v-else>
+              <b>{{ name }}</b>
+              <small v-if="choosingPractice"
+                >沿用书签的速度和循环设置，选好后可听示范或直接跟练。</small
+              >
+              <small v-else>选择书签，回到选段起点并恢复速度和循环设置。</small>
+            </template>
+            <div class="bookmark-row" v-for="(m, i) in sheet.marks" :key="i">
               <button
-                class="link"
-                :aria-pressed="sheet.star"
-                @click="save({ star: !sheet.star }, sheet.star ? '已取消收藏。' : '已收藏曲谱。')"
+                class="jump-mark"
+                :aria-label="m.name + ' · ' + m.bpm"
+                :aria-describedby="'mark-settings-' + i"
+                @click="applyMark(m, choosingPractice)"
               >
-                {{ sheet.star ? '★ 已收藏' : '☆ 收藏' }}
+                <span
+                  ><Bookmark :size="14" :class="{ difficult: m.difficult }" />{{
+                    m.difficult ? '难点 · ' : ''
+                  }}{{ m.name }}</span
+                >
+                <small :id="'mark-settings-' + i">{{ bookmarkSummary(m) }}</small>
+                <small v-if="m.memo">{{ m.memo }}</small>
               </button>
-              <small v-if="deleting && saved"
-                >移除曲谱时会清除本曲的评分记录，保留录音库中的录音。</small
-              >
               <button
-                class="link"
-                v-if="saved"
-                :disabled="book.busy"
-                @click="deleting ? erase() : (deleting = true)"
+                v-if="!choosingPractice"
+                :disabled="draftChanged"
+                :aria-label="'编辑书签 ' + m.name"
+                title="编辑名称与批注"
+                @click="editMark(i)"
               >
-                {{ deleting ? '确认移除曲谱' : '移除曲谱' }}
+                <PencilLine :size="15" />
               </button>
-              <button v-if="deleting" @click="deleting = false">取消</button>
+              <button
+                v-if="!choosingPractice"
+                :disabled="!!edited"
+                :aria-label="'删除书签 ' + m.name"
+                title="删除书签"
+                @click="removeMark(i)"
+              >
+                <X :size="16" />
+              </button>
             </div>
-            <details class="lab" v-if="sheet" :inert="judging">
-              <summary>曲目信息 · {{ pitchRange(sheet) }} · {{ tempoBase }} BPM</summary>
-              <template v-if="work"
-                ><p>{{ work.author }} · {{ work.source }} · {{ work.form }}</p>
-                <p>{{ study[work.id][3] }} {{ work.guide }} {{ work.harmony }}</p>
-                <p v-if="instrument === 'harmonica'"><b>难点与换气　</b>{{ study[work.id][2] }}</p>
-              </template>
-            </details>
-          </template>
+          </section>
         </div>
       </dialog>
       <audio ref="backing" preload="metadata"></audio>
@@ -3344,38 +3310,6 @@ onBeforeUnmount(() => {
 .ramp-toggle {
   white-space: nowrap;
 }
-.import {
-  position: relative;
-  gap: 6px;
-  height: var(--control-height);
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 550;
-  border-radius: var(--control-radius);
-  box-shadow: var(--shadow-sm);
-  white-space: nowrap;
-  overflow: hidden;
-  background: var(--green);
-  color: var(--on-primary);
-}
-.import input::file-selector-button {
-  cursor: pointer;
-}
-.import:hover {
-  filter: brightness(1.07);
-}
-.import:focus-within {
-  outline: var(--focus);
-  outline-offset: 2px;
-}
-.import input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
 .bounds {
   display: flex;
   gap: 12px;
@@ -3405,10 +3339,71 @@ onBeforeUnmount(() => {
 }
 .score-head h2 {
   max-width: none;
+}
+.score-head h2 button {
+  max-width: 100%;
+  height: var(--control-height);
+  font: inherit;
+  gap: 6px;
+  border-radius: var(--control-radius);
+}
+.score-head h2 span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 18px;
+}
+.score-head h2 svg {
+  color: var(--muted);
+}
+.quick-menu {
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+}
+.score .score-head .favorite[aria-pressed='true'] {
+  color: var(--green);
+}
+.song-info {
+  width: min(420px, 90vw);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 16px 60px #0003;
+}
+.song-info::backdrop {
+  background: #08091366;
+}
+.song-info > div {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px 20px;
+}
+.info-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.song-info .info-heading h2 {
+  max-width: none;
+}
+.info-heading button {
+  flex: none;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.song-info p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.song-info .info-stats {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .score .feedback {
   font-size: 12px;
@@ -3540,8 +3535,7 @@ onBeforeUnmount(() => {
 .score-title {
   display: flex;
   align-items: center;
-  gap: 10px;
-  overflow: hidden;
+  gap: 6px;
 }
 .score-head.loaded h2 {
   font-size: 16px;
@@ -3988,21 +3982,6 @@ onBeforeUnmount(() => {
 .selection-heading button {
   background: var(--sea);
   color: var(--green);
-}
-.score-tray .lab {
-  display: block;
-  background: transparent;
-  margin: 14px 0;
-  padding: 10px 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-}
-.score-tray .lab summary {
-  cursor: pointer;
-  font-size: 14px;
-  padding: 6px 0;
-  font-weight: 600;
 }
 .score .tray-content p,
 .score .tray-content small {

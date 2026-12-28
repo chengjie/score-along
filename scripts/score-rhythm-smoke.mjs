@@ -444,7 +444,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   // Validate a meter change using only rests. Each click still follows
   // the denominator even though the BPM control counts quarter notes.
   await click('切换浅色')
-  await click('曲谱选项')
+  await click('曲谱库')
   await field('选择 MusicXML').setInputFiles({
     name: '节拍切换.musicxml',
     mimeType: 'application/xml',
@@ -467,7 +467,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   await click('返回跟谱控制')
   await click('切换深色')
   // A single sustained calibration note gives a deterministic score.
-  await click('曲谱选项')
+  await click('曲谱库')
   await field('选择 MusicXML').setInputFiles({
     name: '起速校验.musicxml',
     mimeType: 'application/xml',

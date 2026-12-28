@@ -36,7 +36,7 @@ export async function notationDisplaySmoke(page, click, shot) {
   const triple =
     '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>'
   const load = async (name, rows) => {
-    if (await page.locator('.score.on-stand').count()) await click('曲谱选项')
+    if (await page.locator('.score.on-stand').count()) await click('曲谱库')
     await page.getByLabel('选择 MusicXML').setInputFiles({
       name: name + '.musicxml',
       mimeType: 'application/xml',

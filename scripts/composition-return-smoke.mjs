@@ -73,13 +73,11 @@ export async function returnSmoke(page, click, shot) {
   await practice()
   const [saved] = (await library(page)).sheets
   assert.equal(saved.bpm, 96)
-  await click('曲谱选项')
-  await click('☆ 收藏')
+  await click('收藏曲谱')
   await page
     .getByText(/已收藏曲谱/)
     .first()
     .waitFor()
-  await click('返回跟谱控制')
   await speed.fill('72')
   await click('循环设置')
   await field('循环遍数').selectOption('3')

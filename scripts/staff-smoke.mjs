@@ -91,7 +91,7 @@ async function staffModes(page, click, shot) {
   assert.equal(await single.locator('.vf-stavetie').count(), 1)
   assert.equal(await single.locator('.vf-keysignature path').count(), 1)
   await click('多行看谱')
-  await click('曲谱选项')
+  await click('曲谱库')
   const clefs = [
     ['G', 2],
     ['F', 4],
@@ -154,7 +154,7 @@ async function staffModes(page, click, shot) {
     await shot('staff-single-' + width)
   }
   await click('多行看谱')
-  await click('曲谱选项')
+  await click('曲谱库')
   // Unbroken runs still need horizontal space. Keep the last note reachable.
   const dense =
     '<measure><attributes><divisions>2</divisions></attributes>' +
@@ -170,7 +170,7 @@ async function staffModes(page, click, shot) {
   assert.equal(await last.getAttribute('aria-current'), 'true')
   assert(await single.evaluate((el) => el.scrollLeft > 0))
   await click('多行看谱')
-  await click('曲谱选项')
+  await click('曲谱库')
   const chord = (kind) => {
     const end = '<duration>4</duration><tie type="' + kind + '"/></note>'
     return (
@@ -192,7 +192,7 @@ async function staffModes(page, click, shot) {
     .evaluateAll((notes) => notes.map((n) => n.querySelectorAll('.vf-notehead path').length))
   assert.deepEqual(ink, [4, 2], 'both chord heads are tied without repeating accidentals')
   await shot('staff-chord-ties')
-  await click('曲谱选项')
+  await click('曲谱库')
 }
 
 // Compare the engraved paths in screen coordinates. This checks the actual

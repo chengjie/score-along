@@ -197,7 +197,7 @@ export async function scoreRevisionSmoke(page, click, shot) {
   // A not-yet-saved preview also supports editing the current note. Saving
   // repeatedly updates one new entry and does not move the practice cursor.
   const originalRows = await librarySheets(page)
-  await click('曲谱选项')
+  await click('曲谱库')
   await field('选择 MusicXML').setInputFiles({
     name: '临时校音.xml',
     mimeType: 'application/xml',

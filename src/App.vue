@@ -302,6 +302,12 @@ function discard() {
   action?.run()
 }
 
+function clearScoreRequest() {
+  requested.value = undefined
+  scoreInstrument.value = undefined
+  compositionPractice.value = undefined
+  compositionDraftId.value = undefined
+}
 function go(id: Page, keepPractice = false) {
   editingPractice.value = keepPractice
   if (mic.value || pending.value) stop()
@@ -315,10 +321,7 @@ function go(id: Page, keepPractice = false) {
   }
   if (id !== 'score' && !keepPractice) {
     scoreFocus.value = false
-    requested.value = undefined
-    scoreInstrument.value = undefined
-    compositionPractice.value = undefined
-    compositionDraftId.value = undefined
+    clearScoreRequest()
   }
   showCatalog.value = false
   page.value = id
@@ -772,6 +775,7 @@ onBeforeUnmount(() => {
         :for-instrument="scoreInstrument"
         :composition-practice="compositionPractice"
         :composition-draft-id="compositionDraftId"
+        @clear-request="clearScoreRequest"
         :top-d="topD"
         :a4="a4"
         :tolerance="tolerance"
