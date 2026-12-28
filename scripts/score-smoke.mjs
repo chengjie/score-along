@@ -29,6 +29,7 @@ export async function readTake(page) {
 }
 
 export async function scoreSmoke(page, click, shot) {
+  const paperNotes = page.locator('.paper [data-note]')
   const load = async (xml) => {
     if (await page.locator('.score.on-stand').count()) await click('曲谱库')
     await page
@@ -54,7 +55,7 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByLabel('选段起点').selectOption('1')
   await click('返回跟谱控制')
   await page.getByText(/延音开始/).waitFor()
-  await page.locator('.paper [data-note]').nth(2).click()
+  await paperNotes.nth(2).click()
   await page.getByText(/保持延音/).waitFor()
   assert.match(await page.locator('.cursor').innerText(), /第 2 小节/)
   await page.locator('.engraving svg .vf-stavenote').first().waitFor()
@@ -70,7 +71,8 @@ export async function scoreSmoke(page, click, shot) {
     .filter({ hasText: /暂不支持多声部/ })
     .waitFor()
   await click('返回看谱')
-  assert.equal(await page.locator('.paper [data-note]').count(), 3)
+  await paperNotes.first().waitFor()
+  assert.equal(await paperNotes.count(), 3)
   await load(data.replaceAll('<octave>4', '<octave>2'))
   await click('练习工具')
   await page.getByText(/个音超出口琴/).waitFor()
@@ -85,7 +87,7 @@ export async function scoreSmoke(page, click, shot) {
     .locator('.cursor')
     .getByText(/第 0 小节/)
     .waitFor()
-  await page.locator('.paper [data-note]').last().click()
+  await paperNotes.last().click()
   assert.match(await page.locator('.cursor').innerText(), /第 11 小节/)
   assert.match(await page.locator('.cursor').innerText(), /C♯5/)
   await page.getByLabel('循环', { exact: true }).uncheck()
@@ -98,7 +100,7 @@ export async function scoreSmoke(page, click, shot) {
       .replaceAll('<step>D</step><alter>-1', '<step>C</step><alter>0')
       .replaceAll('<octave>4', '<octave>5'),
   )
-  await page.locator('.paper [data-note]').nth(1).click()
+  await paperNotes.nth(1).click()
   await click('选段与书签')
   const info = await page.locator('.inspected').innerText()
   assert.match(info, /C5/)
@@ -159,7 +161,9 @@ export async function scoreSmoke(page, click, shot) {
     ]),
   })
   await page.getByTitle('跨节.mid', { exact: true }).waitFor()
-  assert.equal(await page.locator('.paper [data-note]').count(), 3)
+  // The title can appear a frame before the paper has measured its width.
+  await paperNotes.first().waitFor()
+  assert.equal(await paperNotes.count(), 3)
   await click('保存曲谱')
   await page.locator('.preview-notice').waitFor({ state: 'hidden' })
   await page.getByLabel('跟谱速度').fill('200')
