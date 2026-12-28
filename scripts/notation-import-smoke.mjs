@@ -196,9 +196,9 @@ export async function notationImportSmoke(page, click) {
     copy.steps.slice(-4).map((n) => n.slur),
     ['连奏起', '连奏止起', '连奏', '连奏止'],
   )
-  await click('曲谱选项')
-  await click('简谱与五线谱编辑')
-  await click('载入当前谱副本')
+  await click('编辑曲谱')
+  await click('更多操作')
+  await click('导出与打印')
   const download = page.waitForEvent('download')
   await click('导出 MusicXML')
   const xml = await readFile(await (await download).path())
@@ -206,7 +206,9 @@ export async function notationImportSmoke(page, click) {
   assert.match(xml.toString(), /<tied type="start"/)
   assert.equal(xml.toString().match(/<slur type="start"/g)?.length, 2)
   assert.equal(xml.toString().match(/<slur type="stop"/g)?.length, 2)
-  await click('收起曲谱编辑')
+  await click('关闭')
+  await click('返回练习')
+  await page.locator('.score.on-stand').waitFor()
   const restored = await load('副本复核', xml)
   const summary = (sheet) =>
     sheet.steps.map((n) => [n.name, n.midi, n.length, n.tuplet, n.tieIn, n.tieOut, n.slur, n.fifths])

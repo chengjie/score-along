@@ -23,11 +23,14 @@ export async function encyclopediaSmoke(page, click, shot) {
   await target.selectOption('61')
   assert.equal(await target.locator('option:checked').innerText(), 'D♭4')
   assert.equal(await book.locator('.digit').innerText(), '4')
-  assert.equal(await book.locator('.low i').count(), 1)
+  assert.equal(await book.locator('.low i').count(), 2)
   for (const view of ['钢琴', '吉他', '口琴']) {
     await click(view)
     assert.equal(await target.inputValue(), '61')
+    assert.equal(await book.locator('.low i').count(), view === '口琴' ? 2 : 1)
+    assert.match(await book.locator('.atlas-panel .caption').innerText(), /中音 1 为 A♭4/)
   }
+  assert.match(await book.locator('.atlas-panel .caption').innerText(), /谱面 D♭3 · 口琴实音 D♭4/)
   await page.setViewportSize({ width: 940, height: 660 })
   await click('口琴技巧')
   await book.getByText('推键与半音', { exact: true }).waitFor()
@@ -51,7 +54,7 @@ export async function encyclopediaSmoke(page, click, shot) {
   assert.equal(await page.locator('.reading strong').innerText(), 'C♯4')
   await click('切换深色')
   await click('我的曲谱')
-  // One isolated note. No song playback or microphone access.
+  // One isolated note, no microphone access.
   await page.getByLabel('选择 MusicXML').setInputFiles({
     name: '音符对照.musicxml',
     mimeType: 'application/xml',
@@ -66,6 +69,14 @@ export async function encyclopediaSmoke(page, click, shot) {
   assert.match(await book.innerText(), /Si♭/)
   assert.equal(await book.locator('.digit').innerText(), '4')
   assert.equal(await book.locator('.augment i').count(), 1)
+  for (const view of ['钢琴', '口琴']) {
+    await click(view)
+    assert.equal(await target.inputValue(), '70')
+    assert.equal(await book.locator('.octaves i').count(), 0)
+    assert.match(await book.locator('.atlas-panel .caption').innerText(), /中音 1 为 F4/)
+    assert.equal(await book.locator('.primary').innerText(), view === '口琴' ? '试听 B♭5' : '试听 B♭4')
+  }
+  assert.match(await book.locator('.reed-list').innerText(), /7 孔 · 吸气 · 按下推键/)
   await layout('from-score')
   await click('查附点')
   assert.match(await book.locator('h3').first().innerText(), /附点/)
@@ -74,6 +85,26 @@ export async function encyclopediaSmoke(page, click, shot) {
   await page.setViewportSize({ width: 1220, height: 806 })
   await click('节奏')
   await layout('rhythm')
+  await click('音符对照')
+  await tonic.selectOption('0')
+  await target.selectOption('60')
+  assert.equal(await book.locator('.digit').innerText(), '1')
+  assert.equal(await book.locator('.octaves i').count(), 0)
+  assert.match(await book.locator('.atlas-panel .caption').innerText(), /C4 · 口琴实音 C5 · 523\.25 Hz/)
+  assert.match(await book.locator('.reed-list span').first().innerText(), /5 孔 · 吹气 · 松开推键/)
+  await click('在虚拟乐器中打开')
+  await page.locator('.harp').waitFor()
+  assert.equal(await page.locator('.reading strong').innerText(), 'C5')
+  assert.equal(await page.locator('.notes .picked').getAttribute('aria-label'), '5 孔吹')
+  await click('乐理百科')
+  assert.equal(await target.inputValue(), '72')
+  assert.match(await book.locator('.atlas-panel .caption').innerText(), /谱面 C4 · 口琴实音 C5/)
+  assert.equal(await book.locator('.octaves i').count(), 0)
+  await click('在虚拟乐器中打开')
+  await click('查看谱位')
+  assert.equal(await target.inputValue(), '72')
+  assert.match(await book.locator('.pitch-example').getAttribute('aria-label'), /C4/)
+  assert.equal(await book.locator('.primary').innerText(), '试听 C5')
 
   await click('我的曲谱')
   await page.getByLabel('选择 MusicXML').setInputFiles({

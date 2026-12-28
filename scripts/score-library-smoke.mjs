@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { librarySheets } from './editor-library-smoke.mjs'
 
 export async function scoreLibrarySmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
@@ -66,7 +67,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
       assert(await menu.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
     await shot('library-' + name)
   }
-  await active('分级曲库').waitFor()
+  await active('全部曲谱').waitFor()
   const builtIns = await books.count()
   const nightGrades = await gradeColors()
   await shot('library-grades')
@@ -78,7 +79,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await click('我的收藏')
   assert.equal(await books.count(), 0)
   await layout('empty')
-  await click('浏览分级曲库')
+  await click('浏览全部曲谱')
   await field('分级筛选').press('ArrowDown')
   await books.first().and(focused).waitFor()
   await page.keyboard.press('ArrowRight')
@@ -89,6 +90,8 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await firstNote.waitFor()
   assert.match(await preview.innerText(), /第 1–4 小节/)
   assert.equal(await preview.locator('.paper [data-note]').count(), 14)
+  assert.equal(await preview.getByRole('button', { name: '编辑曲谱', exact: true }).count(), 0)
+  await preview.getByRole('button', { name: '另存副本' }).waitFor()
   await layout('quick-look')
   await page.keyboard.press('Space')
   await preview.waitFor({ state: 'detached' })
@@ -101,7 +104,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await active('紧凑列表').waitFor()
   await click('取消收藏 小星星变奏曲 · 主题')
   await favorites(0)
-  await click('分级曲库')
+  await click('全部曲谱')
   await local.getByText('小星星变奏曲 · 主题', { exact: true }).waitFor()
   await toy.click()
   await click('曲谱选项')
@@ -110,30 +113,37 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await page.getByText('已从曲谱库移除，当前仍可预览。').first().waitFor()
   await click('返回跟谱控制')
   await click('我的曲谱')
-  await active('分级曲库').waitFor()
+  await active('全部曲谱').waitFor()
   assert.equal(await local.count(), 0)
   assert.equal(await books.count(), builtIns)
   await click('导入曲谱')
   await layout('materials')
   await material(/输入简谱/)
-  const numbers = field('简谱输入')
+  const numbers = field('数字简谱')
   await numbers.and(focused).waitFor()
   await shot('library-numbers')
   await numbers.fill('0 0')
-  await click('收起曲谱编辑')
+  await click('关闭')
+  await click('返回上一页')
   await click('导入曲谱')
   await material(/识别五线谱/)
   const scan = field('扫描谱面')
   await scan.and(focused).waitFor()
   await shot('library-scan')
-  assert.equal(await numbers.inputValue(), '0 0')
   await scan.setInputFiles({
     name: '扫描页.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.4'),
   })
   await page.getByText(/请在 Mac 版打开 PDF/).waitFor()
-  await click('收起曲谱编辑')
+  await click('关闭')
+  await click('返回上一页')
+  // Opening the scan tool does not discard uninserted numbered notation.
+  await click('继续编辑')
+  await click('输入简谱')
+  assert.equal(await numbers.inputValue(), '0 0')
+  await click('关闭')
+  await click('返回上一页')
   await favorites(0)
   await field('选择 MusicXML').setInputFiles({
     name: '误选.pdf',
@@ -151,7 +161,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await click('保存曲谱')
   await page.getByText(/曲谱已保存/).waitFor()
   await click('曲谱库')
-  await click('分级曲库')
+  await click('全部曲谱')
   await field('分级筛选').waitFor()
   await layout('graded')
   await click('导入曲谱')
@@ -170,11 +180,32 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await page.keyboard.press('Escape')
   await preview.waitFor({ state: 'detached' })
   await page.getByRole('button', { name: '快速预览 · 节奏练习' }).and(focused).waitFor()
+  // A local sheet can be edited from either entry point. Only its draft
+  // changes until the user explicitly updates the sheet in the library.
+  await click('快速预览 · 节奏练习')
+  await preview.getByRole('button', { name: '编辑曲谱', exact: true }).click()
+  const title = field('作品名称')
+  await page.getByRole('button', { name: '保存', exact: true }).waitFor()
+  await title.fill('节奏练习 · 草稿')
+  await click('返回上一页')
+  await click('编辑曲谱 · 节奏练习')
+  assert.equal(await title.inputValue(), '节奏练习 · 草稿')
+  await click('返回上一页')
+  await click('快速预览 · 节奏练习')
+  await click('另存副本')
+  await click('新建副本')
+  assert.equal(await title.inputValue(), '节奏练习 · 改编')
+  await page.getByRole('button', { name: '保存', exact: true }).waitFor()
+  await click('返回上一页')
+  await local.getByRole('button', { name: '编辑曲谱 · 节奏练习' }).waitFor()
+  assert.equal(await local.count(), 1)
   await field('曲库乐器').selectOption('钢琴')
   await click('音域与速度')
   assert.equal(await field('最低 MIDI').inputValue(), '21')
   assert.equal(await field('最高 MIDI').inputValue(), '108')
   await field('曲库乐器').selectOption('口琴')
+  assert.equal(await field('最低 MIDI').inputValue(), '60')
+  assert.equal(await field('最高 MIDI').inputValue(), '97')
   await field('最低 MIDI').fill('100')
   await page.getByText('最低音不能高于最高音。').waitFor()
   await click('恢复默认')
@@ -193,7 +224,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await page.getByText(/练习已存为书签/).waitFor()
   await page.getByRole('button', { name: '已存为书签' }).waitFor()
   await page.reload()
-  await active('分级曲库').waitFor()
+  await active('全部曲谱').waitFor()
   assert.equal(await local.count(), 2)
   assert.equal(await toy.count(), 1)
   await page.locator('.score-list').getByText('1 个书签', { exact: true }).waitFor()
@@ -216,7 +247,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await click('只练本小节')
   await click('专注看谱')
   await click('曲谱库')
-  await active('分级曲库').waitFor()
+  await active('全部曲谱').waitFor()
   assert.equal(await local.count(), 2)
   assert.equal(await toy.count(), 1)
   await page.locator('aside').waitFor()
@@ -244,7 +275,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await field('搜索曲谱').press('Space')
   assert.equal(await field('搜索曲谱').inputValue(), ' ')
   assert.equal(await preview.count(), 0)
-  await click('分级曲库')
+  await click('全部曲谱')
   await click('收藏 小星星变奏曲 · 主题')
   await favorites(2)
   await click('我的收藏')
@@ -303,7 +334,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
     { ...file('损坏.xml'), buffer: Buffer.from('<bad>') },
   ])
   await page.getByText(/已入库 1 份 · 未识别/).waitFor()
-  await active('分级曲库').waitFor()
+  await active('全部曲谱').waitFor()
   assert.equal(await local.count(), 3)
   await favorites(2)
   await layout('long', 940, 660)
@@ -320,7 +351,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await favorites(1)
   assert.equal(await books.count(), 1)
   assert.match(await books.innerText(), /复习/)
-  await click('分级曲库')
+  await click('全部曲谱')
   assert.equal(await local.count(), 3)
   await page.locator('.score-list').getByText('1 个书签', { exact: true }).waitFor()
   await click('批量管理')
@@ -345,7 +376,96 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await active('我的收藏').waitFor()
   await active('紧凑列表').waitFor()
   await favorites(1)
-  await click('分级曲库')
+  await click('全部曲谱')
   assert.equal(await local.count(), 4)
   await books.filter({ hasText: '单音校准' }).waitFor()
+
+  // A score from the old library uses a different ID from its draft.
+  // Saving via practice and returning must keep the same draft and library row.
+  await books.filter({ hasText: '节奏练习' }).click()
+  await click('编辑曲谱')
+  assert.equal(await title.inputValue(), '节奏练习 · 草稿')
+  await click('输入简谱')
+  await numbers.fill('1')
+  await click('确认插入')
+  await click('保存并返回练习')
+  await page.locator('.score-title h2[title="节奏练习 · 草稿"]').waitFor()
+  await click('编辑曲谱')
+  assert.equal(await title.inputValue(), '节奏练习 · 草稿')
+  await page.getByRole('button', { name: '保存', exact: true }).waitFor()
+  await click('返回练习')
+  await click('曲谱库')
+  await click('全部曲谱')
+  await local.getByRole('button', { name: '编辑曲谱 · 节奏练习 · 草稿' }).waitFor()
+  assert.equal(await local.count(), 4)
+  await favorites(1)
+
+  // A pickup, a meter change and a tied pair crossing a barline must use the
+  // same editor as ordinary music. Keep every timestamp and original bar.
+  const pitch = (ticks, tie = '') =>
+    '<note><pitch><step>C</step><octave>4</octave></pitch><duration>' +
+    ticks +
+    '</duration>' +
+    (tie ? '<tie type="' + tie + '"/>' : '') +
+    '</note>'
+  await field('批量选择曲谱').setInputFiles({
+    name: '复拍子.xml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(
+      '<score-partwise><part><measure number="0"><attributes><divisions>2</divisions>' +
+        '<time><beats>6</beats><beat-type>8</beat-type></time></attributes>' +
+        pitch(1) +
+        '</measure><measure number="1">' +
+        pitch(6, 'start') +
+        '</measure><measure number="2"><attributes><time><beats>3</beats><beat-type>4</beat-type></time></attributes>' +
+        pitch(2, 'stop') +
+        '<note><rest/><duration>4</duration></note></measure></part></score-partwise>',
+    ),
+  })
+  const editMeter = page.getByRole('button', { name: '编辑曲谱 · 复拍子', exact: true })
+  await editMeter.waitFor()
+  const original = (await librarySheets(page)).find((s) => s.name === '复拍子.xml')
+  const timing = (s) =>
+    s.steps.map((n) => [n.bar, n.beats, n.unit, n.start, n.offset, n.length, n.tieIn, n.tieOut])
+  assert.equal(original.steps[0].length, 0.5)
+  assert.deepEqual(
+    original.steps.map((n) => n.beats),
+    [6, 6, 3, 3],
+  )
+  const editor = page.getByRole('region', { name: '曲谱编辑器' })
+  const note = (i) => editor.locator('button[data-note="' + i + '"]')
+  await editMeter.click()
+  await note(2).click()
+  await click('升高半音')
+  for (const i of [1, 2]) assert.match(await note(i).getAttribute('aria-label'), /C♯4|D♭4/)
+  await shot('library-complex-meter')
+  await click('更多操作')
+  await click('导出与打印')
+  const output = page.locator('dialog.phrase-dialog[open]')
+  assert.match(await output.getByRole('status').innerText(), /变拍.*3 小节/)
+  await output.getByRole('button', { name: '关闭', exact: true }).click()
+  await click('保存')
+  await editor.getByText('曲谱已保存', { exact: true }).first().waitFor()
+  await click('返回上一页')
+  const updated = (await librarySheets(page)).find((s) => s.id === original.id)
+  assert.deepEqual(timing(updated), timing(original))
+  assert.deepEqual(
+    updated.steps.map((n) => n.midi),
+    [60, 61, 61, null],
+  )
+  await click('全部曲谱')
+  await books.filter({ hasText: '复拍子' }).click()
+  await page.locator('.score.on-stand button[data-note="0"]').click()
+  await click('编辑曲谱')
+  await note(0).and(editor.locator('[aria-current="true"]')).waitFor()
+  assert.match(await note(1).getAttribute('aria-label'), /C♯4|D♭4/)
+  await click('升高半音')
+  await click('保存并返回练习')
+  await page.locator('.score-title h2[title="复拍子.xml"]').waitFor()
+  const revised = (await librarySheets(page)).find((s) => s.id === original.id)
+  assert.deepEqual(timing(revised), timing(original))
+  assert.deepEqual(
+    revised.steps.map((n) => n.midi),
+    [61, 61, 61, null],
+  )
 }

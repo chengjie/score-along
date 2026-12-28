@@ -384,10 +384,11 @@ export async function staffSmoke(page, click, shot) {
   }
   await instrument.selectOption('harmonica')
   await checkMark('换气')
-  await click('曲谱选项')
-  await click('简谱与五线谱编辑')
-  await click('载入当前谱副本')
-  await page.locator('.editor .vf-notehead').nth(1).waitFor()
+  // Adding a breath mark saved this imported sheet to the library.
+  await click('编辑曲谱')
+  await page.locator('.composition-paper .vf-notehead').nth(1).waitFor()
+  await click('更多操作')
+  await click('导出与打印')
   const download = page.waitForEvent('download')
   await click('导出 MusicXML')
   const body = await readFile(await (await download).path(), 'utf8')

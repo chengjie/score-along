@@ -6,7 +6,6 @@ export function standActions(page) {
     if (!(await action.count()) && (await page.locator('.score.on-stand').count())) {
       if (['从书签恢复练习', '选段与书签', '保存这段练习'].includes(name))
         await button('书签菜单').click()
-      if (name === '编辑曲谱') await button('曲谱选项').click()
       if (['练这一处', '分句慢练', '分段练习'].includes(name)) await button('练法').click()
       if (['恢复全曲', '只练本句', '取消选段'].includes(name))
         await page.locator('.scope .trigger').click()

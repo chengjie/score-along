@@ -174,7 +174,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
   assert(await field('简谱').isChecked())
   assert.equal(await field('口琴孔谱').count(), 0)
   const cursor = page.locator('.cursor')
-  assert.match(await cursor.innerText(), /C4.*下一音\s*C4/s)
+  assert.match(await cursor.innerText(), /C5.*下一音\s*C5/s)
   assert.doesNotMatch(await cursor.innerText(), /孔|吹|吸|推键/)
   assert.equal(await cursor.locator('[title*="孔"], [title*="推键"]').count(), 0)
 
@@ -504,7 +504,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
     }
   })
   const mic = await installScoreInput(page)
-  async function grade(hz = 440) {
+  async function grade(hz = 880) {
     const before = (await events()).length
     const audible = (await headphoneClicks()) === 'true'
     assert(await field('录下本次练习').isChecked())
@@ -515,7 +515,7 @@ export async function scoreRhythmSmoke(page, click, shot) {
     assert.match(await readTake(page), /临时录音/)
     assert.equal(
       report,
-      hz === 440 ? '本段 100 分' : '本段 35 分',
+      hz === 880 ? '本段 100 分' : '本段 35 分',
       await page.locator('.judge').innerText(),
     )
   }

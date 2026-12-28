@@ -13,7 +13,7 @@ export function recordedTapes(page) {
       const items = db.transaction('items').objectStore('items')
       const rows = await read(items.index('kind').getAll('tape'))
       const bytesPerSecond = 22050 * 2
-      return rows.map(({ id, time, title, bpm, sheet, audio }) => {
+      return rows.map(({ id, time, title, bpm, sheet, audio, harmonicaShift }) => {
         const pcm = atob(audio)
         const first = pcm.search(/[^\0]/)
         return {
@@ -22,6 +22,7 @@ export function recordedTapes(page) {
           title,
           bpm,
           sheet,
+          harmonicaShift,
           nonSilent: first >= 0,
           seconds: pcm.length / bytesPerSecond,
           onset: first / bytesPerSecond,
