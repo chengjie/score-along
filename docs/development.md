@@ -36,6 +36,7 @@ npm run mac:dev
 | [ScoreEditor.vue](../src/components/ScoreEditor.vue) 和 [compositionAdvanced.ts](../src/learning/compositionAdvanced.ts) | 创作内的高级编辑面板，单音、表情和附加声部共用主谱撤销记录 |
 | [compositionLegacy.ts](../src/learning/compositionLegacy.ts) 和 [useComposition.ts](../src/learning/useComposition.ts) | 保留旧编辑草稿，兼容 v1 创作草稿，按曲库编号和版本检查更新冲突 |
 | [ScoreOutput.vue](../src/components/ScoreOutput.vue) | 创作中的多声部 MusicXML 导出及主旋律打印 |
+| [useScoreCursor.ts](../src/learning/useScoreCursor.ts)、[ScorePaper.vue](../src/components/ScorePaper.vue) 和 [paperWindow.ts](../src/learning/paperWindow.ts) | 分离播放帧与拍点显示。长谱根据可视范围挂载谱行，用实测行高替代估算值 |
 | [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环及示范音与节拍器的独立播放 |
 | [MetronomeTool.vue](../src/components/MetronomeTool.vue)、[metronome.ts](../src/learning/metronome.ts) 和 [metronome.rs](../src-tauri/src/metronome.rs) | 独立节拍器、进阶练习、音频时钟和 Mac 置顶迷你条 |
 | [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
@@ -65,12 +66,15 @@ npm run mac:dev
 | `SCOREALONG_SLICE=harmonicaNotation node scripts/smoke.mjs` | 验证口琴实音写入、换乐器、试听、练习目标、旧版 MusicXML 导入和导出 |
 | `SCOREALONG_SLICE=registerMigration node scripts/smoke.mjs` | 以旧版曲库和草稿验证转换、重复打开、模拟跟奏、历史成绩对比与录音关联 |
 | `SCOREALONG_SLICE=compositionReturn node scripts/smoke.mjs` | 从练习第 5–6 小节复制并试练，核对返回后的临时选段、原速度、循环、书签、收藏和评分，检查未申请麦克风 |
+| `node scripts/score-reading-benchmark.mjs` | 在最近一次前端构建上，用 5000 个休止符测量首屏挂载行数、连续翻 8 页的行尺寸读取次数与逐音移动耗时 |
 | `node scripts/worklet-smoke.mjs` | 用模拟音频单独验证 AudioWorklet 路径 |
 | `npm run mac:build` | 构建 Mac 应用，生成第三方声明并校验本机模型 |
 | `bash scripts/verify-mac.sh` | 检查版本、代码签名、内置许可和原生 WebView 启动 |
 | `bash scripts/release.sh --check` | 在本地核对发布信息和签名配置，不上传 |
 
 首次跑浏览器测试需要 `npx playwright install chromium`，也可将 `CHROME_PATH` 指向兼容的 Chromium。音频和 MIDI 测试使用模拟输入，实际麦克风、乐器和设备延迟需要另行验证。
+
+比较读谱性能时，用同一浏览器分别执行 `npm run build` 和 `node scripts/score-reading-benchmark.mjs`。脚本在 940×660 窗口下独立运行三次。每次先预热，再测五组各 100 次左右键交替移动，取中位数。耗时包括按键处理、Vue 更新和光标核对，不含浏览器绘制。行尺寸读取次数统计代码对行位置或高度的查询，不能直接推算浏览器布局耗时。
 
 界面测试通过本机回环地址和临时端口加载构建产物，确保浏览器音频线程能读取 `reed-input.js`。修改判分或录音流程时，先运行 `npm run test:ui` 构建，再用 `SCOREALONG_SLICE=分组名 node scripts/smoke.mjs` 复测。
 
