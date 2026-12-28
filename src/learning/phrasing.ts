@@ -3,6 +3,7 @@ import { label } from '../music'
 import { pitchName } from './notation'
 import type { Step } from './score'
 import type { Sheet } from './scoreFiles'
+import type { PracticePhrase } from './practicePhrases'
 export function makeSteps(notes: [number | null, number][], width = 4, fifths = 0): Step[] {
   let start = 0
   return notes.map(([midi, length]) => {
@@ -44,25 +45,52 @@ export function scaleSheet(root: number, minor: boolean, down: boolean): Sheet {
     marks: [],
   }
 }
+// The reader and practice tools share the same run boundaries. Scan the
+// selected range in score coordinates, without copying or rebasing the notes.
+export function* breathCues(
+  steps: Step[],
+  routes: (Reed | null)[],
+  bpm: number,
+  breaths: number[],
+  span: number,
+  scope: PracticePhrase,
+) {
+  const marks = new Set(breaths)
+  let start = scope.left
+  let seconds = 0
+  for (let i = scope.left; i <= scope.right && i < steps.length; i++) {
+    const step = steps[i]
+    const route = routes[i]
+    const marked = marks.has(i)
+    if (!route || route.draw !== routes[i - 1]?.draw || marked) {
+      start = i
+      seconds = 0
+    }
+    const duration = (step.length * 60) / bpm
+    if (route) seconds += duration
+    const rest = !route && step.midi === null && duration >= 0.3
+    const warning = route && seconds >= span
+    if (!rest && !marked && !warning) continue
+    const parts: string[] = []
+    if (rest) parts.push('休止换气')
+    if (marked) parts.push('换气后起音')
+    if (warning) parts.push('连续用气 ' + seconds.toFixed(1) + ' 秒，考虑提前换气')
+    yield { index: i, start, seconds, markedStart: marks.has(start), detail: parts.join(' · ') }
+  }
+}
+
 export function phrase(
   steps: Step[],
   routes: (Reed | null)[],
   bpm: number,
   breaths: number[],
   span: number,
+  scope: PracticePhrase = { left: 0, right: steps.length - 1 },
 ) {
-  let seconds = 0
-  return steps.map((s, i) => {
-    const r = routes[i],
-      prev = routes[i - 1]
-    if (!r || r.draw !== prev?.draw || breaths.includes(i)) seconds = 0
-    if (r) seconds += (s.length * 60) / bpm
-    const notes: string[] = []
-    if (!r && s.midi === null && (s.length * 60) / bpm >= 0.3) notes.push('休止换气')
-    if (breaths.includes(i)) notes.push('换气后起音')
-    if (r && seconds >= span) notes.push('连续用气 ' + seconds.toFixed(1) + ' 秒，考虑提前换气')
-    return notes.join(' · ')
-  })
+  const messages = new Array<string>(Math.max(0, scope.right - scope.left + 1)).fill('')
+  for (const cue of breathCues(steps, routes, bpm, breaths, span, scope))
+    messages[cue.index - scope.left] = cue.detail
+  return messages
 }
 export const technique = [
   ['双吐', '先用轻声的「吐、库」交替，固定单孔，以相同力度连续起音。', '两次起音是否一样清楚？', 2],

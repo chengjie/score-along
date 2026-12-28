@@ -31,3 +31,17 @@ it('honors locked routes, flags long phrases and resets at breaths', () => {
   expect(messages[1]).toContain('连续用气')
   expect(messages.join('')).not.toMatch(/吹|吸|孔|推键|指法/)
 })
+
+it('选段内换气与单独截取该段一致，忽略前后标记和先前累计气息', () => {
+  const steps = makeSteps([
+    [72, 2],
+    [72, 2],
+    [72, 2],
+    [null, 1],
+    [74, 3],
+  ])
+  const routes = suggested(steps, false)
+  const actual = phrase(steps, routes, 60, [0, 2, 4], 3, { left: 1, right: 3 })
+  expect(actual).toEqual(phrase(steps.slice(1, 4), routes.slice(1, 4), 60, [1], 3))
+  expect(actual).toEqual(['', '换气后起音', '休止换气'])
+})

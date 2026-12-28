@@ -771,17 +771,12 @@ const recommended = computed(() =>
   suggested(sounding.value, props.topD, sheet.value?.locks, habits.value),
 )
 const span = ref(4)
-const currentAdvice = computed(() => {
-  const start = left.value,
-    end = right.value + 1
-  return phrase(
-    steps.value.slice(start, end),
-    recommended.value.slice(start, end),
-    bpm.value,
-    breaths.value.filter((i) => i >= start && i < end).map((i) => i - start),
-    span.value,
-  )
-})
+const currentAdvice = computed(() =>
+  phrase(steps.value, recommended.value, bpm.value, breaths.value, span.value, {
+    left: left.value,
+    right: right.value,
+  }),
+)
 const advice = computed(() => currentAdvice.value[current.value - left.value])
 function breath(i: number) {
   const set = new Set(sheet.value?.breaths ?? [])

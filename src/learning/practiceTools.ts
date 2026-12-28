@@ -1,7 +1,7 @@
 import type { Reed } from '../music'
 import { inspect } from './analysis'
 import { practiceTempo } from './coach'
-import { phrase } from './phrasing'
+import { breathCues } from './phrasing'
 import { practicePhraseIndex, practicePhrases, type PracticePhrase } from './practicePhrases'
 import { slurStart, slurStop, type Step } from './score'
 import { scoreMeter } from './scoreMeter'
@@ -179,32 +179,14 @@ export function breathHints(
   scope: PracticeRange,
 ) {
   const result: BreathHint[] = []
-  const selected = steps.slice(scope.left, scope.right + 1)
-  const marks = new Set(breaths.filter((i) => i >= scope.left && i <= scope.right))
-  const tips = phrase(
-    selected,
-    routes.slice(scope.left, scope.right + 1),
-    bpm,
-    Array.from(marks, (i) => i - scope.left),
-    span,
-  )
   // Only the final warning in each run is useful. A manual breath starts a new run.
-  let start = scope.left,
-    seconds = 0
-  for (const [j, tip] of tips.entries()) {
-    const i = scope.left + j,
-      route = routes[i]
-    if (!route || routes[i - 1]?.draw !== route.draw || marks.has(i)) {
-      start = i
-      seconds = 0
-    }
-    if (route) seconds += (selected[j].length * 60) / bpm
-    if (!tip) continue
-    if (seconds < span) result.push({ left: i, right: i, detail: tip })
+  for (const cue of breathCues(steps, routes, bpm, breaths, span, scope)) {
+    const { index, start, seconds, markedStart } = cue
+    if (seconds < span) result.push({ left: index, right: index, detail: cue.detail })
     else {
       if (result.at(-1)?.left === start) result.pop()
-      const detail = marks.has(start) && start !== i ? '换气后起音 · ' + tip : tip
-      result.push({ left: start, right: i, detail, seconds })
+      const detail = markedStart && start !== index ? '换气后起音 · ' + cue.detail : cue.detail
+      result.push({ left: start, right: index, detail, seconds })
     }
   }
   return result
