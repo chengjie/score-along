@@ -1,7 +1,8 @@
 import { onBeforeUnmount, ref } from 'vue'
 import type { Step } from './score'
 import { targets } from './follow'
-import { activeKey, asBuffer, selectSlot } from '../capture/bank'
+import { cell } from './harpDrills'
+import { activeKey, asBuffer, selectSlot, type Bank } from '../capture/bank'
 import { listBanks, readEntry, cycle } from '../capture/library'
 import { level } from '../tonePreference'
 import { reference, type Reed } from '../music'
@@ -30,6 +31,27 @@ export type DemoVoice = {
 }
 const cancelled: DemoVoice = { schedule() {} }
 
+// Cache by pitch and physical reed for this voice only. A different bank,
+// tuning or dynamics setting needs its own lookup, including missed slots.
+export function createSampleEvents(a4: number, bank?: Bank) {
+  const events: SampleEvent[] = []
+  const slots = new Map<number, number>()
+  const pitches = new Map<number | string, Pick<SampleEvent, 'hz' | 'slot'>>()
+  function add(begin: number, end: number, midi: number, scale: number, reed?: Reed) {
+    const key = bank && reed ? `${midi}/${cell(reed)}` : midi
+    let pitch = pitches.get(key)
+    if (!pitch) {
+      const hz = reference(midi, a4)
+      const slot = bank && selectSlot(bank, hz, level.value, reed)
+      if (slot !== undefined) slots.set(slot, hz)
+      pitch = { hz, slot }
+      pitches.set(key, pitch)
+    }
+    events.push({ begin, end, hz: pitch.hz, slot: pitch.slot, scale })
+  }
+  return { events, slots, add }
+}
+
 // Only the notes explicitly present in the selected voice are played. Keep
 // score positions independent of tempo so one bank serves every playback rate.
 export async function prepareDemo(
@@ -49,25 +71,15 @@ export async function prepareDemo(
   if (!live()) return cancelled
   const first = steps[left].start
   const custom = new Map<number, () => Sample>()
-  const slots = new Map<number, number>()
-  const events = targets(steps, left, right, 60).flatMap(({ index, last, midi }) => {
+  const { events, slots, add } = createSampleEvents(a4, selected)
+  for (const { index, last, midi } of targets(steps, left, right, 60)) {
     const note = steps[index]
-    const voices = [midi, ...(note.chord ?? [])]
-    return voices.map((pitch, i) => {
-      const hz = reference(pitch, a4)
-      const slot = selected
-        ? selectSlot(selected, hz, level.value, i === 0 ? (routes?.[index] ?? undefined) : undefined)
-        : undefined
-      if (slot !== undefined) slots.set(slot, hz)
-      return {
-        begin: note.start - first,
-        end: steps[last].start + steps[last].length - first,
-        hz,
-        slot,
-        scale: 1 / Math.sqrt(voices.length),
-      }
-    })
-  })
+    const begin = note.start - first
+    const end = steps[last].start + steps[last].length - first
+    const scale = 1 / Math.sqrt(1 + (note.chord?.length ?? 0))
+    add(begin, end, midi, scale, selected ? (routes?.[index] ?? undefined) : undefined)
+    if (note.chord) for (const pitch of note.chord) add(begin, end, pitch, scale)
+  }
   // A pitch may have several independently recorded physical reeds. Advance
   // the round-robin only when scheduling an actual attack, not on preload.
   if (selected)
@@ -90,6 +102,20 @@ export async function prepareDemo(
   return prepareSampleVoice(ctx, events, tone, live, custom)
 }
 
+// A chord's voices have the same extent, and ties have already been merged.
+// Both start and end times are therefore ordered, including across rests.
+function firstEvent(events: readonly SampleEvent[], begin: number, resume: boolean) {
+  let lo = 0,
+    hi = events.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    const event = events[mid]
+    if (resume ? event.end <= begin : event.begin < begin) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
 // Ordered events share the same envelopes, sample cache and resume semantics
 // whether they came from a written part or the composer's temporary harmony.
 export async function prepareSampleVoice(
@@ -101,9 +127,10 @@ export async function prepareSampleVoice(
 ): Promise<DemoVoice> {
   if (!live()) return cancelled
   const bank = new Map<number, Sample>()
-  const needed = new Set(
-    events.filter((e) => e.slot === undefined || !custom.has(e.slot)).map((e) => e.hz),
-  )
+  const needed = new Set<number>()
+  for (const e of events) {
+    if (e.slot === undefined || !custom.has(e.slot)) needed.add(e.hz)
+  }
   await Promise.all(
     [...needed].map(async (hz) => {
       const sample = matchSample(tone, hz, 'normal')
@@ -117,20 +144,15 @@ export async function prepareSampleVoice(
     }),
   )
   if (!live()) return cancelled
+  let next = 0
+  let through: number | undefined
   return {
     schedule(begin, end, origin, secondsPerBeat, output, resume = false) {
       if (!live() || !(begin < end) || !(secondsPerBeat > 0)) return
-      // On resume include any held note. All members of a chord share the
-      // same extent and ties have already been merged by targets().
-      let lo = 0,
-        hi = events.length
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1
-        const event = events[mid]
-        if (resume ? event.end <= begin : event.begin < begin) lo = mid + 1
-        else hi = mid
-      }
-      for (let i = lo; i < events.length && events[i].begin < end; i++) {
+      // Adjacent half-open windows share a cursor. On a jump or loop seek
+      // again, including held notes only when resuming on a new audio bus.
+      let i = resume || begin !== through ? firstEvent(events, begin, resume) : next
+      for (; i < events.length && events[i].begin < end; i++) {
         const e = events[i]
         const at = Math.max(ctx.currentTime, origin + Math.max(begin, e.begin) * secondsPerBeat)
         const finish = origin + e.end * secondsPerBeat
@@ -156,6 +178,8 @@ export async function prepareSampleVoice(
         src.start(at)
         src.stop(finish)
       }
+      next = i
+      through = end
     },
   }
 }
@@ -167,9 +191,14 @@ export function useDemo() {
     error = ref('')
   function stop() {
     cancelAnimationFrame(frame)
-    void ctx?.close()
+    if (ctx && ctx.state !== 'closed') void ctx.close().catch(() => {})
     ctx = undefined
     active.value = false
+  }
+  function fail(playing?: AudioContext) {
+    if (ctx !== playing) return
+    error.value = '示范播放失败，请检查设备与音色资源。'
+    stop()
   }
   async function play(
     steps: Step[],
@@ -187,35 +216,39 @@ export function useDemo() {
     active.value = true
     let playing: AudioContext | undefined
     try {
+      const first = steps[left].start,
+        secondsPerBeat = 60 / bpm,
+        duration = (steps[right].start + steps[right].length - first) * secondsPerBeat
+      if (!(duration > 0) || !Number.isFinite(duration) || !(secondsPerBeat > 0)) return fail()
       const c = (playing = ctx = new AudioContext())
       await c.resume()
       const voice = await prepareDemo(c, steps, left, right, a4, tone, routes, () => ctx === c)
       if (ctx !== c) return
-      const origin = c.currentTime + 0.11,
-        first = steps[left].start,
-        secondsPerBeat = 60 / bpm,
-        duration = (steps[right].start + steps[right].length - first) * secondsPerBeat
+      const origin = c.currentTime + 0.11
       let scheduled = 0
       function tick() {
         if (ctx !== c) return
-        const t = c.currentTime - origin
-        const until = (t + 0.25) / secondsPerBeat
-        voice.schedule(scheduled, until, origin, secondsPerBeat, c.destination)
-        scheduled = until
-        move?.(first + Math.max(0, t) / secondsPerBeat)
-        if (t >= duration) {
-          stop()
-          finish?.()
-          return
+        try {
+          if (c.state !== 'running') return fail(c)
+          const t = c.currentTime - origin
+          const until = (t + 0.25) / secondsPerBeat
+          voice.schedule(scheduled, until, origin, secondsPerBeat, c.destination)
+          scheduled = until
+          move?.(first + Math.max(0, t) / secondsPerBeat)
+          if (ctx !== c) return
+          if (t >= duration) {
+            stop()
+            finish?.()
+            return
+          }
+          frame = requestAnimationFrame(tick)
+        } catch {
+          fail(c)
         }
-        frame = requestAnimationFrame(tick)
       }
       tick()
     } catch {
-      if (ctx === playing) {
-        error.value = '示范播放失败，请检查设备与音色资源。'
-        stop()
-      }
+      fail(playing)
     }
   }
   function hide() {

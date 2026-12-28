@@ -1,6 +1,5 @@
-import { reference } from '../music'
 import type { HarmonySpan } from './compositionHarmony'
-import { prepareSampleVoice, type DemoVoice } from './demo'
+import { createSampleEvents, prepareSampleVoice, type DemoVoice } from './demo'
 
 // Keep temporary harmony off the written score. It shares the player's clock
 // and output but has an independent bus for live volume and mute changes.
@@ -24,15 +23,12 @@ export function harmonyTrack(
   }
 
   async function load() {
-    const events = spans.flatMap(({ begin, end, midis }) =>
-      midis.map((midi) => ({
-        begin,
-        end,
-        hz: reference(midi, a4),
-        scale: 1 / Math.sqrt(midis.length),
-      })),
-    )
     try {
+      const { events, add } = createSampleEvents(a4)
+      for (const { begin, end, midis } of spans) {
+        const scale = 1 / Math.sqrt(midis.length)
+        for (const midi of midis) add(begin, end, midi, scale)
+      }
       voice = await prepareSampleVoice(ctx, events, 'piano', live)
       if (live() && level()) join({ schedule })
     } catch {
