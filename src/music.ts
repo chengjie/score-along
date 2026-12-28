@@ -14,12 +14,31 @@ export function harp({ hole, draw, slide }: Reed, topD = false) {
   const pattern = draw ? [2, 5, 9, 11] : [0, 4, 7, 12]
   return 60 + Math.floor(offset / 4) * 12 + pattern[offset % 4] + Number(slide)
 }
+// Build the two physical layouts once, in the original hole/slide/draw order.
+// Duplicate pitches must retain every reed for locks and phrase routing.
+function indexReeds(topD: boolean) {
+  const byPitch = new Map<number, Reed[]>()
+  for (const hole of holes) {
+    for (const slide of [false, true]) {
+      for (const draw of [false, true]) {
+        const reed = { hole, draw, slide }
+        const midi = harp(reed, topD)
+        const positions = byPitch.get(midi)
+        if (positions) positions.push(reed)
+        else byPitch.set(midi, [reed])
+      }
+    }
+  }
+  return byPitch
+}
+const standardReeds = indexReeds(false)
+const topDReeds = indexReeds(true)
+export function hasFingering(midi: number, topD: boolean) {
+  return (topD ? topDReeds : standardReeds).has(midi)
+}
 export function fingerings(midi: number, topD: boolean): Reed[] {
-  return holes
-    .flatMap((hole) =>
-      [false, true].flatMap((slide) => [false, true].map((draw) => ({ hole, draw, slide }))),
-    )
-    .filter((r) => harp(r, topD) === midi)
+  // Public callers can reorder or edit their choices without changing the index.
+  return (topD ? topDReeds : standardReeds).get(midi)?.map((reed) => ({ ...reed })) ?? []
 }
 // Start the middle register on hole 5. Keep unisons available to the player
 // and to phrase routing (locks, habits and shorter movements still win).

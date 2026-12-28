@@ -16,7 +16,7 @@ let workspace:
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { atBeat, type Step } from '../learning/score'
-import { label, fingerings } from '../music'
+import { label, hasFingering } from '../music'
 import { describeRhythm } from '../learning/describeRhythm'
 import { harmonicaOffset, heldQuarter, performanceSteps } from '../learning/notation'
 import { barAt, readCheckpoint, type Checkpoint } from '../learning/scoreSession'
@@ -581,7 +581,7 @@ const holdBeat = computed(() =>
   awaitingEntry.value || !active.value ? undefined : heldQuarter(active.value, beat.value),
 )
 const rangeAdvice = computed(() => {
-  const n = playableShift(sounding.value, (midi) => fingerings(midi, props.topD).length > 0)
+  const n = playableShift(sounding.value, (midi) => hasFingering(midi, props.topD))
   if (n === undefined) return '在 ±24 个半音内找不到适合整首主旋律的移调量，可以分段调整音区。'
   if (!n) return ''
   const amount = Math.abs(n)

@@ -20,7 +20,7 @@ import { useAudio, selectedInput } from '../audio'
 import type { ScoreSamples } from '../learning/scoreInput'
 import { WaitCoach, practiceTempo, rampStart, sameScoringContext, rampStep } from '../learning/coach'
 import { latency } from '../learning/studio'
-import { fingerings, label } from '../music'
+import { hasFingering, label } from '../music'
 import {
   compare,
   Follower,
@@ -381,13 +381,12 @@ const { start, stop, reading, problem, pending, inputContext } = useAudio(
 const busy = computed(() => pending.value || running.value)
 const outside = computed(() => {
   if (!canScore.value || instrument.value !== 'harmonica') return
-  const playable = new Set<number>()
+  const offset = shift.value
+  const { topD } = props
   for (let i = props.left; i <= props.right; i++) {
     const step = props.sheet.steps[i]
-    if (step.midi === null || playable.has(step.midi)) continue
-    if (!fingerings(step.midi + shift.value, props.topD).length)
+    if (step.midi !== null && !hasFingering(step.midi + offset, topD))
       return { bar: step.bar, name: targetLabel(i) }
-    playable.add(step.midi)
   }
 })
 const ready = computed(

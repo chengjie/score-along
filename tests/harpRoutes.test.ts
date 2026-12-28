@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fingerings, harp, type Reed } from '../src/music'
+import { fingerings, hasFingering, harp, scoreFingerings, type Reed } from '../src/music'
 import type { Step } from '../src/learning/score'
 import { routeKey, suggested } from '../src/learning/scoreFiles'
 
@@ -44,6 +44,7 @@ describe.each([false, true])('12 孔 Solo · 末孔 D7 = %s', (topD) => {
         .filter((x) => x.midi === midi)
         .map((x) => routeKey(x.reed))
         .sort()
+      expect(hasFingering(midi, topD)).toBe(expected.length > 0)
       expect(keys(fingerings(midi, topD)).sort()).toEqual(expected)
       const [r] = suggested(input(midi), topD)
       if (!expected.length) expect(r).toBeNull()
@@ -100,4 +101,17 @@ it('导入的延音元数据即使损坏也不把指法套在另一个音高上'
   steps[1].midi = 73
   const routes = suggested(steps, false, { 0: '4-1-1', 1: '4-1-1' })
   expect(routes.map((r) => harp(r!))).toEqual(steps.map((s) => s.midi))
+})
+
+it('修改或排序返回的指法不污染下一次反查和两种末孔配置', () => {
+  const choices = fingerings(72, false)
+  choices[0].hole = 12
+  choices.pop()
+  expect(scoreFingerings(72, false)[0].hole).toBe(5)
+  for (const topD of [false, true]) {
+    expect(keys(fingerings(72, topD))).toEqual(['4-0-0', '4-1-1', '5-0-0'])
+    expect(hasFingering(98, topD)).toBe(topD)
+    expect(hasFingering(NaN, topD)).toBe(false)
+    expect(hasFingering(72.1, topD)).toBe(false)
+  }
 })
