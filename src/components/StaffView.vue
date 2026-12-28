@@ -870,7 +870,8 @@ onBeforeUnmount(() => observer.disconnect())
 <template>
   <div class="sheet-view" :class="{ isolated, 'row-mode': rowMode, 'single-mode': singleReader }">
     <ScoreReaderBar
-      v-if="singleReader"
+      v-if="singleReader || (!isolated && !rowMode)"
+      :class="{ 'preview-bar': !singleReader }"
       v-model:lines="layerSettings"
       v-model:lyrics="lyrics"
       :names="names"
@@ -879,7 +880,13 @@ onBeforeUnmount(() => observer.disconnect())
       :mini-piano="instrument === 'piano' ? miniPiano : undefined"
       @update:mini-piano="miniPiano = $event"
     >
-      <button class="mode" aria-label="多行看谱" title="多行看谱" @click="emit('multi')">
+      <button
+        v-if="singleReader"
+        class="mode"
+        aria-label="多行看谱"
+        title="多行看谱"
+        @click="emit('multi')"
+      >
         <Rows3 :size="15" />多行看谱
       </button>
       <button class="paging" @click="pageMode = !pageMode">
@@ -900,24 +907,6 @@ onBeforeUnmount(() => observer.disconnect())
         </button>
       </div>
     </ScoreReaderBar>
-    <div class="row notation" v-else-if="!isolated && !rowMode">
-      <label v-for="(name, i) in names" :key="i" :title="i === 2 ? tip : undefined"
-        ><input
-          type="checkbox"
-          v-model="layerSettings[i]"
-          :disabled="lines[i] && lines.filter(Boolean).length === 1"
-        />{{ name }}</label
-      >
-      <label v-if="hasLyrics"><input type="checkbox" v-model="lyrics" />歌词</label>
-      <button class="link" @click="pageMode = !pageMode">
-        {{ pageMode ? '横向滚动' : '自动翻页' }}
-      </button>
-      <div>
-        <button aria-label="上一页" :disabled="!page" @click="page--">‹</button> {{ page + 1 }} /
-        {{ pages.length }}
-        <button aria-label="下一页" :disabled="page === pages.length - 1" @click="page++">›</button>
-      </div>
-    </div>
     <div
       ref="host"
       class="paper"
@@ -1046,7 +1035,7 @@ onBeforeUnmount(() => observer.disconnect())
   background: #fbfaf5;
   border-radius: 13px;
 }
-.single-mode .paging {
+.paging {
   margin-left: auto;
   color: var(--green);
 }
@@ -1061,22 +1050,9 @@ onBeforeUnmount(() => observer.disconnect())
   scrollbar-width: thin;
   scrollbar-color: #b2b0bb transparent;
 }
-.row.notation {
+.preview-bar {
+  margin-block: 12px;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 10px 0;
-}
-.row.notation label {
-  gap: 5px;
-  font-size: 13px;
-}
-.row.notation input {
-  accent-color: var(--green);
-}
-.row.notation button {
-  padding: 4px 9px;
-  background: var(--sea);
-  border-radius: 8px;
 }
 .paper {
   position: relative;
@@ -1130,8 +1106,8 @@ onBeforeUnmount(() => observer.disconnect())
 }
 .paper button:hover,
 .paper button.selected {
-  background: #82c56842;
-  box-shadow: inset 0 -3px #126354;
+  background: #a188ff42;
+  box-shadow: inset 0 -3px #6845cf;
 }
 .paper button.issue {
   background: #ed996447;

@@ -256,11 +256,8 @@ function toggleDemo() {
 .transport .start {
   flex: 0 0 110px;
   font-weight: 660;
-  color: white;
+  color: var(--on-primary);
   background: var(--green);
-}
-:root[data-theme='night'] .transport .start {
-  color: #1c1534;
 }
 .transport .start:enabled:hover {
   filter: brightness(1.08);

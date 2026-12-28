@@ -2,18 +2,20 @@
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import {
-  Mic,
   AudioWaveform,
+  ChartNoAxesColumn,
   Check,
+  RefreshCw,
+  Save,
   Volume2,
   ArrowRight,
-  SlidersHorizontal,
   Plus,
   Download,
   Upload,
   Trash2,
   Square,
 } from '@lucide/vue'
+import { Harmonica, MixerSliders, VoiceMic } from './musicIcons'
 import { useAudio } from '../audio'
 import { vReference } from '../referencePress'
 import { levels, matchSample, type Level } from '../samples'
@@ -541,6 +543,7 @@ onBeforeUnmount(() => {
     />
     <div class="toolbar row">
       <div class="tools">
+        <Harmonica :size="21" />
         <select
           v-if="banks.length"
           aria-label="口琴音色库"
@@ -562,7 +565,7 @@ onBeforeUnmount(() => {
             confirm = undefined
           "
         >
-          <SlidersHorizontal :size="15" />管理音色库
+          <MixerSliders :size="16" />管理音色库
         </button>
       </div>
       <button
@@ -628,19 +631,10 @@ onBeforeUnmount(() => {
         ><button class="danger" :disabled="locked" @click="remove">确认删除</button>
       </div>
     </div>
-    <ReedBatch
-      ref="importer"
-      :key="selected + String(top)"
-      :bank="bank"
-      :locked="busy || recording || !!draftWarning"
-      :top-d="top"
-      :a4="a4"
-      :commit="addBatch"
-    />
     <p class="input-hint" v-if="batchWarning">
       {{ batchWarning }}请在「批量补录」中确认或取消后继续录制。
     </p>
-    <div class="routing">
+    <div class="routing" :class="{ native: desktop }">
       <select v-if="desktop" v-model="native" aria-label="采集通道" :disabled="locked">
         <option :value="false">兼容输入</option>
         <option :value="true">Core Audio · 实验性</option>
@@ -649,7 +643,15 @@ onBeforeUnmount(() => {
         <option value="">系统默认输入</option>
         <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
-      <button class="link" :disabled="locked" @click="bench.refresh">刷新</button>
+      <button
+        class="mini refresh"
+        aria-label="刷新"
+        title="刷新输入设备"
+        :disabled="locked"
+        @click="bench.refresh"
+      >
+        <RefreshCw :size="15" />
+      </button>
       <label
         >增益<input
           type="range"
@@ -660,7 +662,9 @@ onBeforeUnmount(() => {
           :disabled="locked"
         /><b>{{ gain > 0 ? '+' : '' }}{{ gain }} dB</b></label
       >
-      <button class="mini" :disabled="locked" @click="record(true)">校准输入</button>
+      <button class="mini" :disabled="locked" @click="record(true)">
+        <AudioWaveform :size="16" />校准输入
+      </button>
       <label title="同步处理实时仪表、单音采集和校准。切换后重新校准。"
         ><input
           type="checkbox"
@@ -706,7 +710,7 @@ onBeforeUnmount(() => {
             stroke-width="2.7"
             stroke-linecap="round"
             :stroke="
-              recording && i >= (seconds / (calibrating ? 3 : maxLength)) * 80 ? '#64857e' : '#c2f5a6'
+              recording && i >= (seconds / (calibrating ? 3 : maxLength)) * 80 ? '#726893' : '#8df6da'
             "
           />
         </svg>
@@ -735,7 +739,7 @@ onBeforeUnmount(() => {
               width="7"
               :height="Math.max(1, Math.min(50, (v + 85) * 0.62))"
               rx="2"
-              :fill="meter.voiced ? '#c8f3a4' : '#efa96c'"
+              :fill="meter.voiced ? '#8df6da' : '#efa96c'"
             />
           </svg>
           <div class="row">
@@ -832,9 +836,10 @@ onBeforeUnmount(() => {
               :disabled="locked || reading || !!alternative || attempts.length >= 4"
               @click="record(false)"
             >
-              <Mic :size="16" />{{ report || current ? '重新录制' : '开始录制' }}
+              <VoiceMic :size="16" />{{ report || current ? '重新录制' : '开始录制' }}
             </button>
             <button class="rec save" v-if="report?.take" :disabled="busy" @click="save">
+              <Save :size="16" />
               {{
                 continuous && batchNext
                   ? current
@@ -943,6 +948,7 @@ onBeforeUnmount(() => {
     <section class="panel map">
       <div class="row">
         <h2>
+          <ChartNoAxesColumn :size="18" />
           {{ levels[layer] }}力度 · 采集进度
           <small
             >{{ count }} / 48 · {{ count === 48 ? '本档已齐' : '还差 ' + (48 - count) + ' 格' }}</small
@@ -963,7 +969,7 @@ onBeforeUnmount(() => {
       <div class="matrix">
         <span>孔位</span><span v-for="hole in holes" :key="hole">{{ hole }}</span>
         <template v-for="(row, j) in rows" :key="row">
-          <b>{{ row }}</b>
+          <b :class="{ draw: position(j * 12).draw }">{{ row }}</b>
           <button
             v-for="c in cells.slice(j * 12, j * 12 + 12)"
             :key="c.i"
@@ -989,6 +995,15 @@ onBeforeUnmount(() => {
       <span v-if="top !== topD" class="danger">末孔配置与偏好设置不一致，请先核对。</span>
       <span v-else>按 Esc 取消录制。</span>
     </p>
+    <ReedBatch
+      ref="importer"
+      :key="selected + String(top)"
+      :bank="bank"
+      :locked="busy || recording || !!draftWarning"
+      :top-d="top"
+      :a4="a4"
+      :commit="addBatch"
+    />
   </div>
 </template>
 <style scoped>
@@ -1007,10 +1022,10 @@ onBeforeUnmount(() => {
   gap: 8px;
   flex-wrap: wrap;
   font-size: 13px;
-  color: #3f6356;
+  color: var(--muted);
 }
 .routing {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   gap: 10px;
 }
 .routing input {
@@ -1023,12 +1038,21 @@ onBeforeUnmount(() => {
 .routing b {
   min-width: 45px;
 }
-.routing select {
+.capture .routing select {
   max-width: 155px;
   font-size: 13px;
   padding-inline: 7px;
 }
-.routing label:last-child {
+.capture .routing .refresh {
+  width: var(--control-height);
+  padding: 0;
+  color: var(--muted);
+}
+.routing label:has(input[type='checkbox']) {
+  white-space: nowrap;
+  cursor: pointer;
+}
+.routing button + label:has(input[type='checkbox']) {
   margin-left: auto;
 }
 .input-hint {
@@ -1040,14 +1064,14 @@ onBeforeUnmount(() => {
 .bands {
   font-size: 12px;
   margin-top: 14px;
-  color: #c1e3d4;
+  color: #d7d0ef;
 }
 .bands svg {
   width: 100%;
   height: 51px;
 }
 .bands b {
-  color: var(--lime);
+  color: #8df6da;
   font-size: 14px;
 }
 .rotation,
@@ -1064,25 +1088,53 @@ onBeforeUnmount(() => {
 .notice button {
   white-space: nowrap;
 }
-@media (max-width: 1050px) {
-  .routing {
+@media (max-width: 1100px) {
+  .routing,
+  .routing label {
     gap: 6px;
+  }
+  .routing.native label,
+  .capture .routing.native :is(select, button) {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .capture .routing.native .mini:not(.refresh) {
+    padding-inline: 8px;
+  }
+  .routing.native .mini:not(.refresh) svg {
+    display: none;
+  }
+  .routing b {
+    min-width: 40px;
   }
   .routing input[type='range'] {
     width: 65px;
   }
-  .routing select {
-    max-width: 130px;
+  .capture .routing select + select {
+    max-width: 116px;
+    text-overflow: ellipsis;
   }
 }
 
 .capture {
-  --accent: #a14736;
+  --inhale: #9d4e2e;
   --pad: clamp(16px, 2vw, 28px);
   font-variant-numeric: tabular-nums;
 }
+[data-theme='night'] .capture {
+  --inhale: #ffc19f;
+}
 .toolbar {
-  margin-bottom: 15px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.toolbar .tools > svg {
+  color: var(--green);
+}
+.toolbar .tools > b {
+  font-size: 16px;
+  font-weight: 630;
 }
 .tools,
 .eyebrow,
@@ -1107,25 +1159,28 @@ onBeforeUnmount(() => {
 .capture select,
 .mini,
 .admin input {
-  height: 34px;
+  height: var(--control-height);
   padding: 0 12px;
-  border-radius: 10px;
-  background: white;
-  border: 1px solid #d2dfd5;
-  color: #245548;
+  border-radius: var(--control-radius);
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
 }
 .capture select,
 .admin input {
   font: inherit;
+  font-size: 13px;
   max-width: 210px;
   min-width: 0;
 }
-.mini:hover,
-.capture select:hover,
-.admin input:hover {
-  border-color: #739688;
+.mini:enabled:hover,
+.capture select:enabled:hover,
+.admin input:enabled:hover {
+  border-color: var(--accent);
 }
-.mini[aria-pressed='true'] {
+.mini[aria-pressed='true'],
+.mini[aria-expanded='true'] {
   background: var(--sea);
   border-color: var(--green);
   color: var(--green);
@@ -1139,7 +1194,7 @@ onBeforeUnmount(() => {
 .confirm {
   padding: 12px 18px;
   margin-bottom: 14px;
-  background: #fff0e0;
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
   border-radius: 12px;
 }
 .desk {
@@ -1153,12 +1208,12 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .console {
-  background: radial-gradient(ellipse at 75% 150%, #387768, transparent 85%), #123c35;
+  background: radial-gradient(ellipse at 78% 0%, #483970, transparent 70%), #211f34;
   color: white;
 }
 .eyebrow,
 .live {
-  color: #d2e8df;
+  color: #e1dbf5;
   font-size: 13px;
 }
 .eyebrow svg {
@@ -1188,7 +1243,7 @@ onBeforeUnmount(() => {
 .pitch small {
   display: block;
   margin-top: 6px;
-  color: #bfd8d1;
+  color: #d7d0ef;
 }
 .wave {
   width: 100%;
@@ -1201,7 +1256,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   justify-content: space-between;
   gap: 12px;
-  color: #436055;
+  color: var(--muted);
 }
 .controls p,
 .foot {
@@ -1215,23 +1270,24 @@ onBeforeUnmount(() => {
 .controls .mini {
   padding-inline: 9px;
 }
-.controls .rec {
-  height: 40px;
-  border-radius: 11px;
-  background: #155647;
-  color: white;
+.capture .controls .rec {
+  height: 38px;
+  border-radius: var(--control-radius);
+  background: var(--green);
+  color: var(--on-primary);
   padding: 0 16px;
   font-size: 14px;
 }
-.rec:hover {
-  background: #237762;
+.capture .controls .rec:enabled:hover {
+  filter: brightness(1.07);
 }
-.rec.stop {
-  background: var(--accent);
+.capture .controls .rec.stop {
+  background: var(--danger);
+  color: var(--on-primary);
 }
-.rec.save {
+.capture .controls .rec.save {
   background: var(--lime);
-  color: var(--ink);
+  color: #153f33;
 }
 .next {
   margin-left: auto;
@@ -1271,7 +1327,7 @@ onBeforeUnmount(() => {
 .notice,
 .foot,
 .legend {
-  color: #567068;
+  color: var(--muted);
   font-size: 12px;
 }
 .notice {
@@ -1280,9 +1336,9 @@ onBeforeUnmount(() => {
   gap: 8px;
   overflow-wrap: anywhere;
 }
-.danger,
-.notice .danger {
-  color: var(--accent);
+.capture .danger,
+.capture .notice .danger {
+  color: var(--danger);
 }
 .map {
   padding: 18px var(--pad);
@@ -1297,18 +1353,18 @@ onBeforeUnmount(() => {
 .levels {
   gap: 0;
   padding: 3px;
-  background: #eff3ed;
-  border-radius: 12px;
+  background: var(--surface);
+  border-radius: var(--control-radius);
 }
 .levels button {
   padding: 5px 14px;
-  color: #425f56;
-  border-radius: 10px;
+  color: var(--muted);
+  border-radius: 6px;
 }
 .levels [aria-pressed='true'] {
-  background: white;
-  box-shadow: 0 1px 3px #22392b1a;
-  color: #145344;
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+  color: var(--green);
 }
 .matrix {
   display: grid;
@@ -1318,35 +1374,40 @@ onBeforeUnmount(() => {
   text-align: center;
   margin: 12px 0 15px;
 }
-.matrix b,
 .matrix span {
-  color: #5b726a;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
 }
-.matrix b {
+.capture .map .matrix b {
+  color: var(--green);
   text-align: left;
+  font-size: 12px;
+  font-weight: 560;
+}
+.capture .map .matrix b.draw {
+  color: var(--inhale);
 }
 .matrix button {
-  background: #f4f6f2;
-  border: 1px solid #e2e8df;
+  background: var(--surface);
+  border: 1px solid var(--line);
   height: 39px;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   position: relative;
   font-weight: 550;
 }
 .matrix button.filled {
-  background: #d8efdb;
-  color: #144e38;
-  border-color: #aad3b4;
+  background: #d9f7eb;
+  color: #125740;
+  border-color: #a7e0c8;
 }
-.matrix button:hover {
+.matrix button:enabled:hover {
   border-color: var(--green);
 }
 .matrix button[aria-pressed='true'] {
-  background: #195548;
-  color: white;
-  border-color: #195548;
+  background: var(--green);
+  color: var(--on-primary);
+  border-color: var(--green);
 }
 .matrix .priority::after,
 .legend i {
@@ -1401,7 +1462,7 @@ onBeforeUnmount(() => {
   .controls {
     gap: 9px;
   }
-  .controls .rec {
+  .capture .controls .rec {
     padding: 0 12px;
     height: 36px;
   }

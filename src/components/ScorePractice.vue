@@ -3267,6 +3267,8 @@ onBeforeUnmount(() => {
 }
 .score label,
 .score :deep(.notation label) {
+  display: inline-flex;
+  align-items: center;
   margin: 0;
   border: none;
   min-height: 0;
@@ -3340,20 +3342,34 @@ onBeforeUnmount(() => {
 }
 .import {
   position: relative;
-  background: var(--green);
-  color: white;
-  border-radius: 20px;
-  padding: 10px 20px;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: var(--control-radius);
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
   overflow: hidden;
+  background: var(--green);
+  color: var(--on-primary);
+}
+.import input::file-selector-button {
+  cursor: pointer;
+}
+.import:hover {
+  filter: brightness(1.07);
 }
 .import:focus-within {
-  outline: 3px solid #da9b47;
+  outline: var(--focus);
+  outline-offset: 2px;
 }
 .import input {
   position: absolute;
   inset: 0;
   opacity: 0;
   width: 100%;
+  height: 100%;
   cursor: pointer;
 }
 .bounds {
@@ -3389,16 +3405,6 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 18px;
-}
-.score-head .link,
-.score-head .import {
-  font-size: 13px;
-  white-space: nowrap;
-}
-.score-head .import {
-  padding: 8px 12px;
-  border-radius: 9px;
-  gap: 6px;
 }
 .score .feedback {
   font-size: 12px;
@@ -3474,7 +3480,7 @@ onBeforeUnmount(() => {
   padding: 6px 10px;
   font-weight: 540;
   font-size: 13px;
-  height: 33px;
+  height: var(--control-height);
   gap: 5px;
   white-space: nowrap;
   margin: 0;
@@ -3506,8 +3512,8 @@ onBeforeUnmount(() => {
   color: var(--green);
   justify-content: center;
   background: var(--sea);
-  height: 33px;
-  border-radius: 8px;
+  height: var(--control-height);
+  border-radius: var(--control-radius);
 }
 .score .score-head .tool-button,
 .score .score-head .focus-toggle {
@@ -3609,8 +3615,8 @@ onBeforeUnmount(() => {
   min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 2px 6px #22194c06;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
   padding: 0 10px;
 }
 .practice-area :deep(.transport) {
@@ -3962,7 +3968,6 @@ onBeforeUnmount(() => {
   margin: 14px 0;
 }
 .score .tray-content .tools > button,
-.score .tray-content .import,
 .selection-heading button {
   height: auto;
   min-height: 32px;
@@ -4061,7 +4066,7 @@ onBeforeUnmount(() => {
   height: 34px;
   border-radius: 8px;
   background: var(--green);
-  color: var(--panel);
+  color: var(--on-primary);
   padding: 8px 10px;
   font-size: 13px;
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
-import { CassetteTape, ChevronRight, FileAudio, X } from '@lucide/vue'
+import { CassetteTape, ChevronRight, X } from '@lucide/vue'
+import FilePicker from './FilePicker.vue'
 import { atBeat, type Step } from '../learning/score'
 import type { Part } from '../learning/scoreFiles'
 import type { ScoreInstrument } from '../learning/scoreGuide'
@@ -69,10 +70,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
     >
     <small v-else>{{ unavailable || '开始练习时，伴奏将从对应拍位同步播放。' }}</small>
     <div class="row source">
-      <label class="pick">
-        <FileAudio :size="16" /><span>{{ trackName || '选择伴奏音频' }}</span>
-        <input type="file" accept="audio/*" aria-label="选择伴奏音频" @change="chooseTrack" />
-      </label>
+      <FilePicker label="选择伴奏音频" :filename="trackName" accept="audio/*" @change="chooseTrack" />
       <button v-if="trackName" aria-label="移除伴奏" title="移除伴奏" @click="emit('detach')">
         <X :size="16" />
       </button>
@@ -148,7 +146,10 @@ function timing(event: Event, key: 'tempo' | 'offset') {
   color: var(--green);
 }
 .practice-backing label {
-  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-height);
   margin: 0;
   border-bottom: 0;
   gap: 8px;
@@ -172,8 +173,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
 .source {
   gap: 6px;
 }
-.practice-backing button,
-.practice-backing .pick {
+.practice-backing button {
   min-height: 34px;
   padding: 6px 10px;
   font-size: 13px;
@@ -182,28 +182,12 @@ function timing(event: Event, key: 'tempo' | 'offset') {
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
-.practice-backing button:hover,
-.practice-backing .pick:hover,
-.practice-backing .pick:focus-within {
+.practice-backing button:hover {
   color: var(--green);
   background: var(--sea);
 }
-.practice-backing .pick {
+.source :deep(.file-picker) {
   flex: 1;
-  justify-content: center;
-  position: relative;
-  min-width: 0;
-}
-.pick:focus-within {
-  outline: 2px solid var(--accent);
-}
-.pick input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
 }
 .practice-backing .divider {
   border-top: 1px solid var(--line);
@@ -218,14 +202,12 @@ summary {
 .part {
   margin-top: 12px;
 }
-.part :deep(.row.notation) {
-  justify-content: flex-start;
+.part :deep(.preview-bar) {
   gap: 6px;
 }
-.part :deep(.row.notation label) {
-  min-height: 26px;
-  border: none;
-  margin: 0;
+.part :deep(.notation-parts) {
+  flex-wrap: wrap;
+  height: auto;
 }
 .library {
   width: 100%;

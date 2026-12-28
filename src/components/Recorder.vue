@@ -2,6 +2,24 @@
 import { computed, ref, shallowRef, onBeforeUnmount, watch } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import {
+  AudioLines,
+  Clock3,
+  Disc3,
+  Download,
+  Headphones,
+  Library,
+  ListMusic,
+  Pause,
+  Play,
+  Save,
+  Square,
+  Star,
+  Trash2,
+  Undo2,
+} from '@lucide/vue'
+import FilePicker from './FilePicker.vue'
+import { VoiceMic } from './musicIcons'
+import {
   flags,
   tapInput,
   waitForUnmute,
@@ -562,39 +580,49 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="panel lab recorder">
-    <div class="band">
-      <h2>演奏录音</h2>
-      <small>本机保存 {{ tapes.length }} 条 · 收藏 {{ best }} 条</small>
+    <div class="band recorder-heading">
+      <h2><VoiceMic :size="18" />演奏录音</h2>
+      <small v-if="context && !current" class="linked-sheet">
+        新录音将关联《{{ context.sheet.name }}》 · {{ context.bpm }} BPM，可在保存前调整。
+      </small>
     </div>
-    <p v-if="context && !current" class="linked-sheet">
-      新录音将关联《{{ context.sheet.name }}》 · {{ context.bpm }} BPM，可在保存前调整。
-    </p>
-    <div class="stage">
+    <div class="monitor">
       <div class="band">
-        <div>
-          <small>{{ busy || '录音时长' }} · {{ db }} dBFS</small>
-          <h2>{{ clock.toFixed(1) }} 秒</h2>
+        <div class="elapsed">
+          <small>录音时长</small>
+          <strong>{{ clock.toFixed(1) }} 秒</strong>
         </div>
-        <button v-if="busy" class="primary" @click="end(busy === '录音中')">
-          {{ busy === '录音中' ? '结束并回听' : '取消操作' }}
+        <div class="level">
+          <small
+            ><AudioLines :size="15" />{{ busy ? busy + ' · 输入电平' : '输入电平' }}
+            <b>{{ db }} dBFS</b></small
+          >
+          <div class="track">
+            <i :style="{ width: clamp(100 + db, 0, 100) + '%' }" :class="{ clipping: db > -3 }" />
+          </div>
+        </div>
+        <button v-if="busy" class="record-action stop" @click="end(busy === '录音中')">
+          <Square :size="16" />{{ busy === '录音中' ? '结束并回听' : '取消操作' }}
         </button>
-        <button v-else class="primary" :disabled="unsaved" @click="begin()">开始演奏录音</button>
+        <button v-else class="record-action" :disabled="unsaved" @click="begin()">
+          <VoiceMic :size="16" />开始演奏录音
+        </button>
       </div>
-      <div class="track">
-        <i
-          :style="{ width: clamp(100 + db, 0, 100) + '%', background: db > -3 ? 'orange' : '#c9f58c' }"
-        />
-      </div>
-      <p>最多 10 分钟。只在点击保存后保留处理过的单声道录音。切页前会提醒保存，关闭窗口前请先保存。</p>
+      <small
+        >最长 10 分钟，仅在确认保存后保留处理过的单声道录音。切页时会提醒，关闭窗口前请先保存。</small
+      >
     </div>
-    <div class="tools">
-      <select v-model="device" :disabled="!!busy" aria-label="录音设备">
-        <option value="">系统默认输入</option>
-        <option v-for="d in devices" :key="d.deviceId" :value="d.deviceId">
-          {{ d.label || '音频输入' }}
-        </option>
-      </select>
-      <button :disabled="!!busy" @click="begin(true)">测量往返延迟</button>
+    <div class="tools inputs">
+      <label
+        >录音设备
+        <select v-model="device" :disabled="!!busy" aria-label="录音设备">
+          <option value="">系统默认输入</option>
+          <option v-for="d in devices" :key="d.deviceId" :value="d.deviceId">
+            {{ d.label || '音频输入' }}
+          </option>
+        </select></label
+      >
+      <button :disabled="!!busy" @click="begin(true)"><Clock3 :size="16" />测量往返延迟</button>
       <label
         >补偿
         <input
@@ -608,6 +636,9 @@ onBeforeUnmount(() => {
         ms</label
       >
     </div>
+    <small
+      >校准时请保持安静，扬声器会发出四次短促的点击声。估计值供跟谱参考，换设备后请重新校准。</small
+    >
     <Mixer
       v-if="tapes.length"
       ref="mixer"
@@ -617,10 +648,10 @@ onBeforeUnmount(() => {
       @pause="pause"
       @record="begin(false, true)"
     />
-    <small>校准时保持安静，用外放播放四次短促的点击声。估计值供跟谱参考，换设备后请重新校准。</small>
-    <p v-if="msg" role="status">{{ msg }}</p>
-    <div v-if="current" :inert="!!busy">
-      <div class="band">
+    <p v-if="msg" class="message" role="status">{{ msg }}</p>
+    <div v-if="current" :inert="!!busy" class="playback">
+      <div class="band take-heading">
+        <Headphones :size="18" aria-hidden="true" />
         <input aria-label="录音名" v-model="current.title" maxlength="96" /><b
           >{{ head.toFixed(2) }} / {{ duration.toFixed(2) }} s　{{
             pitch ? label(Math.round(pitch)) : '—'
@@ -629,16 +660,16 @@ onBeforeUnmount(() => {
       </div>
       <svg
         viewBox="0 0 1000 180"
-        class="wide"
+        class="wide waveform"
         aria-label="录音波形与音高"
         @click="pos(($event.offsetX / ($event.currentTarget as SVGElement).clientWidth) * duration)"
       >
-        <rect width="1000" height="180" fill="#143f37" />
+        <rect width="1000" height="180" fill="#191924" />
         <path
           v-for="p in points"
           :key="p.x"
           :d="'M' + p.x + ' ' + (53 - p.peak * 50) + ' v' + Math.max(1, p.peak * 100)"
-          stroke="#a1d9af"
+          stroke="#b29bfa"
           stroke-width="2"
         />
         <path v-if="referenceLine" :d="referenceLine" stroke="#53d8ff" stroke-width="2" />
@@ -648,7 +679,7 @@ onBeforeUnmount(() => {
             :cx="p.x"
             :cy="clamp(158 - (p.midi - 48), 105, 177)"
             r="2"
-            fill="#e3fa94"
+            fill="#ffdb77"
           />
         </template>
         <rect
@@ -668,7 +699,7 @@ onBeforeUnmount(() => {
           :height="clamp((v + 90) * 0.4, 0, 36)"
           rx="2"
           width="17"
-          fill="#6ca6d9"
+          fill="var(--accent)"
         />
       </svg>
       <small>游标频谱 · 0 至 8 kHz　蓝线为目标音高，黄点为实测</small>
@@ -684,7 +715,7 @@ onBeforeUnmount(() => {
       />
       <div class="tools">
         <button class="primary" @click="live ? pause() : play()">
-          {{ live ? '暂停回听' : '回听选段' }}
+          <Pause v-if="live" :size="16" /><Play v-else :size="16" />{{ live ? '暂停回听' : '回听选段' }}
         </button>
         <button @click="a = head">设 A</button><button @click="b = head">设 B</button
         ><button
@@ -723,7 +754,8 @@ onBeforeUnmount(() => {
         >
       </div>
       <small>变速保持原音高，变调会联动速度。导出保留原速原调。</small>
-      <div class="tools">
+      <div class="tools sync">
+        <ListMusic :size="18" aria-hidden="true" />
         <select v-model="linkedSheet" aria-label="同步曲谱">
           <option :value="undefined">关联曲谱</option>
           <option v-for="s in sheets" :key="s.id" :value="s.id">{{ s.name }}</option>
@@ -807,7 +839,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </details>
-      <div class="tools">
+      <div class="tools actions">
         <label><input type="checkbox" v-model="current.star" />最佳演奏</label>
         <select v-model="keep" aria-label="保留时长">
           <option :value="0">长期保留</option>
@@ -816,14 +848,23 @@ onBeforeUnmount(() => {
           </option>
         </select>
         <span v-if="unsaved">未保存</span>
-        <button v-if="unsaved && !draft" @click="undo">撤销修改</button>
-        <button class="primary" @click="save">保存演奏</button
-        ><button @click="download">导出 WAV</button
-        ><button v-if="!unsaved" @click="trim(false)">截取 A/B 副本</button>
-        <button v-if="!unsaved" @click="trim(true)">剪除 A/B 副本</button>
-        <button @click="erase">{{ deleting ? '确认移除' : draft ? '放弃录音' : '删除录音' }}</button>
+        <button v-if="unsaved && !draft" @click="undo"><Undo2 :size="16" />撤销修改</button>
+        <button class="primary" @click="save"><Save :size="16" />保存演奏</button>
+        <button @click="download"><Download :size="16" />导出 WAV</button>
+        <div class="clip-actions">
+          <button v-if="!unsaved" @click="trim(false)">截取 A/B 副本</button>
+          <button v-if="!unsaved" @click="trim(true)">剪除 A/B 副本</button>
+          <button class="erase" @click="erase">
+            <Trash2 :size="16" />{{ deleting ? '确认移除' : draft ? '放弃录音' : '删除录音' }}
+          </button>
+        </div>
       </div>
-      <textarea v-model="current.note" maxlength="3000" placeholder="复盘笔记 · 记录值得重听的时刻" />
+      <textarea
+        aria-label="复盘笔记"
+        v-model="current.note"
+        maxlength="3000"
+        placeholder="复盘笔记 · 记录值得重听的时刻"
+      />
       <div class="tools" v-if="!draft && tapes.length > 1">
         <select v-model="other" aria-label="对比演奏" @change="pause">
           <option value="">选择另一条录音</option>
@@ -843,32 +884,205 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-    <div class="band">
-      <h3>录音库</h3>
-      <label
-        >导入自己的音频<input type="file" accept="audio/*" :disabled="unsaved || !!busy" @change="load"
-      /></label>
+    <div class="band collection">
+      <h2><Library :size="18" />录音库</h2>
+      <small>本机保存 {{ tapes.length }} 条 · 收藏 {{ best }} 条</small>
+      <FilePicker
+        label="导入自己的音频"
+        accept="audio/*"
+        :disabled="unsaved || !!busy"
+        @change="load"
+      />
     </div>
-    <div class="tiles">
+    <div v-if="tapes.length" class="tiles">
       <button
         class="tile"
         v-for="t in tapes"
         :key="t.id"
+        :aria-current="t.id === current?.id"
         :disabled="unsaved || !!busy"
         @click="
           other = '';
           open(t)
         "
       >
-        {{ t.star ? '★ ' : '' }}{{ t.title }}<small>{{ new Date(t.time).toLocaleString() }}</small>
+        <Star v-if="t.star" :size="18" fill="currentColor" aria-label="收藏" />
+        <Disc3 v-else :size="18" aria-hidden="true" />
+        <span>{{ t.title }}<small>{{ new Date(t.time).toLocaleString() }}</small></span>
       </button>
+    </div>
+    <div v-else class="empty">
+      <AudioLines :size="24" aria-hidden="true" />
+      <span>暂无录音</span>
+      <small>保存一段演奏或导入本机音频，即可在这里回听。</small>
     </div>
   </section>
 </template>
 
 <style scoped>
+.recorder {
+  font-variant-numeric: tabular-nums;
+}
+.recorder .band h2 {
+  margin: 0;
+}
+.recorder .recorder-heading {
+  margin-top: 0;
+}
 .linked-sheet {
   overflow-wrap: anywhere;
+}
+.recorder small {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.monitor {
+  padding: 18px 22px;
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at 78% 0%, #483970, transparent 70%), #211f34;
+  color: white;
+}
+.monitor small {
+  color: #d4cfee;
+}
+.monitor .band {
+  gap: clamp(18px, 3vw, 48px);
+  margin: 0 0 12px;
+}
+.elapsed strong {
+  display: block;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+.level {
+  flex: 1;
+  min-width: 160px;
+}
+.level small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.level b {
+  margin-left: auto;
+  color: #92f3db;
+}
+.monitor .track {
+  background: #f1eaff40;
+  border-radius: 2px;
+  height: 13px;
+  -webkit-mask-image: repeating-linear-gradient(90deg, black 0 6px, transparent 6px 9px);
+  mask-image: repeating-linear-gradient(90deg, black 0 6px, transparent 6px 9px);
+}
+.monitor .track i {
+  background: #92f3db;
+}
+.monitor .track .clipping {
+  background: #ffb375;
+}
+.recorder .monitor button.record-action {
+  color: #291948;
+  background: #dfd5ff;
+  min-height: 38px;
+  min-width: 134px;
+  font-weight: 620;
+  border-color: transparent;
+}
+.recorder .monitor button.stop {
+  background: #ffb5ba;
+  color: #561927;
+}
+.recorder .monitor button.record-action:hover:enabled {
+  background: #fff;
+}
+.inputs label:first-child {
+  flex: 1;
+  min-width: 180px;
+}
+.inputs select {
+  flex: 1;
+  min-width: 0;
+}
+.recorder :is(.inputs, .sync) input {
+  width: 76px;
+}
+.recorder .message {
+  background: var(--sea);
+  color: var(--green);
+  border-radius: var(--control-radius);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.recorder > details {
+  padding: 0;
+  margin-bottom: 0;
+}
+.recorder .collection,
+.recorder .playback,
+.recorder .sync,
+.recorder .actions {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 18px;
+}
+.sync > select {
+  max-width: 30%;
+}
+.take-heading input {
+  flex: 1;
+}
+.recorder .waveform {
+  display: block;
+  cursor: crosshair;
+  border-radius: var(--control-radius);
+}
+.clip-actions {
+  display: flex;
+  gap: inherit;
+  margin-left: auto;
+}
+.recorder .actions .erase {
+  color: var(--danger);
+}
+.collection small {
+  margin-right: auto;
+}
+.recorder .empty {
+  padding: 24px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-weight: 550;
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: var(--control-radius);
+}
+.recorder .empty small {
+  font-weight: 400;
+}
+.recorder .tiles .tile {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  background: var(--surface);
+  padding: 12px;
+  height: auto;
+}
+.recorder .tiles .tile[aria-current='true'] {
+  border-color: var(--accent);
+}
+.recorder .tile span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.recorder .tile small {
+  margin: 0;
+}
+.recorder :is(.tile, .empty, .take-heading, .sync) > svg {
   color: var(--green);
 }
 </style>
