@@ -3,12 +3,14 @@ import {
   CompositionConflict,
   checkMelody,
   compositionDrafts,
-  compositionLayout,
+  compositionPlanner,
   compositionSheet,
   deleteComposition,
   newComposition,
   normalizeComposition,
+  readCompositionDraft,
   storeComposition,
+  validPosition,
   type Composition,
   type Melody,
   type InstrumentStart,
@@ -62,26 +64,16 @@ export function useComposition(
   const rawRoot = computed(() =>
     draft.value.raw ? root.value + 12 * (draft.value.rawOctave ?? 0) : inputRoot.value,
   )
-  const grid = computed(() => music.value.grid)
-  const labels = computed(() => music.value.labels)
-  const beats = computed(() => music.value.beats)
-  const fixed = computed(() => !!grid.value)
-  const plan = computed(() =>
-    compositionLayout({
-      notes: notes.value,
-      root: root.value,
-      beats: beats.value,
-      grid: grid.value,
-      labels: labels.value,
-    }),
-  )
+  const fixed = computed(() => !!music.value.grid)
+  const prepare = compositionPlanner()
+  const plan = computed(() => prepare(music.value))
   const revision = shallowRef<ScoreRevision>()
   let entry: number[] | undefined
   let nextId = 0
   let published: Composition | undefined
   function begin(d: Composition) {
     revision.value = undefined
-    entry = d.basis ?? stepIds(d.music, compositionLayout(d.music))
+    entry = d.basis ?? stepIds(d.music, prepare(d.music))
     nextId = Math.max(...entry, ...(d.music.ids ?? []), d.music.notes.length - 1) + 1
     published = d.clean ? d : undefined
   }
@@ -114,8 +106,7 @@ export function useComposition(
   if (source) {
     open(source)
   } else if (!fresh) {
-    const list = listDrafts()
-    const previous = resumeId ? list.find((d) => d.id === resumeId) : list[0]
+    const previous = resumeId ? readCompositionDraft(resumeId, prepare) : listDrafts()[0]
     if (previous) {
       draft.value = lastStored = previous
       begin(previous)
@@ -182,11 +173,9 @@ export function useComposition(
   }
   function move(cursor: number, selected = false, gap = 0, end?: number) {
     if (saving.value) return
-    const m = music.value
-    if (m.grid && (!selected || gap)) return
-    if (cursor < 0 || cursor > m.notes.length || (selected && !m.notes[cursor])) return
-    if (end !== undefined && (!selected || end < cursor || !m.notes[end])) return
-    draft.value = { ...draft.value, music: { ...m, cursor, selected, gap, end } }
+    const next = { ...music.value, cursor, selected, gap, end }
+    if ((next.grid && !selected) || !validPosition(next)) return
+    draft.value = { ...draft.value, music: next }
     if (draft.value.modified) persist()
   }
   function snapshot(withNumbers: boolean): HistoryEntry {
@@ -210,7 +199,7 @@ export function useComposition(
         throw Error('这份谱需要保留原小节，只能修改音高和时值。')
       if (draft.value.basis || entry?.length) next.ids = trackNotes(m, next, () => nextId++)
       checkMelody(next)
-      compositionLayout(next)
+      prepare(next)
     } catch (e) {
       message.value = e instanceof Error ? e.message : '请检查音高与时值。'
       return false
@@ -313,6 +302,7 @@ export function useComposition(
   return {
     draft,
     music,
+    notes,
     plan,
     fixed,
     revision,

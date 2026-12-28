@@ -119,15 +119,11 @@ function labelBars(steps: Step[], labels?: string[]) {
   return steps
 }
 
+type LayoutInput = Pick<Melody, 'notes' | 'beats' | 'root' | 'grid' | 'labels'>
+
 // Bar lines split even rests. Keep a bidirectional mapping so editing the
 // second fragment still operates on the complete event in the draft.
-export function compositionLayout({
-  notes,
-  beats,
-  root,
-  grid,
-  labels,
-}: Pick<Melody, 'notes' | 'beats' | 'root' | 'grid' | 'labels'>) {
+export function compositionLayout({ notes, beats, root, grid, labels }: LayoutInput) {
   if (grid) {
     if (grid.length !== notes.length) throw Error('这份谱需要保留原小节，只能修改音高和时值。')
     const changes = new Map<number, ScoreChange>()
@@ -156,6 +152,26 @@ export function compositionLayout({
   }
   first.push(steps.length)
   return { steps, first, origins }
+}
+
+// Editor snapshots replace changed arrays. Reuse the latest successful
+// layout across validation, practice mapping and rendering, without keeping
+// an entire history of engraved steps or additional parts alive.
+export function compositionPlanner() {
+  let last: (LayoutInput & { plan: ReturnType<typeof compositionLayout> }) | undefined
+  return (music: LayoutInput) => {
+    const { notes, beats, root, grid, labels } = music
+    if (
+      !last ||
+      last.notes !== notes ||
+      last.beats !== beats ||
+      last.root !== root ||
+      last.grid !== grid ||
+      last.labels !== labels
+    )
+      last = { notes, beats, root, grid, labels, plan: compositionLayout(music) }
+    return last.plan
+  }
 }
 
 export function writeNote(m: Melody, note: Note): Melody {
@@ -282,8 +298,23 @@ function validPart(p: Part) {
     )
   )
 }
+// Cursor changes are persisted just like edits, but need no note validation.
+export function validPosition({ notes, cursor, selected, gap, end, grid }: Melody) {
+  return (
+    Number.isInteger(cursor) &&
+    cursor >= 0 &&
+    cursor <= notes.length &&
+    typeof selected === 'boolean' &&
+    (!selected || cursor < notes.length) &&
+    (end === undefined || (selected && Number.isInteger(end) && end >= cursor && end < notes.length)) &&
+    validTicks(gap) &&
+    gap >= 0 &&
+    gap <= 256 &&
+    (!gap || (!grid && cursor === notes.length))
+  )
+}
 export function checkMelody(music: Melody) {
-  const { notes, beats, bpm, root, cursor, selected, gap, end, parts, grid, ids, labels } = music
+  const { notes, beats, bpm, root, parts, grid, ids, labels } = music
   if (
     (music.tonicOctave !== undefined && music.tonicOctave !== 4 && music.tonicOctave !== 5) ||
     !Number.isInteger(root) ||
@@ -295,17 +326,7 @@ export function checkMelody(music: Melody) {
     ![2, 3, 4, 5, 6].includes(beats) ||
     !Array.isArray(notes) ||
     notes.length > 5000 ||
-    !Number.isInteger(cursor) ||
-    cursor < 0 ||
-    cursor > notes.length ||
-    typeof selected !== 'boolean' ||
-    (selected && cursor === notes.length) ||
-    (end !== undefined &&
-      (!selected || !Number.isInteger(end) || end < cursor || end >= notes.length)) ||
-    !validTicks(gap) ||
-    gap < 0 ||
-    gap > 256 ||
-    (gap && cursor !== notes.length) ||
+    !validPosition(music) ||
     (labels !== undefined &&
       (!Array.isArray(labels) ||
         labels.length > 5000 ||
@@ -313,7 +334,7 @@ export function checkMelody(music: Melody) {
     (ids !== undefined &&
       (!validIds(ids) || ids.length !== notes.length || new Set(ids).size !== ids.length)) ||
     (grid !== undefined &&
-      (!validPart({ name: '', steps: grid, bpm }) || grid.length !== notes.length || gap !== 0)) ||
+      (!validPart({ name: '', steps: grid, bpm }) || grid.length !== notes.length)) ||
     !notes.every((n) => validNote(n, !!grid))
   )
     throw Error('请检查音高、时值、拍号与速度。')
@@ -325,11 +346,12 @@ function validIds(ids: number[]) {
     Array.isArray(ids) && ids.length <= 5000 && ids.every((id) => Number.isSafeInteger(id) && id >= 0)
   )
 }
-function readDraft(key: string): Composition | undefined {
+export function readCompositionDraft(id: string, prepare = compositionLayout): Composition | undefined {
   try {
-    const d: Composition = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const d: Composition = JSON.parse(localStorage.getItem(draftPrefix + id) ?? 'null')
     if (
-      key !== draftPrefix + d.id ||
+      !d ||
+      id !== d.id ||
       !/^composition-[\da-f-]{36}$/.test(d.id) ||
       typeof d.name !== 'string' ||
       typeof d.category !== 'string' ||
@@ -351,7 +373,7 @@ function readDraft(key: string): Composition | undefined {
       return
     checkMelody(d.music)
     const normalized = normalizeComposition(d)
-    compositionLayout(normalized.music)
+    prepare(normalized.music)
     return normalized
   } catch {
     // Isolate a damaged draft. Other drafts and the legacy editor stay readable.
@@ -360,18 +382,21 @@ function readDraft(key: string): Composition | undefined {
 export function compositionDrafts() {
   return Object.keys(localStorage)
     .filter((k) => k.startsWith(draftPrefix))
-    .map(readDraft)
+    .map((key) => readCompositionDraft(key.slice(draftPrefix.length)))
     .filter((d): d is Composition => !!d)
     .sort((a, b) => b.modified - a.modified)
 }
 export function storeComposition(draft: Composition) {
   localStorage.setItem(draftPrefix + draft.id, JSON.stringify(draft))
 }
-export function deleteComposition(id: string) {
+export function deleteComposition(id: string, expected?: Composition) {
+  const current = readCompositionDraft(id)
+  if (expected && (!current || JSON.stringify(current) !== JSON.stringify(expected))) return false
   // Keep the original editor record intact even when its imported copy
   // is explicitly deleted. Do not recreate it on every subsequent launch.
-  if (readDraft(draftPrefix + id)?.legacy) localStorage.setItem(dismissedEditorDraft, '1')
+  if (current?.legacy) localStorage.setItem(dismissedEditorDraft, '1')
   localStorage.removeItem(draftPrefix + id)
+  return true
 }
 
 export class CompositionConflict extends Error {

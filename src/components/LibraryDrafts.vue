@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef } from 'vue'
 import { FilePenLine, PencilLine, Search, Trash2, X } from '@lucide/vue'
-import { compositionDrafts, deleteComposition, type Composition } from '../learning/composition'
+import { deleteComposition, type Composition } from '../learning/composition'
 import { draftTitle, draftTime, filterDrafts, type LibraryDraft } from '../learning/scoreLibrary'
 import { libraryKeys } from '../learning/libraryKeys'
 
@@ -23,13 +23,11 @@ function remove() {
   const draft = selected.value
   if (!draft) return
   try {
-    const current = compositionDrafts().find((d) => d.id === draft.id)
-    if (!current || JSON.stringify(current) !== JSON.stringify(draft)) {
+    if (!deleteComposition(draft.id, draft)) {
       problem.value = '草稿已变化，请返回列表重新选择。'
       emit('refresh')
       return
     }
-    deleteComposition(draft.id)
     emit('refresh')
     dialog.value?.close()
   } catch {

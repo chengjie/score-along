@@ -1,7 +1,7 @@
 import {
   checkMelody,
   compositionDrafts,
-  compositionLayout,
+  compositionPlanner,
   newComposition,
   type Composition,
 } from './composition'
@@ -186,6 +186,7 @@ export function editComposition(sheet: Sheet, stored = true, position?: number):
       (d.music.tonicOctave ?? 4) === (sheet.tonicOctave ?? 4),
   )
   let draft: Composition
+  const prepare = compositionPlanner()
   if (previous) {
     if (previous.music.parts === undefined && sheet.parts) {
       previous.music.parts = copyParts(sheet)
@@ -198,7 +199,7 @@ export function editComposition(sheet: Sheet, stored = true, position?: number):
       !draft.basis &&
       (position !== undefined || sheet.marks.length || sheet.breaths?.length || sheet.locks)
     ) {
-      const plan = compositionLayout(draft.music)
+      const plan = prepare(draft.music)
       if (
         plan.steps.length === sheet.steps.length &&
         plan.steps.every((s, i) => {
@@ -221,10 +222,10 @@ export function editComposition(sheet: Sheet, stored = true, position?: number):
       draft.savedAt = sheet.time
       draft.clean = true
     } else draft.preview = { id: sheet.id, time: sheet.time }
-    draft.basis = stepIds(draft.music, compositionLayout(draft.music))
+    draft.basis = stepIds(draft.music, prepare(draft.music))
   }
   if (position !== undefined && draft.music.notes.length) {
-    const plan = compositionLayout(draft.music)
+    const plan = prepare(draft.music)
     const at = draft.basis ? draftRevision(draft.basis, draft.music, plan).first[position] : position
     const cursor = plan.origins[at] ?? 0
     draft.music = { ...draft.music, cursor, selected: true, gap: 0, end: undefined }

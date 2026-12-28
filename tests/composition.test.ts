@@ -3,6 +3,7 @@ import {
   compositionDrafts,
   compositionLayout,
   compositionSheet,
+  deleteComposition,
   eraseNote,
   newComposition,
   normalizeComposition,
@@ -12,7 +13,7 @@ import {
 import { useComposition } from '../src/learning/useComposition'
 import { compositionSource, copyComposition, editComposition } from '../src/learning/compositionSource'
 import { numbersPreview } from '../src/learning/compositionPhrases'
-import { layout } from '../src/learning/editor'
+import * as editor from '../src/learning/editor'
 import { decode, encode } from '../src/learning/archive'
 import { getItem, putSheetIfCurrent, listPracticeReviews } from '../src/learning/shelf'
 import type { Sheet } from '../src/learning/scoreFiles'
@@ -45,6 +46,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const { layout } = editor
 const tone = { midi: 60, length: 1 }
 const rest = { midi: null, length: 0.5 }
 const other = {
@@ -621,10 +623,78 @@ test('副本落盘后重启按指定草稿恢复选区、三连音和已有标�
   s.configure({ instrument: 'guitar', tuning: 'openG' })
   const other = useComposition(true)
   other.rename('另一份')
+  const reads = vi.spyOn(localStorage, 'getItem')
+  const engraved = vi.spyOn(editor, 'layout')
   const recovered = useComposition(false, undefined, source.id)
   expect(recovered.draft.value).toEqual(s.draft.value)
   expect(recovered.plan.value.origins).toEqual([0, 1, 2])
+  expect(reads).not.toHaveBeenCalledWith('studio.composition.v1.' + other.draft.value.id)
+  expect(engraved).toHaveBeenCalledOnce()
   expect(useComposition(false, undefined, 'missing').music.value.notes).toHaveLength(0)
+})
+
+test('校验和显示共用一次排谱，改速度与选区保留布局，改拍号、调号、小节名和音符重排', () => {
+  const engraved = vi.spyOn(editor, 'layout')
+  const s = useComposition(true)
+  expect(s.edit({ notes: [{ ...tone, length: 4 }] })).toBe(true)
+  const initial = s.plan.value
+  s.move(0, true)
+  s.edit({ bpm: 90 })
+  expect(s.plan.value).toBe(initial)
+  expect(engraved).toHaveBeenCalledOnce()
+  s.edit({ beats: 3 })
+  expect(s.plan.value.first).toEqual([0, 2])
+  s.edit({ root: 62 })
+  expect(s.plan.value.steps[0].fifths).toBe(2)
+  s.edit({ labels: ['弱起', 'A'] })
+  expect(s.plan.value.steps.map((s) => s.bar)).toEqual(['弱起', 'A'])
+  s.edit(writeNote(s.music.value, { midi: 64, length: 3 }))
+  const valid = s.plan.value
+  expect(valid.steps).toMatchObject([{ midi: 64, length: 3, bar: '弱起' }])
+  expect(engraved).toHaveBeenCalledTimes(5)
+  expect(s.edit({ notes: [{ ...tone, tieIn: true }] })).toBe(false)
+  expect(s.plan.value).toBe(valid)
+  s.undo()
+  expect(s.plan.value.first).toEqual([0, 2])
+  s.undo(true)
+  expect(s.plan.value).toEqual(valid)
+})
+
+test('无效光标、选区或空拍不覆盖可恢复的本机草稿', () => {
+  const s = useComposition(true)
+  s.edit({ notes: [tone, rest] })
+  const before = s.draft.value
+  const writes = vi.spyOn(localStorage, 'setItem')
+  s.move(0.5)
+  s.move(NaN)
+  s.move(0, true, 0, 1.5)
+  s.move(1, false, 2)
+  s.move(2, false, 1 / 7)
+  s.move(2, false, -1)
+  expect(writes).not.toHaveBeenCalled()
+  expect(s.draft.value).toBe(before)
+  s.move(2, false, 1 / 3)
+  expect(useComposition(false, undefined, before.id).music.value.gap).toBe(1 / 3)
+})
+
+test('按编号删除草稿只读目标一次，内容变动、记录损坏或已删除均保留现状', () => {
+  const expected = newComposition()
+  storeComposition(expected)
+  storeComposition(newComposition())
+  const reads = vi.spyOn(localStorage, 'getItem')
+  const key = 'studio.composition.v1.' + expected.id
+  const updated = { ...expected, name: '已更名' }
+  storeComposition(updated)
+  expect(deleteComposition(expected.id, expected)).toBe(false)
+  expect(reads.mock.calls).toEqual([[key]])
+  expect(localStorage.getItem(key)).toBe(JSON.stringify(updated))
+  localStorage.setItem(key, '{')
+  expect(deleteComposition(expected.id, expected)).toBe(false)
+  expect(localStorage.getItem(key)).toBe('{')
+  storeComposition(expected)
+  expect(deleteComposition(expected.id, expected)).toBe(true)
+  expect(deleteComposition(expected.id, expected)).toBe(false)
+  expect(compositionDrafts()).toHaveLength(1)
 })
 
 test('光标插入并前进，选中时原位改音，删除和退格分别作用于选中音和前一音', () => {

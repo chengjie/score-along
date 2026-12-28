@@ -38,8 +38,13 @@ export function hasHarmony(notes: readonly Note[]) {
 // A symbol belongs to a visible onset, even when that onset is the second
 // fragment of one long event. Keep the offset relative to that event so the
 // symbol follows it through insertions, transpositions and changes of meter.
-export function markHarmony(music: Melody, stepIndex: number, name?: string): Melody {
-  const { steps, first, origins } = compositionLayout(music)
+export function markHarmony(
+  music: Melody,
+  stepIndex: number,
+  name?: string,
+  plan = compositionLayout(music),
+): Melody {
+  const { steps, first, origins } = plan
   const step = steps[stepIndex]
   if (!step) throw Error('先写一个音或休止符。')
   if (step.harmony === name) return music

@@ -131,7 +131,7 @@ const spanLabel = computed(() => {
   return '第 ' + a + (a === b ? '' : '–' + b) + ' 小节 · ' + beatText(beatsOf(fragment.value)) + ' 拍'
 })
 const loop = ref(false)
-const marked = computed(() => hasHarmony(music.value.notes))
+const marked = computed(() => hasHarmony(editor.notes.value))
 const harmonyLayer = ref(marked.value)
 const harmonyEnabled = ref(false)
 const harmonyVolume = ref(30)
@@ -243,7 +243,7 @@ function commitHarmony(symbol: string | undefined, enabled: boolean) {
   if (i === undefined) return
   stopChord()
   try {
-    const updated = markHarmony(music.value, i, symbol)
+    const updated = markHarmony(music.value, i, symbol, plan.value)
     if (updated !== music.value && !edit(updated)) {
       harmonyError.value = message.value
       return
