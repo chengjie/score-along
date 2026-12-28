@@ -27,7 +27,15 @@ npm run mac:dev
 | [ScoreLibrary.vue](../src/components/ScoreLibrary.vue) 和 [ScorePractice.vue](../src/components/ScorePractice.vue) | 选曲、读谱和演奏入口 |
 | [scoreModes.ts](../src/learning/scoreModes.ts) 和 [ScoreJudge.vue](../src/components/ScoreJudge.vue) | 自由读谱、逐音练习、跟谱练习和提速训练，按模式决定麦克风用途与评分方式 |
 | [ScoreTransport.vue](../src/components/ScoreTransport.vue)、[PracticeSettings.vue](../src/components/PracticeSettings.vue) 和 [PracticeTools.vue](../src/components/PracticeTools.vue) | 跟谱练习、分句慢练和专项练习共用底栏，练习工具浮在谱面上，可左右停靠 |
+| [ScoreLibrary.vue](../src/components/ScoreLibrary.vue)、[LibraryDrafts.vue](../src/components/LibraryDrafts.vue) 和 [LibraryActions.vue](../src/components/LibraryActions.vue) | 管理全部曲谱、收藏、未完成草稿和曲库版本 |
+| [RevisionEditor.vue](../src/components/RevisionEditor.vue) 和 [compositionMapping.ts](../src/learning/compositionMapping.ts) | 编辑器内的单音快捷栏、练习位置和书签映射。复杂曲谱通过原始小节和 reviseScore 重排 |
 | [scoreFiles.ts](../src/learning/scoreFiles.ts) 和 [scoreRevision.ts](../src/learning/scoreRevision.ts) | 曲谱导入，编辑后重排小节和选段 |
+| [Composer.vue](../src/components/Composer.vue)、[composition.ts](../src/learning/composition.ts) 和 [compositionPlayback.ts](../src/learning/compositionPlayback.ts) | 曲库和演奏练习共用的编辑器、统一草稿、跨小节音符映射和选段循环试听 |
+| [compositionPhrases.ts](../src/learning/compositionPhrases.ts)、[compositionSource.ts](../src/learning/compositionSource.ts)、[compositionInstruments.ts](../src/learning/compositionInstruments.ts) | 乐句操作与移调、练习选段复制及可演奏位置 |
+| [CompositionHarmony.vue](../src/components/CompositionHarmony.vue)、[compositionHarmony.ts](../src/learning/compositionHarmony.ts) 和 [compositionHarmonyAudio.ts](../src/learning/compositionHarmonyAudio.ts) | 和弦标记保存在音符或延音分段上。临时和声按播放范围计算，与旋律共用时钟、独立调音量，不写入谱中附加音 |
+| [ScoreEditor.vue](../src/components/ScoreEditor.vue) 和 [compositionAdvanced.ts](../src/learning/compositionAdvanced.ts) | 创作内的高级编辑面板，单音、表情和附加声部共用主谱撤销记录 |
+| [compositionLegacy.ts](../src/learning/compositionLegacy.ts) 和 [useComposition.ts](../src/learning/useComposition.ts) | 保留旧编辑草稿，兼容 v1 创作草稿，按曲库编号和版本检查更新冲突 |
+| [ScoreOutput.vue](../src/components/ScoreOutput.vue) | 创作中的多声部 MusicXML 导出及主旋律打印 |
 | [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环及示范音与节拍器的独立播放 |
 | [MetronomeTool.vue](../src/components/MetronomeTool.vue)、[metronome.ts](../src/learning/metronome.ts) 和 [metronome.rs](../src-tauri/src/metronome.rs) | 独立节拍器、进阶练习、音频时钟和 Mac 置顶迷你条 |
 | [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
@@ -48,7 +56,15 @@ npm run mac:dev
 | `npm run test:ui` | 构建前端后，在隔离页面检查主要操作和旧数据兼容 |
 | `npm run test:features` | 在最近一次前端构建上运行全部专项界面检查 |
 | `SCOREALONG_SLICE=steadyControls node scripts/smoke.mjs` | 检查演奏页切换状态后控件是否对齐，连续点击「下一句」是否仍命中同一按钮 |
-| `SCOREALONG_SLICE=revision node scripts/smoke.mjs` | 只验收曲谱编辑，其他分组见 [package.json](../package.json) |
+| `SCOREALONG_SLICE=editorLibrary node scripts/smoke.mjs` | 验收草稿检索与续写、原谱状态、重命名、另存、导出、删除与版本冲突 |
+| `SCOREALONG_SLICE=revision node scripts/smoke.mjs` | 验收练习进入统一编辑器、保存失败恢复、原位返回与书签重排，其他分组见 [package.json](../package.json) |
+| `SCOREALONG_SLICE=creation node scripts/smoke.mjs` | 两种旧草稿同时恢复、高级编辑、原谱更新与另存、导入和紧凑布局 |
+| `SCOREALONG_SLICE=composition node scripts/smoke.mjs` | 验证三种乐器、双谱与延音、简谱插入、乐句编辑与试听、导出打印、草稿恢复和练习互返 |
+| `SCOREALONG_SLICE=harmony node scripts/smoke.mjs` | 验证试配与取消、和弦随休止和乐句编辑、播放中开关与音量、打印及 MusicXML 重新导入创作 |
+| `SCOREALONG_SLICE=compositionAcceptance node scripts/smoke.mjs` | 验证三件乐器切换、两种口琴末孔、跨行选段、小窗键盘、简谱报错定位、同名与分类冲突、草稿重试和恢复 |
+| `SCOREALONG_SLICE=harmonicaNotation node scripts/smoke.mjs` | 验证口琴实音写入、换乐器、试听、练习目标、旧版 MusicXML 导入和导出 |
+| `SCOREALONG_SLICE=registerMigration node scripts/smoke.mjs` | 以旧版曲库和草稿验证转换、重复打开、模拟跟奏、历史成绩对比与录音关联 |
+| `SCOREALONG_SLICE=compositionReturn node scripts/smoke.mjs` | 从练习第 5–6 小节复制并试练，核对返回后的临时选段、原速度、循环、书签、收藏和评分，检查未申请麦克风 |
 | `node scripts/worklet-smoke.mjs` | 用模拟音频单独验证 AudioWorklet 路径 |
 | `npm run mac:build` | 构建 Mac 应用，生成第三方声明并校验本机模型 |
 | `bash scripts/verify-mac.sh` | 检查版本、代码签名、内置许可和原生 WebView 启动 |
@@ -62,6 +78,7 @@ npm run mac:dev
 - [`steadyControls`](../scripts/steady-controls-smoke.mjs) 在 940×660、1220×806 和 1896×1000 下比较顶栏、谱面、底栏及各控件的位置和尺寸，覆盖选段、播放、暂停、麦克风授权拒绝和分句慢练。用相同坐标连续点「下一句」，验证控件不会换位。`practiceTools` 另检查工具浮层左右停靠、专项预览及开始练习时谱面和主按钮的位置。
 - `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。单独开启「录音」后，同步录音复用评分收到的原始音频块，按已补偿设备延迟的首拍截取。`import` 核对单次开麦、休止和尾音、回放与手动入库，`register` 覆盖输入中断和离开保护，`rhythm` 检查授权拒绝及自动提速前的录音速度。
 - `practiceHistory` 检查练习回顾。评分单独存为 `practiceReview`，完整备份保留记录和谱本标识。旧 `performance` 缺少谱本标识，可随备份恢复，不参与对比。自动记录按曲谱在本机开启，恢复备份时不改变该选择。
+- 1=C 时，谱面中音 1 固定为 MIDI 60。口琴输入从实音减 12，演示和跟奏目标加 12。仅旧版显式标记 `tonicOctave: 5` 的谱和草稿需要转换。[scoreRegister.ts](../src/learning/scoreRegister.ts) 检查各声部，无法无损转换时保留原基准。[registerMigration.ts](../src/learning/registerMigration.ts) 在同一事务中更新曲谱、匹配旧谱版本的口琴评分和关联录音，备份恢复也使用相同规则。
 - `metronome` 检查独立节拍器的出声间隔、逐拍设置、主题、迷你条和跟奏互斥。Mac 启动检查另验证置顶窗口的尺寸、通信及关闭。
 - `capture` 会检查实际使用的 AudioWorklet，在录音处理器连接后才开始送入测试音，覆盖延迟授权、底噪校准、短录音和取消。断言失败时先查看采集状态与电平。
 - `sample` 和 `node scripts/worklet-smoke.mjs` 另用浏览器振荡器验证音频流传输。后者还禁止回退到 ScriptProcessor，以便发现 AudioWorklet 路径异常。
