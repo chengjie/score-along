@@ -25,6 +25,7 @@ import {
   X,
 } from '@lucide/vue'
 import { readScore, sheetFromPart, type Sheet } from '../learning/scoreFiles'
+import type { HarmonicaTuning } from '../learning/harmonicaPractice'
 import { NumberScore, ScoreBooks } from './musicIcons'
 import LibraryActions from './LibraryActions.vue'
 import LibraryDrafts from './LibraryDrafts.vue'
@@ -55,6 +56,7 @@ const VocalImport = defineAsyncComponent(() => import('./VocalImport.vue'))
 const props = defineProps<{
   a4: number
   topD: boolean
+  tunings: ReadonlyMap<string, HarmonicaTuning>
   sheets: Sheet[]
   featured: {
     title: string
@@ -216,7 +218,7 @@ const categories = computed(() => {
   return [...choices]
 })
 const results = computed(() => {
-  const visible = filterEntries(entries.value, filters.value, graded.value)
+  const visible = filterEntries(entries.value, filters.value, graded.value, props.tunings)
   // Batch tags apply only to stored documents, never to catalog previews.
   return managing.value ? visible.filter((entry) => entry.local) : visible
 })

@@ -41,6 +41,7 @@ export type ToolSelection = {
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { targetName } from '../learning/follow'
+import { harmonicaShiftLabel } from '../learning/harmonicaShift'
 import {
   ArrowUpRight,
   AudioLines,
@@ -728,8 +729,8 @@ watch([all, tab, size], () => {
             <b>{{ where(anchor) }}</b><strong>{{ steps[anchor].name }}</strong>
           </div>
           <p v-if="instrumentNote">{{ instrumentNote }}</p>
-          <p v-else-if="instrument === 'harmonica' && shift && steps[anchor].midi !== null">
-            口琴实奏 {{ soundingName(anchor) }}，示范与评分比谱面高一个八度。
+          <p v-else-if="instrument === 'harmonica' && steps[anchor].midi !== null">
+            口琴实奏 {{ soundingName(anchor) }} · {{ harmonicaShiftLabel(shift) }}
           </p>
           <p v-else>点选谱面上的音符查看或调整换气位置。</p>
           <template v-if="canBreathe">

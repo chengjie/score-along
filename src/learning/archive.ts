@@ -1,4 +1,5 @@
 import { focusNames } from './instrumentNames'
+import { validHarmonicaShift } from './harmonicaShift'
 import { validVocalSettings } from './vocalShift'
 import {
   type SongSetup,
@@ -91,7 +92,7 @@ function valid(r: ArchiveItem, validateLegacy?: ValidateLegacy): boolean {
   if (r.kind === 'tape')
     return (
       (r.reviewId === undefined || validId(r.reviewId)) &&
-      (r.harmonicaShift === undefined || r.harmonicaShift === 0 || r.harmonicaShift === 12) &&
+      (r.harmonicaShift === undefined || validHarmonicaShift(r.harmonicaShift)) &&
       text(r.title) &&
       text(r.note) &&
       text(r.audio) &&

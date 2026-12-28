@@ -1,5 +1,6 @@
 import { PitchDetector } from 'pitchy'
 import { compare, Follower, hasShortNotes, targets } from './follow'
+import { harmonicaShiftLabel } from './harmonicaShift'
 import { createDetector } from '../detector'
 import { scoreBreakdown } from './scoreFeedback'
 import { critique } from './critique'
@@ -107,7 +108,9 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   const summary = [
     t.title + ' · ' + new Date(t.time).toLocaleString(),
     s.name + ' · ' + t.bpm + ' BPM · 从' + start.name + '开始 · 首拍 ' + t.start.toFixed(2) + ' 秒',
-    ...(t.sheet === s.id && t.harmonicaShift ? ['实奏音区 · 比谱面高八度'] : []),
+    ...(t.sheet === s.id && t.harmonicaShift
+      ? ['实奏音高 · ' + harmonicaShiftLabel(t.harmonicaShift)]
+      : []),
     '目标音 ' + goals.length + ' 个 · 首音起音 ' + signed(onset) + ' · 末音收音 ' + signed(release),
     '相对电平跨度 ' + span + ' dB · 同一音内超过 100 ms 的检测间隔 ' + gaps.length + ' 处',
   ]

@@ -16,6 +16,7 @@ const props = defineProps<{
   readBeat: () => number
   steps: Step[]
   instrument: ScoreInstrument
+  transposed: boolean
   tonicOctave?: 4 | 5
   parts: Part[]
   part: number
@@ -74,6 +75,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
       >选择有权使用的本机音频。在「跟谱练习」中可用底栏「伴奏」开关控制播放，换曲后解除关联。</small
     >
     <small v-else>{{ unavailable || '开始练习时，伴奏将从对应拍位同步播放。' }}</small>
+    <small v-if="transposed">伴奏音频保留原调。请选用同调伴奏，或将口琴切回「原调演奏」。</small>
     <div class="row source">
       <FilePicker label="选择伴奏音频" :filename="trackName" accept="audio/*" @change="chooseTrack" />
       <button v-if="trackName" aria-label="移除伴奏" title="移除伴奏" @click="emit('detach')">

@@ -5,10 +5,17 @@ import type { ReviewBook } from '../learning/usePracticeHistory'
 import type { PracticeReview } from '../learning/practiceReview'
 import type { Step } from '../learning/score'
 import type { ScoreInstrument } from '../learning/scoreGuide'
-import { compareReviews, mismatch, reliable, weakSpots } from '../learning/reviewAnalysis'
+import {
+  compareReviews,
+  harmonicaDifference,
+  mismatch,
+  reliable,
+  weakSpots,
+} from '../learning/reviewAnalysis'
 import { scoreMeter } from '../learning/scoreMeter'
 import { noteAdvice, noteComparison, scoreFeedback } from '../learning/scoreFeedback'
 import { vocalLabel } from '../learning/vocalShift'
+import { harmonicaShiftLabel } from '../learning/harmonicaShift'
 import { targetName, targetShift } from '../learning/follow'
 import ReviewAudio from './ReviewAudio.vue'
 
@@ -112,9 +119,11 @@ const playbackWarning = computed(() => {
   if (!r) return ''
   if (r.instrument !== props.instrument)
     return '切换跟谱对象到' + instruments[r.instrument] + '后即可练习。'
-  if (r.instrument === 'harmonica' && r.topD !== props.topD) return '当前口琴末孔与记录不同，请先核对。'
-  if (r.instrument === 'harmonica' && targetShift(r) !== props.shift)
-    return '当前口琴演奏音区与记录不同，可回顾分数和录音。'
+  if (r.instrument === 'harmonica') {
+    if (r.topD !== props.topD) return '当前口琴末孔与记录不同，请先核对。'
+    const difference = harmonicaDifference(r.harmonicaShift, props.shift)
+    if (difference) return '当前' + difference + '与记录不同，可回顾分数和录音。'
+  }
   if (
     r.instrument === 'voice' &&
     ((r.register === 'free') !== props.freeOctave || targetShift(r) !== props.shift)
@@ -151,6 +160,7 @@ function label(r: PracticeReview) {
     r.bpm +
     ' BPM · ' +
     instruments[r.instrument] +
+    (r.instrument === 'harmonica' ? ' · ' + harmonicaShiftLabel(r.harmonicaShift) : '') +
     ' · 第 ' +
     (r.left + 1) +
     '–' +
@@ -163,7 +173,7 @@ function info(r: PracticeReview) {
     r.instrument === 'voice'
       ? vocalLabel(r)
       : r.instrument === 'harmonica'
-        ? (r.harmonicaShift ? '比原谱高八度' : '原谱音高') + ' · ' + (r.topD ? '末孔 D7' : '末孔 C♯7')
+        ? harmonicaShiftLabel(r.harmonicaShift) + ' · 末孔吸推 ' + (r.topD ? 'D7' : 'C7')
         : ''
   return [
     instruments[r.instrument],

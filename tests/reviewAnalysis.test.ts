@@ -61,6 +61,10 @@ describe('跨次练习对比', () => {
     const voice = { ...a, instrument: 'voice' } as const
     expect(mismatch(a, { ...b, harmonicaShift: 0 })).toBe('')
     expect(mismatch(a, { ...b, harmonicaShift: 12 })).toBe('口琴演奏音区不同')
+    const shifted = { ...a, harmonicaShift: 2 }
+    expect(mismatch(shifted, { ...b, harmonicaShift: 12 })).toBe('口琴移调不同')
+    expect(compareReviews(steps, shifted, { ...b, harmonicaShift: 3 })).toBeUndefined()
+    expect(compareReviews(steps, shifted, { ...b, harmonicaShift: 2 })?.changes).toEqual([])
     expect(mismatch(voice, { ...voice, transpose: 0, register: 'original', topD: true })).toBe('')
     expect(mismatch(voice, { ...voice, transpose: 2 })).toBeTruthy()
     expect(mismatch(voice, { ...voice, register: 'free' })).toBeTruthy()
@@ -92,6 +96,9 @@ describe('跨次练习对比', () => {
     const shifted = makeSteps([[86, 1]])
     expect(reliable(shifted, { ...last, harmonicaShift: 12 })).toBe(false)
     expect(reliable(shifted, { ...last, harmonicaShift: 12, topD: true })).toBe(true)
+    const translated = makeSteps([[96, 1]])
+    expect(reliable(translated, { ...last, harmonicaShift: 2 })).toBe(false)
+    expect(reliable(translated, { ...last, harmonicaShift: 2, topD: true })).toBe(true)
     expect(reliable([], a)).toBe(false)
     const rest = makeSteps([
       [69, 1],

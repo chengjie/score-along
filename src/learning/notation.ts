@@ -1,5 +1,6 @@
 import { pitch, writtenPitch, type Step } from './score'
 import type { ScoreInstrument } from './scoreGuide'
+import { midiToNoteLabel } from '../utils/noteUtils'
 
 // The unmarked tonic is always written in octave 4. Octave 5 is accepted
 // only as a fallback for legacy data that cannot be lowered losslessly.
@@ -12,6 +13,15 @@ export function performanceName(name: string, offset: number) {
   return name.replace(/-?\d+$/, (n) => String(Number(n) + offset / 12))
 }
 
+// Preserve explicit accidentals for octave changes. For other intervals the
+// new spelling depends on the transposed key, even when the score modulates.
+export function soundingName(midi: number, name: string, offset: number, fifths = 0) {
+  if (offset % 12 === 0) return performanceName(name, offset)
+  const actual = midi + offset
+  if (actual < 0 || actual > 127) return midiToNoteLabel(actual).label
+  return pitchName(actual, keyFor(fifths * 7 + offset))
+}
+
 // Keep out-of-range pitches visible to fingering and scoring checks.
 export function performanceSteps(steps: Step[], offset: number): Step[] {
   if (!offset) return steps
@@ -21,9 +31,14 @@ export function performanceSteps(steps: Step[], offset: number): Step[] {
       : {
           ...s,
           midi: s.midi === null ? null : s.midi + offset,
-          name: s.midi === null ? s.name : performanceName(s.name, offset),
+          name: s.midi === null ? s.name : soundingName(s.midi, s.name, offset, s.fifths),
           ...(s.chord && { chord: s.chord.map((m) => m + offset) }),
-          ...(s.chordNames && { chordNames: s.chordNames.map((n) => performanceName(n, offset)) }),
+          ...(s.chordNames && {
+            chordNames: s.chordNames.map((n, i) => {
+              const midi = s.chord?.[i]
+              return midi === undefined ? n : soundingName(midi, n, offset, s.fifths)
+            }),
+          }),
           ...(s.grace !== undefined && { grace: s.grace + offset }),
         },
   )
@@ -58,6 +73,12 @@ function alteration(letter: string, fifths: number) {
 }
 function tonicIndex(fifths: number) {
   return letters.indexOf((signature[7 + fifths] ?? 'C')[0])
+}
+
+// The octave belongs to the tonic's written letter. C♭4 is MIDI 59, not 71.
+export function writtenTonic(fifths = 0, octave: 4 | 5 = 4) {
+  const i = tonicIndex(fifths)
+  return pitch(letters[i], alteration(letters[i], fifths), octave)
 }
 
 // Only choose an enharmonic spelling for unspelled input. A supplied

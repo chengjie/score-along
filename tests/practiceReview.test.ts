@@ -134,13 +134,29 @@ test('新评分记录兼容实际跟谱结果、非整数速度、人声音区�
   const tape = { ...makeTape(new Int16Array(100), '模拟录音', row.bpm, sheet.id), reviewId: row.id }
   row.tape = tape.id
   expect((await decode(archive(sheet, row, tape))).items).toEqual([sheet, row, tape])
-  const shifted = { ...row, harmonicaShift: 12 }
-  const recording = { ...tape, harmonicaShift: 12 }
-  expect((await decode(archive(sheet, shifted, recording))).items).toEqual([sheet, shifted, recording])
-  await expect(decode(archive({ ...tape, harmonicaShift: -12 }))).rejects.toThrow()
   await expect(decode(archive({ ...tape, reviewId: '' }))).rejects.toThrow()
   // A removed or expired tape does not invalidate the rest of the backup.
   expect((await decode(archive(row))).items).toEqual([row])
+})
+
+test('口琴评分与关联录音保留实奏相对谱面的总半音数，兼容原音高和原八度', async () => {
+  const row = await recorded()
+  const tape = { ...makeTape(new Int16Array(100), '模拟录音', row.bpm, sheet.id), reviewId: row.id }
+  row.tape = tape.id
+  for (const harmonicaShift of [-24, -12, -3, 0, 2, 7, 12, 36]) {
+    const shifted = { ...row, harmonicaShift }
+    const recording = { ...tape, harmonicaShift }
+    expect((await decode(archive(sheet, shifted, recording))).items).toEqual([
+      sheet,
+      shifted,
+      recording,
+    ])
+  }
+  for (const harmonicaShift of [-25, 37, 1.5, null, '2']) {
+    const bad = { ...tape, harmonicaShift }
+    await expect(decode(archive(bad as typeof tape))).rejects.toThrow()
+    expect(validPracticeReview({ ...row, harmonicaShift })).toBe(false)
+  }
 })
 
 test('恢复 C5 备份时同步旧口琴评分和录音，保留音高、偏差、成绩和书签，重复恢复不再移调', async () => {
@@ -251,7 +267,7 @@ test('拒绝不完整、错位或含有额外原声数据的评分记录，写�
     { instrument: 'unknown' },
     { mode: '等音慢练' },
     { transpose: 7 },
-    { harmonicaShift: 7 },
+    { harmonicaShift: 37 },
     { harmonicaShift: 12, instrument: 'voice' },
     { notes: new Array(row.notes.length) },
     { notes: [...row.notes].reverse() },

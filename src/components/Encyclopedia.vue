@@ -12,6 +12,7 @@ const props = defineProps<{
   a4: number
   step?: Step
   tonicOctave?: 4 | 5
+  harpShift?: number
 }>()
 const emit = defineEmits<{ listen: [hz: number]; change: [midi: number]; play: [midi: number] }>()
 const instrument = defineModel<number>('instrument', { required: true })
@@ -67,6 +68,7 @@ watch(
       :a4="a4"
       :step="step"
       :tonic-octave="tonicOctave"
+      :harp-shift="harpShift"
       @listen="emit('listen', $event)"
       @change="emit('change', $event)"
       @play="emit('play', $event)"

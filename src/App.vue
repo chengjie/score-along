@@ -44,7 +44,6 @@ import type { CompositionStart } from './learning/composition'
 import type { ScoreInstrument } from './learning/scoreGuide'
 import type { ScoreSpan } from './learning/useScoreSelection'
 import type { Step } from './learning/score'
-import { harmonicaOffset } from './learning/notation'
 import { reference, harp, reedText, fingerings, scoreFingerings, type Reed } from './music'
 import { practiceSounds } from './tones'
 import { level, toneChoice } from './tonePreference'
@@ -110,6 +109,7 @@ const vocalSheet = shallowRef<Sheet>()
 const recordContext = shallowRef<{ sheet: Sheet; bpm: number; harmonicaShift?: number }>()
 const atlasStep = shallowRef<Step>()
 const atlasOctave = ref<4 | 5>()
+const atlasHarpShift = ref(0)
 const entry = ref(0)
 const lights = ref<KeyLights | null>(null)
 const desk = restoreDesk(localStorage.getItem(deskKey))
@@ -167,7 +167,8 @@ const atlasTuning = ref(lastAtlas.tuning)
 // Standalone lookup remembers the actual note even after leaving a score.
 const atlasPitch = computed(() => {
   if (!atlasStep.value) return atlas.value
-  const midi = atlas.value + harmonicaOffset(practiceSounds[atlasInstrument.value], atlasOctave.value)
+  const midi =
+    atlas.value + (practiceSounds[atlasInstrument.value] === 'harmonica' ? atlasHarpShift.value : 0)
   return pianoKey(midi) ? midi : 60
 })
 watch([atlasInstrument, atlasTonic, atlasTuning, atlasPitch], ([instrument, tonic, tuning, target]) => {
@@ -379,7 +380,14 @@ function openRecorder(sheet: Sheet | undefined, bpm: number, harmonicaShift?: nu
     recordContext.value = sheet ? { sheet, bpm, harmonicaShift } : undefined
   })
 }
-function showAtlas(midi: number, view: number, tonic?: number, step?: Step, tonicOctave?: 4 | 5) {
+function showAtlas(
+  midi: number,
+  view: number,
+  tonic?: number,
+  step?: Step,
+  tonicOctave?: 4 | 5,
+  harpShift = 0,
+) {
   guarded(() => {
     const fromDesk = page.value === 'play'
     go('learn')
@@ -388,6 +396,7 @@ function showAtlas(midi: number, view: number, tonic?: number, step?: Step, toni
     if (tonic !== undefined) atlasTonic.value = tonic
     atlasStep.value = step
     atlasOctave.value = tonicOctave
+    atlasHarpShift.value = harpShift
     atlas.value = midi
   })
 }
@@ -811,6 +820,7 @@ onBeforeUnmount(() => {
         v-else-if="page === 'learn'"
         :step="atlasStep"
         :tonic-octave="atlasStep ? atlasOctave : undefined"
+        :harp-shift="atlasStep ? atlasHarpShift : undefined"
         :target="atlas"
         :a4="a4"
         :top-d="topD"

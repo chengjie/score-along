@@ -228,6 +228,10 @@ it('按实际可用簧片校验整首主旋律，优先八度，不改变音高�
   expect(fit([55, 90])).toBe(5)
   expect(fit([47, 61])).toBe(24)
   expect(fit([35])).toBeUndefined()
+  // The recommendation is a delta from the current transposition. The
+  // resulting custom value must remain in [-24, 24].
+  expect(playableShift([step(32)], (midi) => midi >= 60, -24)).toBe(36)
+  expect(playableShift([step(59)], (midi) => midi >= 60, 24)).toBeUndefined()
   // A pair of endpoints may both fit while an intermediate pitch is unavailable.
   const notes = [60, 62, 64].map(step)
   expect(playableShift(notes, (midi) => midi >= 60 && midi <= 65 && midi !== 62)).toBe(1)

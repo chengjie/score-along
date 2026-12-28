@@ -4,6 +4,7 @@ import type { Step } from './score'
 import type { Mark } from './scoreFiles'
 import { validFinger } from './scoreMarks'
 import { pianoKey } from './piano'
+import { maxHarmonicaTranspose } from './harmonicaShift'
 
 export { pianoKey }
 
@@ -25,11 +26,9 @@ export function bookmarkFlags(marks: Mark[]) {
 }
 export type BookmarkFlags = ReturnType<typeof bookmarkFlags>
 
-// The editor accepts ±24 semitones. Prefer preserving the key by moving
-// whole octaves, then find the smallest shift that fits every melody note.
-const shifts = [0, 12, -12, 24, -24]
-for (let i = 1; i < 24; i++) if (i !== 12) shifts.push(i, -i)
-export function playableShift(steps: Step[], playable: (midi: number) => boolean) {
+// Prefer an octave change from the current performance key, but keep the
+// resulting custom value within the range measured from the original key.
+export function playableShift(steps: Step[], playable: (midi: number) => boolean, current = 0) {
   const notes = [...new Set(steps.flatMap((s) => (s.midi === null ? [] : [s.midi])))]
   const checked = new Map<number, boolean>()
   function available(midi: number) {
@@ -37,6 +36,11 @@ export function playableShift(steps: Step[], playable: (midi: number) => boolean
     if (!checked.has(midi)) checked.set(midi, playable(midi))
     return checked.get(midi)
   }
+  const shifts = Array.from(
+    { length: 2 * maxHarmonicaTranspose + 1 },
+    (_, i) => i - maxHarmonicaTranspose - current,
+  )
+  shifts.sort((a, b) => Number(!!(a % 12)) - Number(!!(b % 12)) || Math.abs(a) - Math.abs(b) || b - a)
   return shifts.find((shift) => notes.every((midi) => available(midi + shift)))
 }
 

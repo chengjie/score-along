@@ -4,7 +4,7 @@ import { PianoKeys, Harmonica, PracticeNotes } from './musicIcons'
 import { ArrowUpRight, Volume2, Guitar } from '@lucide/vue'
 import { scoreFingerings, reedText, reference, label } from '../music'
 import { lookupNote, tonicName } from '../learning/encyclopedia'
-import { harmonicaOffset, performanceName, pitchName } from '../learning/notation'
+import { harmonicaOffset, soundingName as performancePitch, pitchName } from '../learning/notation'
 import { practiceSounds } from '../tones'
 import type { Step } from '../learning/score'
 import { positions, type Tuning } from '../learning/instruments'
@@ -18,6 +18,7 @@ const props = defineProps<{
   a4: number
   step?: Step
   tonicOctave?: 4 | 5
+  harpShift?: number
 }>()
 const emit = defineEmits<{
   listen: [hz: number]
@@ -34,13 +35,19 @@ const visibleFret = computed(() => positions(tuning.value).some((p) => p.midi ==
 const visibleKey = computed(() => !!pianoKey(props.target))
 const sound = computed(() => practiceSounds[instrument.value])
 const tonicOctave = computed(() => props.tonicOctave ?? 4)
-const offset = computed(() => harmonicaOffset(sound.value, tonicOctave.value))
+const offset = computed(() =>
+  sound.value === 'harmonica' && props.harpShift !== undefined
+    ? props.harpShift
+    : harmonicaOffset(sound.value, tonicOctave.value),
+)
 // A score supplies a written pitch. Standalone lookup and the virtual
 // instrument compare physical pitches, including the first-hole C4.
 const written = computed(() => (props.step ? props.target : props.target - offset.value))
 const note = computed(() => lookupNote(written.value, tonic.value, props.step, tonicOctave.value))
 const sounding = computed(() => written.value + offset.value)
-const soundingName = computed(() => performanceName(note.value.step.name, offset.value))
+const soundingName = computed(() =>
+  performancePitch(written.value, note.value.step.name, offset.value, note.value.step.fifths),
+)
 const reeds = computed(() => scoreFingerings(sounding.value, props.topD))
 const playable = computed(
   () => [reeds.value.length > 0, visibleKey.value, visibleFret.value][instrument.value],

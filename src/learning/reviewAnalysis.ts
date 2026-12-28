@@ -5,6 +5,11 @@ import type { Step } from './score'
 import { noteAdvice, scoreBreakdown } from './scoreFeedback'
 import { sameVocalSettings } from './vocalShift'
 
+export function harmonicaDifference(a = 0, b = 0) {
+  if (a === b) return ''
+  return (a - b) % 12 ? '口琴移调' : '口琴演奏音区'
+}
+
 export function mismatch(a: PracticeReview, b: PracticeReview): string {
   if (a.sheet !== b.sheet) return '曲谱不同'
   if (a.version !== b.version) return '谱本或声部不同'
@@ -15,9 +20,11 @@ export function mismatch(a: PracticeReview, b: PracticeReview): string {
   if (a.a4 !== b.a4) return '标准音不同'
   if (a.tolerance !== b.tolerance) return '音准容差不同'
   if (a.instrument === 'voice' && !sameVocalSettings(a, b)) return '人声音区或移调不同'
-  if (a.instrument === 'harmonica' && (a.harmonicaShift ?? 0) !== (b.harmonicaShift ?? 0))
-    return '口琴演奏音区不同'
-  if (a.instrument === 'harmonica' && a.topD !== b.topD) return '口琴末孔设置不同'
+  if (a.instrument === 'harmonica') {
+    const difference = harmonicaDifference(a.harmonicaShift, b.harmonicaShift)
+    if (difference) return difference + '不同'
+    if (a.topD !== b.topD) return '口琴末孔设置不同'
+  }
   return ''
 }
 
