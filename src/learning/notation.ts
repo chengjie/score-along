@@ -71,8 +71,11 @@ export function numbered(s: Step) {
 const values = [1, 2, 4, 8, 16, 32, 64, 128].flatMap((base) =>
   [0, 1, 2].map((dots) => ({ base, dots, length: (4 / base) * (2 - 1 / 2 ** dots) })),
 )
+function writtenQuarters(s: Step, length = s.length) {
+  return length * (s.tuplet === 3 ? 1.5 : 1)
+}
 export function duration(s: Step) {
-  const value = s.length * (s.tuplet === 3 ? 1.5 : 1)
+  const value = writtenQuarters(s)
   const best = values.reduce((a, b) =>
     Math.abs(a.length - value) <= Math.abs(b.length - value) ? a : b,
   )
@@ -101,12 +104,26 @@ export function writtenLength(length: number) {
   return '≈' + length.toPrecision(4)
 }
 
-export function figureRhythm(s: Step) {
-  const { base, dots, quantized } = duration(s)
-  const value = s.length * (s.tuplet === 3 ? 1.5 : 1)
+function extensionCount(s: Step) {
+  const value = writtenQuarters(s)
   const whole = Math.round(value)
-  if (whole >= 2 && whole <= 8 && Math.abs(whole - value) < 0.0001)
-    return { bars: 0, dots: 0, extra: whole - 1, override: '' }
+  return whole >= 2 && whole <= 8 && Math.abs(whole - value) < 0.0001 ? whole - 1 : 0
+}
+
+// Index the digit (0) and its dashes from the written onset, not the bar's
+// metronome pulses. The cursor can remain on the last note at the exact end.
+export function heldQuarter(s: Step, position: number) {
+  if (s.midi === null) return
+  const extra = extensionCount(s)
+  if (!extra) return
+  const elapsed = Math.max(0, position - s.start + 1e-9)
+  return Math.min(extra, Math.floor(writtenQuarters(s, elapsed)))
+}
+
+export function figureRhythm(s: Step) {
+  const extra = extensionCount(s)
+  if (extra) return { bars: 0, dots: 0, extra, override: '' }
+  const { base, dots, quantized } = duration(s)
   if (quantized || base < 4)
     return { bars: 0, dots: 0, extra: 0, override: writtenLength(s.length) + '♩' }
   return { bars: Math.log2(base / 4), dots, extra: 0, override: '' }

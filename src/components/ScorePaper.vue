@@ -14,6 +14,7 @@ import { zoomLevels, readingOffset, pageOffset, type LineBox } from '../learning
 const props = defineProps<{
   steps: Step[]
   current: number
+  holdBeat?: number
   countdown?: CountIn
   left: number
   right: number
@@ -377,6 +378,7 @@ onBeforeUnmount(() => {
             :errors="r.issues"
             :anchor="anchor === undefined ? undefined : anchor - r.start"
             :current="active === i ? current - r.start : -1"
+            :hold-beat="active === i ? holdBeat : undefined"
             :countdown="active === i ? countdown : undefined"
             :left="left - r.start"
             :right="right - r.start"

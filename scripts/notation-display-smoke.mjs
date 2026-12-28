@@ -73,11 +73,22 @@ export async function notationDisplaySmoke(page, click, shot) {
       rows.flatMap((row) => {
         const notes = [...row.querySelectorAll('button[data-note]')].map((b) => {
           const box = b.querySelector('.digit').getBoundingClientRect()
-          return { id: Number(b.dataset.note), x: box.left + box.width / 2 }
+          // Auto-page mode stacks multiple systems in the same SVG. Two
+          // unrelated digits may share x but never the numbered lane.
+          const lane = b.querySelector('.numbered').getBoundingClientRect()
+          return { id: Number(b.dataset.note), x: box.left + box.width / 2, lane }
         })
         return [...row.querySelectorAll('.vf-number-beams rect')].map((line) => {
           const box = line.getBoundingClientRect()
-          return notes.filter((n) => n.x > box.left && n.x < box.right).map((n) => n.id)
+          return notes
+            .filter(
+              (n) =>
+                n.x > box.left &&
+                n.x < box.right &&
+                box.top >= n.lane.top &&
+                box.bottom <= n.lane.bottom + 1,
+            )
+            .map((n) => n.id)
         })
       }),
     )
@@ -258,4 +269,161 @@ export async function notationDisplaySmoke(page, click, shot) {
   assert.equal(await note(0).locator('.high i').count(), 4)
   assert.match(await page.locator('.cursor .range-warning').innerText(), /高于口琴音域/)
   await geometry()
+
+  // Three complete 4/4 measures on one wide row. Use a single pitch so only
+  // duration, ties and bar placement distinguish the attacks.
+  await page.setViewportSize({ width: 1728, height: 1117 })
+  await load('四拍小节', [
+    n(4, 12).repeat(3) + n(4, 9) + n(4, 3),
+    n(4, 24, '<tie type="start"/>') + n(4, 6, '<tie type="stop"/>') + n(4, 6).repeat(3),
+    n(4, 24).repeat(2),
+  ])
+  for (const staff of [false, true]) {
+    await layer('五线谱').setChecked(staff)
+    await geometry()
+    assert.deepEqual(await beams(paper), [[3, 4], [4], [6, 7], [8, 9]])
+    assert.equal(await paper.locator('.vf-number-tie path').count(), 1)
+    const title = await note(11).getAttribute('title')
+    assert.match(title, /第 3–4 拍/)
+    assert.match(title, /2 ♩/)
+    const { notes, bars, staves } = await paper.locator('.paper').evaluate((row) => {
+      const center = (el) => {
+        const box = el.getBoundingClientRect()
+        return box.left + box.width / 2
+      }
+      const notes = Array.from(row.querySelectorAll('button[data-note]'), (button) => ({
+        x: center(button.querySelector('.digit')),
+        extensions: Array.from(button.querySelectorAll('.extend span'), center),
+      }))
+      const bars = Array.from(row.querySelectorAll('.vf-number-barlines path'), center).filter(
+        (x) => x > notes[0].x,
+      )
+      const staves = Array.from(
+        row.querySelectorAll('.vf-stave'),
+        (el) => el.getBoundingClientRect().right,
+      )
+      return { notes, bars, staves }
+    })
+    assert.equal(notes.length, 12)
+    assert.equal(bars.length, 3)
+    assert.equal(staves.length, staff ? 3 : 0)
+    for (const [i, last] of [4, 9, 11].entries()) {
+      assert(bars[i] > notes[last].x && bars[i] < (notes[last + 1]?.x ?? Infinity))
+      if (staff) assert(Math.abs(staves[i] - bars[i]) < 2, 'barline ' + (i + 1))
+    }
+    for (const i of [5, 10, 11]) {
+      const { x, extensions } = notes[i]
+      assert.equal(extensions.length, 1)
+      assert(extensions[0] > x + 24, 'half note ' + i + ' leaves room for the second beat')
+      assert(extensions[0] < (notes[i + 1]?.x ?? bars[2]))
+    }
+    await shot(staff ? 'notation-four-beats-together' : 'notation-four-beats-numbers')
+  }
+
+  // A dense, single 4/4 measure wraps to two systems. Only its last
+  // fragment has a closing barline; the line break is not a new measure.
+  await page.setViewportSize({ width: 940, height: 660 })
+  await load('跨行四拍', [n(4, 3).repeat(16)])
+  for (const staff of [false, true]) {
+    await layer('五线谱').setChecked(staff)
+    await geometry()
+    const rows = paper.locator('.paper-system')
+    assert((await rows.count()) > 1)
+    assert.equal(await paper.locator('.vf-number-barlines path').count(), 1)
+    assert.equal(await rows.last().locator('.vf-number-barlines path').count(), 1)
+    assert.match(await note(15).getAttribute('title'), /第 4 拍内/)
+  }
+
+  // The denser first phrase must not move bar 4 onto the next line. Each
+  // quarter on the top row has a digit or a continuation on the bottom.
+  await page.setViewportSize({ width: 1400, height: 900 })
+  const counts = [4, 4, 4, 2, 1, 2, 1, 1]
+  await load(
+    '四小节对齐',
+    counts.map((count) =>
+      (
+        '<note><pitch><step>A</step><octave>4</octave></pitch><duration>' +
+        48 / count +
+        '</duration></note>'
+      ).repeat(count),
+    ),
+  )
+  await page.getByLabel('跟谱对象', { exact: true }).selectOption('piano')
+  for (const name of ['五线谱', '简谱', '钢琴键位']) await layer(name).check()
+  await click('恢复谱面大小')
+
+  async function checkGrid() {
+    await ready()
+    assert(await paper.evaluate((el) => el.scrollWidth <= el.clientWidth + 2))
+    const rows = await paper.locator('.paper-system .paper').evaluateAll((systems) =>
+      systems.map((row) => {
+        const box = row.getBoundingClientRect()
+        const center = (el) => {
+          const r = el.getBoundingClientRect()
+          return r.left + r.width / 2
+        }
+        const heads = [...row.querySelectorAll('.vf-notehead path')]
+        const symbols = [...row.querySelectorAll('.digit,.extend span')]
+        const labels = [...row.querySelectorAll('.key-guide small')]
+        const overflow = [...heads, ...symbols, ...labels].some((el) => {
+          const r = el.getBoundingClientRect()
+          return (
+            r.left < box.left - 1 ||
+            r.right > box.right + 1 ||
+            r.top < box.top - 1 ||
+            r.bottom > box.bottom + 1
+          )
+        })
+        const overlaps = (items) =>
+          items.some(
+            (el, i) =>
+              i && el.getBoundingClientRect().left < items[i - 1].getBoundingClientRect().right - 1,
+          )
+        return {
+          clipped: overflow || overlaps(symbols) || overlaps(labels),
+          bars: [...row.querySelectorAll('.vf-number-barlines path')].map(center),
+          beats: symbols.map(center),
+          heads: heads.map(center),
+          digits: [...row.querySelectorAll('.digit')].map(center),
+          labels: labels.map(center),
+        }
+      }),
+    )
+    const aligned = (a, b) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 1)
+    assert.equal(
+      rows.flatMap((row) => row.heads).length,
+      counts.reduce((a, b) => a + b, 0),
+    )
+    assert.equal(rows.flatMap((row) => row.bars).length, counts.length)
+    for (const row of rows) {
+      assert(!row.clipped, 'symbols and key numbers must fit their system')
+      assert(aligned(row.heads, row.digits) && aligned(row.heads, row.labels), 'note columns')
+      assert.equal(row.beats.length, 4 * row.bars.length)
+      for (const [i, x] of row.bars.entries()) {
+        assert(row.beats[4 * i + 3] < x && x < (row.beats[4 * i + 4] ?? Infinity))
+      }
+    }
+    return rows
+  }
+  const rows = await checkGrid()
+  assert.deepEqual(
+    rows.map((row) => row.bars.length),
+    [4, 4],
+  )
+  // Exclude the first stave's clef and meter from width comparisons.
+  for (const { bars } of rows) {
+    const widths = bars.slice(1).map((x, i) => x - bars[i])
+    assert(Math.max(...widths) - Math.min(...widths) < 2, 'equal space for complete 4/4 bars')
+  }
+  for (const group of ['bars', 'beats']) {
+    for (const [i, x] of rows[0][group].entries())
+      assert(Math.abs(x - rows[1][group][i]) < 2, group + ' column ' + i)
+  }
+  await shot('notation-four-columns')
+  await page.setViewportSize({ width: 940, height: 660 })
+  await checkGrid()
+  await click('放大谱面')
+  await click('放大谱面')
+  await checkGrid()
+  await shot('notation-four-columns-zoom')
 }

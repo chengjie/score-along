@@ -10,6 +10,7 @@ import { computed, ref, shallowRef, watch, onBeforeUnmount, nextTick, defineAsyn
 import { atBeat, type Step } from '../learning/score'
 import { label, fingerings } from '../music'
 import { describeRhythm } from '../learning/describeRhythm'
+import { heldQuarter } from '../learning/notation'
 import { barAt, readCheckpoint, type Checkpoint } from '../learning/scoreSession'
 import {
   ChevronLeft,
@@ -505,6 +506,9 @@ const countdown = computed(() => {
 })
 // Keep the next note in view, but reserve its filled highlight for the actual entrance.
 const awaitingEntry = computed(() => beforeFirstTick.value || !!countdown.value || !!resting.value)
+const holdBeat = computed(() =>
+  awaitingEntry.value || !active.value ? undefined : heldQuarter(active.value, beat.value),
+)
 const rangeAdvice = computed(() => {
   const n = playableShift(steps.value, (midi) => fingerings(midi, props.topD).length > 0)
   if (n === undefined) return '在 ±24 个半音内找不到适合整首主旋律的移调量，可以分段调整音区。'
@@ -2321,6 +2325,7 @@ onBeforeUnmount(() => {
             :errors="paperMarks?.errors ?? {}"
             :steps="steps"
             :current="current"
+            :hold-beat="holdBeat"
             :countdown="countdown"
             :left="picking ? 0 : left"
             :right="picking ? steps.length - 1 : right"
@@ -2349,6 +2354,7 @@ onBeforeUnmount(() => {
                 :errors="paperMarks?.errors ?? {}"
                 :steps="steps"
                 :current="current"
+                :hold-beat="holdBeat"
                 :countdown="countdown"
                 :left="picking ? 0 : left"
                 :right="picking ? steps.length - 1 : right"

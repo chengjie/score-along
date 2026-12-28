@@ -107,4 +107,87 @@ export async function pianoGuideSmoke(page, click) {
   await click('暂停')
   const index = Number(await page.locator('.paper [aria-current=true]').getAttribute('data-note'))
   assert.equal(await active.getAttribute('data-midi'), String(21 + index))
+
+  await click('曲谱选项')
+  await field('选择 MusicXML').setInputFiles({
+    name: '长音分拍.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(
+      '<score-partwise><part><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+        note('C4', 4) +
+        '</measure><measure number="2">' +
+        note(null, 2) +
+        note('C4', 2) +
+        '</measure></part></score-partwise>',
+    ),
+  })
+  await page.locator('.score-title h2').filter({ hasText: '长音分拍' }).waitFor()
+  await field('跟谱速度').fill('120')
+
+  // Stop the audio clock within each beat so UI assertions never
+  // race the next animation frame. The earlier onset checks use real time.
+  const advance = (beat) =>
+    page.waitForFunction((beat) => {
+      if (
+        beat < 0
+          ? document.querySelector('.beat-label[data-phase=lead]')
+          : document.querySelector('.session progress').value >= beat + 0.25
+      )
+        return true
+      window.holdTime += 0.05
+    }, beat)
+  const check = async (index, slot, midi = ['60']) => {
+    const selected = page.locator('.stand .paper button[aria-current=true]')
+    assert.equal(await selected.getAttribute('data-note'), String(index))
+    assert.equal(await page.locator('.stand .paper .hold-beat').count(), slot === null ? 0 : 1)
+    if (slot !== null) {
+      const marks = selected.locator('.digit, .extend > span')
+      assert(
+        await marks.nth(slot).evaluate((el) => el.classList.contains('hold-beat')),
+        'sustain slot ' + slot,
+      )
+    }
+    assert.deepEqual(await active.evaluateAll((keys) => keys.map((k) => k.dataset.midi)), midi)
+  }
+  await page.evaluate(() => {
+    window.holdTime = 0
+    Object.defineProperty(AudioContext.prototype, 'currentTime', {
+      configurable: true,
+      get: () => window.holdTime,
+    })
+  })
+  try {
+    await check(0, 0)
+    await click('开始练习')
+    await advance(-1)
+    await check(0, null)
+    for (const beat of [0, 1, 2]) {
+      await advance(beat)
+      await check(0, beat)
+    }
+    await click('暂停')
+    await page.evaluate(() => {
+      window.holdTime += 1
+    })
+    await click('单行滚动')
+    await check(0, 2)
+    await click('继续练习')
+    await advance(3)
+    await check(0, 3)
+    for (const beat of [4, 5]) {
+      await advance(beat)
+      await check(1, null, [])
+    }
+    for (const beat of [6, 7]) {
+      await advance(beat)
+      await check(2, beat - 6)
+    }
+    await click('回到起点')
+    await check(0, 0)
+  } finally {
+    await page.evaluate(() => {
+      delete AudioContext.prototype.currentTime
+      delete window.holdTime
+    })
+  }
 }

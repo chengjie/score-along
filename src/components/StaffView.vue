@@ -29,9 +29,11 @@ import {
   Tuplet,
 } from 'vexflow/bravura'
 import type { Step } from '../learning/score'
-import { noteSpace, paperColumns, startsMeasure } from '../learning/paperRows'
+import { notePositions, noteSpace, paperColumns, startsMeasure } from '../learning/paperRows'
 import {
+  beatLabel,
   numberBeams,
+  sameMeasure,
   staffArcs,
   staffChunks,
   staffRhythm,
@@ -85,6 +87,7 @@ const props = defineProps<{
   practicePreview?: PracticePreview
   steps: Step[]
   current: number
+  holdBeat?: number
   countdown?: CountIn
   left: number
   right: number
@@ -176,6 +179,7 @@ type Anchor = {
   i: number
   size?: number
   markScale?: number
+  stride?: number
 }
 const positions = ref<Anchor[]>([])
 type MeasureBox = { first: number; last: number; x: number; y: number; width: number; height: number }
@@ -232,7 +236,8 @@ function noteLabel(i: number) {
   const role = practiceRole(i)
   return [
     title,
-    step.bar + ' 小节',
+    '第 ' + step.bar + ' 小节',
+    beatLabel(props.staffSteps ?? props.steps, props.staffSteps ? globalIndex(i) : i),
     writtenLength(step.length) + ' ♩',
     role === 'target' ? '专项练习目标' : role === 'context' ? '练习前后文' : '',
     step.tieIn ? '保持延音' : step.tieOut ? '延音开始' : '',
@@ -267,32 +272,43 @@ const figures = computed(() =>
   ),
 )
 
-// VexFlow normally justifies the music alone. A practice score must also
-// accommodate the numbers and fingering beneath each note, including rests.
-function justify(notes: StaveNote[], group: number[], stave: Stave) {
-  const spaces = notes.map((n, k) => {
-    n.setStave(stave)
-    const s = props.steps[group[k]]
-    const half = noteSpace(s, lines.value) / 2
-    const m = n.getMetrics()
-    const head = n.getGlyphWidth() / 2 + 3
-    return {
-      left: Math.max(half, head + m.modLeftPx + m.leftDisplacedHeadPx),
-      right: Math.max(half, head + m.modRightPx + m.rightDisplacedHeadPx),
-      weight: Math.sqrt(s.length),
+// Staff and numbered-only readers use the same onset spacing. VexFlow
+// supplies extra clearance for accidentals and displaced chord heads.
+function placeNotes(
+  group: number[],
+  left: number,
+  width: number,
+  staff?: { notes: StaveNote[]; stave: Stave },
+) {
+  const reader = props.rowMode || props.singleReader
+  const spaces = group.map((i, k) => {
+    const step = props.steps[i]
+    // The row fitter reserves a comfortable label width. Use its spare
+    // padding locally before shifting an earlier beat to fit a subdivision.
+    const half = noteSpace(step, lines.value) / 2 - (reader && lines.value[2] ? 4 : 0)
+    const extra = lines.value[1] ? figures.value[i].extra : 0
+    const space = { left: extra ? Math.min(24, half) : half, right: half, length: step.length, extra }
+    if (staff) {
+      const n = staff.notes[k]
+      n.setStave(staff.stave)
+      const m = n.getMetrics()
+      const head = n.getGlyphWidth() / 2 + 3
+      space.left = Math.max(space.left, head + m.modLeftPx + m.leftDisplacedHeadPx)
+      space.right = Math.max(space.right, head + m.modRightPx + m.rightDisplacedHeadPx)
     }
+    return space
   })
-  let x = stave.getNoteStartX()
-  const room = stave.getNoteEndX() - x - 2
-  const minimum = spaces.reduce((sum, s) => sum + s.left + s.right, 0)
-  const scale = Math.min(1, room / minimum)
-  const spare = Math.max(0, room - minimum) / spaces.reduce((sum, s) => sum + s.weight, 0)
-  notes.forEach((n, k) => {
-    const { left, right, weight } = spaces[k]
-    const center = (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2
-    const tick = n.checkTickContext()
-    tick.setX(tick.getX() + x + left * scale + (weight * spare) / 2 - center)
-    x += (left + right) * scale + weight * spare
+  const first = props.steps[group[0]]
+  const beatUnit =
+    reader && (group.length > 1 || first.midi !== null || spaces[0].extra) ? first.unit : undefined
+  return notePositions(spaces, width, beatUnit).map(({ x, stride }, k) => {
+    const n = staff?.notes[k]
+    if (n) {
+      const center = (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2
+      const tick = n.checkTickContext()
+      tick.setX(tick.getX() + left + x - center)
+    }
+    return { i: group[k], x: left + x, stride }
   })
 }
 
@@ -353,6 +369,26 @@ function openingWidth(group: number[]) {
   return space + 76 + 11 * (cancel + Math.abs(after))
 }
 
+function makeStave(group: number[], prior: Step | undefined, width: number) {
+  const s = props.steps[group[0]]
+  const clef = s.clef ?? 'treble'
+  const f = s.fifths ?? 0
+  const insetX = prior ? 0 : 4
+  const stave = new Stave(insetX, 0, width - insetX)
+  const { cancel, continued } = spelling(group[0])
+  if (continued && prior) stave.setBegBarType(Barline.type.NONE)
+  if (spelling(group.at(-1)!).continues) stave.setEndBarType(Barline.type.NONE)
+  if (!prior || (prior.clef ?? 'treble') !== clef) stave.addClef(clef)
+  else stave.setClefLines(clef)
+  if (!props.isolated) {
+    if (!prior || (prior.fifths ?? 0) !== f || prior.clef !== s.clef)
+      stave.addKeySignature(signature[7 + f], cancel ? signature[7 + cancel] : undefined)
+    if (!prior || prior.beats !== s.beats || prior.unit !== s.unit)
+      stave.addTimeSignature((s.beats ?? 4) + '/' + 4 / s.unit)
+  }
+  return stave
+}
+
 function paint() {
   if (!draw.value) return
   draw.value.replaceChildren()
@@ -368,35 +404,53 @@ function paint() {
   const paperLayout = props.rowMode || (props.singleReader && horizontal)
   const available = width.value - (props.rowMode ? 6 : 8)
   const column = horizontal && visible.value.length > 1 ? Math.floor(available / 2) : available
-  const sizes = paperLayout
-    ? paperColumns(props.steps, visible.value, available, lines.value, openingWidth(visible.value[0]))
-    : visible.value.map((g, j) => {
-        if (props.isolated) return 164
-        const first = props.steps[g[0]]
-        const prior = horizontal && j > 0 ? props.steps[g[0] - 1] : undefined
-        const signatureSpace =
-          !prior || prior.clef !== first.clef || prior.fifths !== first.fifths
-            ? 110 + 11 * (Math.abs(first.fifths ?? 0) + Math.abs(prior?.fifths ?? 0))
-            : 64
-        return Math.max(
-          column,
-          prior ? 0 : openingWidth(g),
-          signatureSpace +
-            g.reduce((total, i) => total + Math.max(52, noteSpace(props.steps[i], lines.value)), 0),
-        )
-      })
-  const span = horizontal ? sizes.reduce((a, b) => a + b, 0) : Math.max(...sizes)
-  const w = props.rowMode ? available : span
-  const fit = props.rowMode ? Math.min(1, w / span) : 1
-  const renderer = new Renderer(draw.value, Renderer.Backends.SVG)
-  renderer.resize(w + 6, 200)
-  const ctx = renderer.getContext()
   warning.value = ''
-  let y = 0
   try {
+    // Measure the actual clef, key cancellations and meter, including at
+    // a change mid-system. Reuse each stave when drawing the final widths.
+    const staves =
+      paperLayout && lines.value[0]
+        ? visible.value.map((group, j) =>
+            makeStave(group, j ? props.steps[group[0] - 1] : undefined, available),
+          )
+        : undefined
+    const headers = staves?.map(
+      (stave) => Math.max(5, stave.getNoteStartX()) + available - stave.getNoteEndX() + 2,
+    )
+    const sizes = paperLayout
+      ? paperColumns(
+          props.steps,
+          visible.value,
+          available,
+          lines.value,
+          openingWidth(visible.value[0]),
+          headers,
+        )
+      : visible.value.map((g, j) => {
+          if (props.isolated) return 164
+          const first = props.steps[g[0]]
+          const prior = horizontal && j > 0 ? props.steps[g[0] - 1] : undefined
+          const signatureSpace =
+            !prior || prior.clef !== first.clef || prior.fifths !== first.fifths
+              ? 110 + 11 * (Math.abs(first.fifths ?? 0) + Math.abs(prior?.fifths ?? 0))
+              : 64
+          return Math.max(
+            column,
+            prior ? 0 : openingWidth(g),
+            signatureSpace +
+              g.reduce((total, i) => total + Math.max(52, noteSpace(props.steps[i], lines.value)), 0),
+          )
+        })
+    const span = horizontal ? sizes.reduce((a, b) => a + b, 0) : Math.max(...sizes)
+    const w = props.rowMode ? available : span
+    const fit = props.rowMode ? Math.min(1, w / span) : 1
+    const renderer = new Renderer(draw.value, Renderer.Backends.SVG)
+    renderer.resize(w + 6, 200)
+    const ctx = renderer.getContext()
+    let y = 0
     const systems = horizontal ? [visible.value] : visible.value.map((g) => [g])
     for (const [row, groups] of systems.entries()) {
-      const anchors: { x: number; i: number }[] = []
+      const anchors: { x: number; i: number; stride?: number }[] = []
       const reductions: ReturnType<typeof numberBeams> = []
       // Only annotated systems reserve a lane between measure labels and
       // the engraving. Never cover a ledger line, breath mark or fingering.
@@ -441,8 +495,7 @@ function paint() {
       for (const [j, group] of groups.entries()) {
         const s = props.steps[group[0]],
           clef = s.clef ?? 'treble',
-          barWidth = sizes[horizontal ? j : row],
-          f = s.fifths ?? 0
+          barWidth = sizes[horizontal ? j : row]
         const rhythm = props.staffSteps
           ? staffRhythm(props.staffSteps, group.map(globalIndex))
           : staffRhythm(props.steps, group)
@@ -452,34 +505,11 @@ function paint() {
             reductions.push({ first: start + first, last: start + last, level })
         }
         if (!lines.value[0]) {
-          // Keep a minimum click width. Give held notes extra horizontal space,
-          // just as the engraved stave does when captions are enabled.
-          const min = group.map((i) => noteSpace(props.steps[i], lines.value))
-          const sum = min.reduce((a, b) => a + b, 0)
-          const scale = Math.min(1, barWidth / sum)
-          const weights = group.map((i) => Math.sqrt(props.steps[i].length))
-          const spare = Math.max(0, barWidth - sum) / weights.reduce((a, b) => a + b, 0)
-          let start = x
-          for (const [index, i] of group.entries()) {
-            const size = min[index] * scale + weights[index] * spare
-            anchors.push({ x: start + size / 2, i })
-            start += size
-          }
+          anchors.push(...placeNotes(group, x, barWidth))
         } else {
           const prior = j > 0 ? props.steps[group[0] - 1] : undefined
-          const insetX = prior ? 0 : 4
-          const stave = new Stave(x + insetX, 0, barWidth - insetX)
-          const { cancel, continued } = spelling(group[0])
-          if (continued && prior) stave.setBegBarType(Barline.type.NONE)
-          if (spelling(group.at(-1)!).continues) stave.setEndBarType(Barline.type.NONE)
-          if (!prior || (prior.clef ?? 'treble') !== clef) stave.addClef(clef)
-          else stave.setClefLines(clef)
-          if (!props.isolated) {
-            if (!prior || (prior.fifths ?? 0) !== f || prior.clef !== s.clef)
-              stave.addKeySignature(signature[7 + f], cancel ? signature[7 + cancel] : undefined)
-            if (!prior || prior.beats !== s.beats || prior.unit !== s.unit)
-              stave.addTimeSignature((s.beats ?? 4) + '/' + 4 / s.unit)
-          }
+          const stave = staves?.[j] ?? makeStave(group, prior, barWidth)
+          stave.setX(x + (prior ? 0 : 4)).setWidth(barWidth - (prior ? 0 : 4))
           stave.setNoteStartX(Math.max(x + (paperLayout ? 5 : 18), stave.getNoteStartX()))
           stave.setContext(ctx).draw()
           const notes = group.map((i) => {
@@ -519,7 +549,10 @@ function paint() {
           }
           const voice = new Voice().setMode(Voice.Mode.SOFT).addTickables(notes)
           new Formatter().joinVoices([voice]).formatToStave([voice], stave)
-          if (!props.isolated) justify(notes, group, stave)
+          const left = stave.getNoteStartX()
+          const placed = props.isolated
+            ? []
+            : placeNotes(group, left, stave.getNoteEndX() - left - 2, { notes, stave })
           voice.draw(ctx, stave)
           for (const b of beams) b.setContext(ctx).draw()
           for (const t of tuples) {
@@ -529,7 +562,11 @@ function paint() {
           }
           notes.forEach((n, k) => {
             const i = group[k]
-            anchors.push({ x: (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2, i })
+            anchors.push({
+              x: (n.getNoteHeadBeginX() + n.getNoteHeadEndX()) / 2,
+              i,
+              stride: placed[k]?.stride,
+            })
             chords.push({ note: n, main: spelling(i).main })
           })
         }
@@ -556,7 +593,11 @@ function paint() {
         'transform',
         'translate(0 ' + (y + header + markHeight + inset - bounds.y * fit) + ') scale(' + fit + ')',
       )
-      if (fit < 1) for (const point of anchors) point.x *= fit
+      if (fit < 1)
+        for (const point of anchors) {
+          point.x *= fit
+          if (point.stride) point.stride = Math.max(14, point.stride * fit)
+        }
       const indices = anchors.map((p) => p.i)
       // Keep the numbered layer complete in combined view and on printed sheets.
       const showSigns = lines.value[1] || !lines.value[0]
@@ -655,15 +696,22 @@ function paint() {
       }
       if (captionHeight && horizontal) {
         let split = 0
-        ctx.setStrokeStyle('#d9d5d0').setLineWidth(1)
-        for (const [index, size] of sizes.slice(0, -1).entries()) {
-          split += size * fit
-          if (props.steps[groups[index + 1][0]].offset > 0) continue
+        ctx.openGroup('number-barlines')
+        ctx.setStrokeStyle(lines.value[1] ? '#908e99' : '#d9d5d0').setLineWidth(1)
+        for (const [index, group] of groups.entries()) {
+          split += sizes[index] * fit
+          const last = group.at(-1)!
+          const next = props.staffSteps
+            ? props.staffSteps[globalIndex(last) + 1]
+            : props.steps[last + 1]
+          // No false closing barline at a system wrap or mid-measure clef change.
+          if (sameMeasure(props.steps[last], next)) continue
           ctx.beginPath()
           ctx.moveTo(split, y + header + pad + 1)
           ctx.lineTo(split, y + header + pad + captionHeight - 2)
           ctx.stroke()
         }
+        ctx.closeGroup()
       }
       const height = header + pad + captionHeight
       if (props.rowMode || props.singleReader) {
@@ -709,7 +757,13 @@ function center() {
     previewNote.value === undefined
       ? undefined
       : positions.value.find((v) => v.i === props.practicePreview?.targetRight)
-  const right = end && end.top === p.top && end.x - p.x + 48 <= el.clientWidth ? end.x : p.x
+  // Frame the entire hold at its onset so the reader stays still as each
+  // dash lights up. Leave the tools' phrase preview in control when open.
+  const tail =
+    props.singleReader && previewNote.value === undefined && p.stride
+      ? p.stride * (figures.value[p.i]?.extra ?? 0)
+      : 0
+  const right = end && end.top === p.top && end.x - p.x + 48 <= el.clientWidth ? end.x : p.x + tail
   // Keep a visible note still while tapping or following a phrase.
   if (p.x < el.scrollLeft + 24 || right > el.scrollLeft + el.clientWidth - 24)
     el.scrollLeft = Math.max(0, p.x - el.clientWidth * 0.38, right + 24 - el.clientWidth)
@@ -848,12 +902,13 @@ onBeforeUnmount(() => observer.disconnect())
         :box="startBar"
       />
       <button
-        v-for="{ x, top, pad, i, size, markScale, baseline, numbers, signsHeight } in targets"
+        v-for="{ x, top, pad, i, size, markScale, baseline, numbers, signsHeight, stride } in targets"
         :key="i"
         :style="{
           left: x + 'px',
           width: size ? size + 'px' : undefined,
           '--tab-scale': size ? Math.min(1, size / 48) : undefined,
+          '--hold-step': stride ? stride + 'px' : undefined,
           '--number-scale': size ? Math.min(1, size / 36) : undefined,
           top: top + 'px',
           paddingTop: pad + 'px',
@@ -914,6 +969,7 @@ onBeforeUnmount(() => observer.disconnect())
             :bars="k === figures[i].tones.length - 1 ? figures[i].bars : 0"
             :dots="k === figures[i].tones.length - 1 ? figures[i].dots : 0"
             :extra="k === figures[i].tones.length - 1 ? figures[i].extra : 0"
+            :hold-beat="i === current && k === figures[i].tones.length - 1 ? holdBeat : undefined"
             :override="k === figures[i].tones.length - 1 ? figures[i].override : ''"
           />
         </span>
