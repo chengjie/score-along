@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Guitar, Grid3x3 } from '@lucide/vue'
 import FretSkills from './FretSkills.vue'
 import { positions, chords, type Tuning } from '../learning/instruments'
 import { GUITAR_TUNINGS } from '../utils/guitarTunings'
@@ -11,7 +12,7 @@ const shape = ref(0)
 </script>
 <template>
   <section class="panel lesson" id="special">
-    <h2>空弦调音</h2>
+    <h2><Guitar :size="19" />空弦调音</h2>
     <p>选择一根弦并开启麦克风，一次拨响一根弦。上方音准表显示偏差。</p>
     <div class="sources">
       <button
@@ -25,7 +26,7 @@ const shape = ref(0)
     </div>
   </section>
   <section class="panel lesson">
-    <h2>和弦图与换把</h2>
+    <h2><Grid3x3 :size="19" />和弦图与换把</h2>
     <template v-if="tuning === 'standard'">
       <div class="sources">
         <button v-for="(c, i) in chords" :key="i" :aria-pressed="i === shape" @click="shape = i">
@@ -43,7 +44,7 @@ const shape = ref(0)
             v-for="i in 5"
             :key="i"
             :d="'M26 ' + (3 + i * 25) + 'h120'"
-            stroke="#799088"
+            stroke="var(--muted)"
             :stroke-width="i === 1 ? 4 : 1"
           />
           <g
@@ -51,9 +52,9 @@ const shape = ref(0)
             :key="i"
             :transform="'translate(' + (26 + i * 24) + ' 0)'"
           >
-            <path d="M0 28V128" stroke="#74917e" />
-            <circle v-if="f > 0" :cy="15 + 25 * f" r="8" fill="#175a4a" />
-            <text v-else y="18" text-anchor="middle">{{ f === 0 ? '○' : '×' }}</text>
+            <path d="M0 28V128" stroke="var(--muted)" />
+            <circle v-if="f > 0" :cy="15 + 25 * f" r="8" fill="var(--green)" />
+            <text v-else fill="var(--ink)" y="18" text-anchor="middle">{{ f === 0 ? '○' : '×' }}</text>
           </g>
         </svg>
         <div>

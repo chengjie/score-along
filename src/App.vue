@@ -18,19 +18,21 @@ import {
   Maximize2,
   Minimize2,
   CircleHelp,
-  Music,
-  Library,
-  Piano,
-  SlidersHorizontal,
-  BookOpen,
-  MicVocal,
   Mic,
   MicOff,
   X,
   ArrowLeft,
   AudioWaveform,
-  Metronome,
 } from '@lucide/vue'
+import {
+  Metronome,
+  ScoreBooks,
+  PracticeNotes,
+  VoiceMic,
+  PianoKeys,
+  MusicBook,
+  MixerSliders,
+} from './components/musicIcons'
 import './studio.css'
 import { useAudio } from './audio'
 import { useInstrumentKeys } from './useInstrumentKeys'
@@ -66,12 +68,12 @@ const MetronomeTool = defineAsyncComponent(() => import('./components/MetronomeT
 const Composer = defineAsyncComponent(() => import('./components/Composer.vue'))
 
 const menus = [
-  { id: 'library', name: '我的曲谱', icon: Library },
-  { id: 'score', name: '演奏练习', icon: Music },
-  { id: 'vocal', name: '歌唱练习', icon: MicVocal },
-  { id: 'play', name: '虚拟乐器', icon: Piano },
-  { id: 'learn', name: '乐理百科', icon: BookOpen },
-  { id: 'settings', name: '偏好设置', icon: SlidersHorizontal },
+  { id: 'library', name: '我的曲谱', icon: ScoreBooks },
+  { id: 'score', name: '演奏练习', icon: PracticeNotes },
+  { id: 'vocal', name: '歌唱练习', icon: VoiceMic },
+  { id: 'play', name: '虚拟乐器', icon: PianoKeys },
+  { id: 'learn', name: '乐理百科', icon: MusicBook },
+  { id: 'settings', name: '偏好设置', icon: MixerSliders },
 ] as const
 type Page = (typeof menus)[number]['id'] | 'record' | 'capture' | 'compose'
 const page = ref<Page>('library')
@@ -578,15 +580,16 @@ onBeforeUnmount(() => {
       </button>
 
       <nav aria-label="工作区">
-        <button
-          v-for="m in menus.slice(0, 5)"
-          :key="m.id"
-          :aria-current="m.id === active ? 'page' : undefined"
-          :class="{ active: m.id === active }"
-          @click="visit(m.id)"
-        >
-          <component :is="m.icon" />{{ m.name }}
-        </button>
+        <template v-for="(m, i) in menus.slice(0, 5)" :key="m.id">
+          <span v-if="i === 0 || i === 3" class="nav-label">{{ i ? '音乐工具' : '练习空间' }}</span>
+          <button
+            :aria-current="m.id === active ? 'page' : undefined"
+            :class="{ active: m.id === active }"
+            @click="visit(m.id)"
+          >
+            <component :is="m.icon" />{{ m.name }}
+          </button>
+        </template>
         <button
           aria-label="独立节拍器"
           aria-haspopup="dialog"
@@ -613,7 +616,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <button class="settings" :class="{ active: active === 'settings' }" @click="visit('settings')">
-        <SlidersHorizontal />偏好设置<small v-if="feed?.version">有更新</small>
+        <MixerSliders />偏好设置<small v-if="feed?.version">有更新</small>
       </button>
     </aside>
     <main>
@@ -850,16 +853,6 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
-.shell nav {
-  margin-top: 24px;
-  gap: 6px;
-}
-.shell nav button {
-  min-height: 40px;
-}
-.shell nav button:nth-child(4) {
-  margin-top: 16px;
-}
 .shell.composing main {
   padding: 0 clamp(14px, 1.7vw, 28px) 12px;
   overflow: hidden;
@@ -893,8 +886,8 @@ onBeforeUnmount(() => {
   z-index: 999;
   display: grid;
   place-items: center;
-  background: #174c41ed;
-  color: white;
+  background: var(--glass);
+  color: var(--ink);
   font-size: 18px;
 }
 </style>

@@ -1,32 +1,66 @@
 /* The desktop WebView occupies the entire NSWindow, including its title area. */
 @media screen {
   :root {
-    --desk: #f5f5fa;
-    --sidebar: #ebebf3;
-    --glass: #f5f5faf5;
-    --green: #5c40b3;
-    --ink: #222237;
-    --muted: #66647c;
-    --sea: #ece7ff;
-    --line: #dedde8;
-    --surface: #efeff6;
-    --accent: #7256dd;
+    --desk: #f6f6fa;
+    --sidebar: #efeff6;
+    --glass: #f6f6faf2;
+    --ink: #202035;
+    --muted: #65657c;
+    --line: #dedeea;
+    --surface: #f0f0f6;
     --panel: #fff;
+    --field: #f9f9fc;
+    --green: #6341c7;
+    --accent: #7753dc;
+    --on-primary: #fff;
     --metro-on: #fff;
+    --sea: #eee9ff;
+    --lime: #96f1d3;
+    --success: #14715b;
+    --danger: #b53252;
+    --hover: #e6e6f0;
+    --radius: 14px;
+    --control-radius: 8px;
+    --control-height: 34px;
+    --focus: 2px solid var(--accent);
+    --shadow-sm: 0 1px 2px #24204609, 0 3px 10px #24204604;
   }
   :root[data-theme='night'] {
-    --desk: #101015;
-    --glass: #101015f5;
-    --sidebar: #17171f;
-    --accent: #b9a3ff;
+    --desk: #111117;
+    --glass: #111117f2;
+    --sidebar: #191920;
+    --ink: #f3f2fa;
+    --muted: #ababbe;
+    --line: #363641;
+    --surface: #2b2b36;
+    --panel: #202029;
+    --field: #282832;
+    --green: #bdaaff;
+    --accent: #ac96ff;
+    --on-primary: #231842;
     --metro-on: #251940;
+    --sea: #3a3058;
+    --success: #80dec4;
+    --danger: #ff9aae;
+    --hover: #393943;
+    --shadow-sm: 0 2px 5px #05040e18, inset 0 1px #ffffff04;
+  }
+  @media (prefers-contrast: more) {
+    :root {
+      --line: #8d8d9f;
+      --muted: #424255;
+    }
+    :root[data-theme='night'] {
+      --line: #818195;
+      --muted: #d5d5e5;
+    }
   }
   .shell {
-    --gutter: clamp(24px, 3vw, 58px);
-    --toolbar: clamp(66px, 9.2vh, 86px);
+    --gutter: clamp(22px, 2.65vw, 46px);
+    --toolbar: clamp(64px, 9vh, 82px);
     background: var(--desk);
     color: var(--ink);
-    grid-template-columns: clamp(188px, 18vw, 232px) minmax(0, 1fr);
+    grid-template-columns: clamp(188px, 17.5vw, 228px) minmax(0, 1fr);
   }
   .shell.folded {
     grid-template-columns: 1fr;
@@ -76,7 +110,7 @@
     line-height: 1.05;
     padding: 0;
     gap: 6px;
-    margin-left: -3px;
+    margin-left: -2px;
     pointer-events: none;
   }
   .mast .brand-icon {
@@ -95,92 +129,76 @@
     letter-spacing: 0.25em;
   }
   .shell .searchLaunch {
-    margin: 20px 2px 0;
-    border-radius: 10px;
-    background: var(--surface);
+    margin: 20px 0 0;
+    border-radius: var(--control-radius);
+    background: var(--field);
     border-color: var(--line);
     min-height: 34px;
     font-weight: 450;
   }
   .searchLaunch kbd {
-    background: transparent;
+    background: var(--surface);
     box-shadow: none;
-    border: 0;
-    padding: 0;
+    border: 1px solid var(--line);
+    padding: 1px 4px;
     color: inherit;
   }
-  .shell .levelSwitch {
-    align-self: stretch;
-    margin: 14px 12px 9px;
-    justify-content: space-between;
-    font-size: 11px;
-    letter-spacing: 0.08em;
-  }
   .shell nav {
-    gap: clamp(2px, 0.45vh, 5px);
+    gap: 4px;
+  }
+  .nav-label {
+    margin: clamp(17px, 3vh, 30px) 13px 5px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 520;
+    letter-spacing: 0.06em;
   }
   .shell nav button,
   .shell .settings {
-    font-weight: 490;
-    height: clamp(33px, 4.65vh, 43px);
+    font-size: 14px;
+    font-weight: 500;
+    height: clamp(38px, 5vh, 44px);
     border-radius: 10px;
     gap: 12px;
-  }
-  /* The native title area takes an extra 33px above the eleven workspaces. */
-  .shell.desktop nav button {
-    height: clamp(33px, 7vh - 22px, 43px);
+    color: color-mix(in srgb, var(--ink) 78%, var(--muted));
   }
   .shell nav svg,
   .shell .settings svg {
-    width: 18px;
-    height: 18px;
-    stroke-width: 1.75;
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
   }
   .shell nav button:hover,
   .shell .settings:hover {
-    background: var(--surface);
+    background: var(--hover);
   }
   .shell nav button.active,
   .shell .settings.active {
-    background: var(--sea);
-    color: var(--green);
-    font-weight: 650;
+    background: #6544cf;
+    color: white;
+    font-weight: 620;
+    box-shadow:
+      inset 0 1px #ffffff29,
+      0 2px 5px #46299e22;
   }
   .shell nav .active svg,
-  .shell .settings.active svg {
+  .shell .settings.active svg,
+  .shell .settings.active small {
     color: inherit;
   }
-  [data-theme='night'] .shell :is(nav button.active, .settings.active) {
-    background: linear-gradient(105deg, #46386d, #302849);
-    color: #e2d7ff;
-    box-shadow: inset 0 0 0 1px #a588ff24;
+  .shell .settings:has(small) {
+    gap: 7px;
+    padding-inline: 11px;
+    white-space: nowrap;
   }
-  .shell nav .active:after {
+  .settings small {
     margin-left: auto;
-    content: '';
-    width: 5px;
-    height: 5px;
-    border-radius: 100%;
-    background: var(--accent);
-    box-shadow: 0 0 10px var(--accent);
-  }
-  .shell nav .active:has(small)::after {
-    display: none;
-  }
-  .shell .week {
-    border-color: var(--line);
-    padding-inline: 9px;
-    margin: 12px 0 2px;
-  }
-  .shell .week > div:first-child {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .week .days {
-    margin-top: 11px;
+    font-size: 11px;
   }
   .shell .dock {
-    margin: 5px 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    margin: 6px 0;
   }
   .shell main {
     padding: 0 var(--gutter) 18px;
@@ -195,7 +213,7 @@
     -webkit-backdrop-filter: blur(24px);
     backdrop-filter: blur(24px);
     max-width: none;
-    margin: 0 calc(-1 * var(--gutter)) 14px;
+    margin: 0 calc(-1 * var(--gutter)) 6px;
     padding-inline: max(var(--gutter), calc((100% + 2 * var(--gutter) - 1160px) / 2));
     min-height: var(--toolbar);
     height: auto;
@@ -205,7 +223,7 @@
   }
   .pageName h1 {
     font-size: clamp(21px, 1.93vw, 27px);
-    letter-spacing: -0.05em;
+    letter-spacing: -0.025em;
     font-weight: 680;
   }
   .input-tools {
@@ -227,12 +245,12 @@
     font-weight: 500;
   }
   .shell .input-tools .mic {
-    border-radius: 11px;
-    background: #d5c5ff;
+    border-radius: var(--control-radius);
+    background: var(--green);
     height: 36px;
-    color: #1b2612;
+    color: var(--on-primary);
     font-weight: 650;
-    box-shadow: 0 3px 20px #cfff8610;
+    box-shadow: var(--shadow-sm);
   }
   .shell .input-tools .mic:hover {
     filter: brightness(1.07);
@@ -273,7 +291,7 @@
     color: var(--ink);
   }
   .shell .panel {
-    border-radius: 18px;
+    border-radius: var(--radius);
   }
   @media (max-width: 1080px) {
     .shell .input-tools {
@@ -310,9 +328,6 @@
     }
     .shell .searchLaunch {
       margin-top: 12px;
-    }
-    .shell .levelSwitch {
-      margin-block: 11px 8px;
     }
     .shell main > header {
       margin-bottom: 6px;
@@ -367,7 +382,7 @@
   .shell .instrument {
     --ray: #baaaff;
     overflow: hidden;
-    border-radius: 21px;
+    border-radius: var(--radius);
   }
   .shell .instrument.inhale {
     --ray: #ffb491;

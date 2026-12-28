@@ -27,10 +27,10 @@ function change(event: Event) {
   gap: 6px;
   padding-left: 12px;
   height: 36px;
-  border-radius: 18px;
-  border: 1px solid #cfddd4;
-  background: #fff;
-  color: #446659;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -40,9 +40,9 @@ function change(event: Event) {
   outline: none;
   padding: 0 28px 0 3px;
   height: 100%;
-  color: #174c41;
+  color: var(--ink);
   font-weight: 600;
-  border-radius: 18px;
+  border-radius: var(--control-radius);
 }
 .tone-picker svg:last-child {
   position: absolute;
@@ -50,7 +50,8 @@ function change(event: Event) {
   pointer-events: none;
 }
 .tone-picker:focus-within {
-  outline: 3px solid #da9b47;
+  outline: var(--focus);
+  outline-offset: 2px;
 }
 .tone-picker:hover {
   border-color: var(--green);

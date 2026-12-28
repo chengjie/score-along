@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { vReference } from '../referencePress'
-import { Volume2, Repeat2 } from '@lucide/vue'
+import { AudioLines, Check, Disc3, Repeat2, Volume2 } from '@lucide/vue'
 import { toneLabels, renderTone, type Tone } from '../tones'
 import previews from '../samplePreviews.json'
 import { levels } from '../samples'
@@ -26,7 +26,7 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
 <template>
   <section class="panel lesson tones">
     <div class="row">
-      <h2>试听音色</h2>
+      <h2><AudioLines :size="18" />试听音色</h2>
       <div class="dynamics" role="group" aria-label="试听力度">
         <button
           v-for="(title, key) in levels"
@@ -49,7 +49,10 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
         :aria-pressed="toneChoice === 'auto'"
         @click="toneChoice = 'auto'"
       >
-        <span>自动跟随<Repeat2 :size="17" /></span><small>按练习乐器切换</small>
+        <span
+          >自动跟随<Check v-if="toneChoice === 'auto'" :size="16" /><Repeat2 v-else :size="16"
+        /></span>
+        <small>按练习乐器切换</small>
       </button>
       <button
         v-for="{ id, bars } in tones"
@@ -58,10 +61,12 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
         :aria-label="'试听并使用' + toneLabels[id]"
         v-reference="() => pick(id)"
       >
-        <span
-          >{{ toneLabels[id] }}<Volume2 :size="16" :class="{ live: playing && toneChoice === id }"
-        /></span>
-        <svg viewBox="0 0 144 28" preserveAspectRatio="none" aria-hidden="true">
+        <span>
+          {{ toneLabels[id] }}
+          <Check v-if="toneChoice === id && !playing" :size="16" />
+          <Volume2 v-else :size="16" :class="{ live: playing && toneChoice === id }" />
+        </span>
+        <svg class="wave" viewBox="0 0 144 28" preserveAspectRatio="none" aria-hidden="true">
           <path
             v-for="(a, i) in bars"
             :key="i"
@@ -74,6 +79,7 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
       </button>
     </div>
     <div class="origin" role="status">
+      <Disc3 :size="15" />
       {{
         playing && playbackInfo
           ? playbackInfo
@@ -87,73 +93,92 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
   </section>
 </template>
 <style scoped>
-.tones p {
-  margin: 10px 0 16px;
-  font-size: 13px;
+.tones .row {
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.origin {
-  margin-top: 13px;
-  color: #557468;
+.tones .origin {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  color: var(--muted);
   font-size: 12px;
-}
-.follow small {
-  line-height: 28px;
-  font-size: 12px;
-  text-align: left;
-  opacity: 0.85;
 }
 .dynamics {
   display: flex;
   padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  color: var(--green);
+  border-radius: var(--control-radius);
+  background: var(--surface);
 }
 .dynamics button {
-  padding: 5px 14px;
+  height: 28px;
+  padding: 0 14px;
   font-size: 13px;
-  border-radius: 13px;
+  color: var(--muted);
+  border-radius: calc(var(--control-radius) - 2px);
+}
+.dynamics button:hover {
+  color: var(--ink);
 }
 .dynamics button[aria-pressed='true'] {
-  background: #174c41;
-  color: white;
+  color: var(--green);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
 }
 .gallery {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+  margin-top: 14px;
 }
 .gallery button {
-  display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
-  padding: 14px 13px;
-  background: #f6f8f4;
-  border-radius: 12px;
+  padding: 11px 13px;
+  background: var(--field);
   border: 1px solid var(--line);
-  color: #254f43;
+  border-radius: 10px;
+  font-size: 13px;
 }
 .gallery button:hover {
-  border-color: var(--green);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
 }
 .gallery button[aria-pressed='true'] {
-  background: #174c41;
-  color: #fff;
-  border-color: #174c41;
+  background: var(--sea);
+  color: var(--green);
+  border-color: var(--accent);
 }
 .gallery span {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-.gallery svg[viewBox='0 0 144 28'] {
-  width: 100%;
-  height: 28px;
-  color: #74a08c;
+.gallery button:not([aria-pressed='true']) svg {
+  color: var(--muted);
 }
-.gallery [aria-pressed='true'] svg[viewBox='0 0 144 28'],
+.follow small,
+.wave {
+  width: 100%;
+  height: 26px;
+}
+.follow small {
+  line-height: 26px;
+  color: inherit;
+  text-align: left;
+  font-weight: 450;
+  font-size: 12px;
+}
+.gallery button[aria-pressed='false'] .wave {
+  opacity: 0.68;
+}
 .gallery .live {
-  color: var(--lime);
+  fill: currentColor;
+}
+@container preferences (max-width: 580px) {
+  .gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

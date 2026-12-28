@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
-import { ArrowUpRight, Volume2 } from '@lucide/vue'
+import { PianoKeys, Harmonica, PracticeNotes } from './musicIcons'
+import { ArrowUpRight, Volume2, Guitar } from '@lucide/vue'
 import { scoreFingerings, reedText, reference, label } from '../music'
 import { lookupNote, tonicName } from '../learning/encyclopedia'
 import { harmonicaOffset, performanceName, pitchName } from '../learning/notation'
@@ -72,7 +73,7 @@ function pick(m: number) {
 <template>
   <section class="panel atlas-panel">
     <div class="atlas-controls">
-      <h2>一音多看</h2>
+      <h2><PracticeNotes />一音多看</h2>
       <label
         >首调 1 =
         <select v-model="tonic" aria-label="首调主音">
@@ -131,7 +132,7 @@ function pick(m: number) {
     </div>
     <div class="sources">
       <button v-for="(v, i) in views" :key="v" :aria-pressed="view === v" @click="instrument = i">
-        {{ v }}
+        <component :is="[Harmonica, PianoKeys, Guitar][i]" :size="16" />{{ v }}
       </button>
       <button class="open-instrument" v-if="playable" @click="emit('play', sounding)">
         在虚拟乐器中打开 <ArrowUpRight :size="15" />
@@ -177,7 +178,7 @@ function pick(m: number) {
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--field);
   color: var(--ink);
 }
 .context {

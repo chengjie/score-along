@@ -1,14 +1,12 @@
 /* Shared navigation and command palette */
 .pageName,
 .dock,
-.commandBar,
 .coachTip,
 .shell .searchLaunch {
   display: flex;
   align-items: center;
 }
 .pageName,
-.commandBar,
 .coachTip {
   gap: 12px;
 }
@@ -68,7 +66,6 @@
 }
 .dock button:hover,
 .shell .searchLaunch:hover,
-.command .chosen,
 .coachTip {
   background: var(--sea);
   color: var(--green);
@@ -93,70 +90,6 @@
 .immersive .inspector section {
   min-height: 205px;
 }
-.command {
-  background: #fff;
-  color: var(--ink);
-  width: min(570px, 80vw);
-  max-height: 75vh;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  padding: 0;
-  box-shadow: 0 25px 90px #05091b4d;
-}
-.command::backdrop {
-  background: #06091aa8;
-  backdrop-filter: blur(7px);
-}
-.command section {
-  padding: 0 16px 17px;
-}
-.command .commandBar {
-  position: sticky;
-  top: 0;
-  padding: 16px 4px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 8px;
-  background: white;
-  z-index: 1;
-}
-.commandBar button,
-.hit svg {
-  margin-left: auto;
-}
-.commandBar input {
-  width: 84%;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 17px;
-  outline: none;
-  color: inherit;
-}
-.command .hit {
-  width: 100%;
-  text-align: left;
-  justify-content: flex-start;
-  padding: 12px;
-  border-radius: 11px;
-  gap: 20px;
-}
-.command .hit small {
-  width: 65px;
-  flex-shrink: 0;
-}
-.command summary {
-  padding: 12px 0;
-  cursor: pointer;
-  border-top: 1px solid var(--line);
-}
-.command p {
-  margin: 16px 0;
-  line-height: 1.75;
-}
-.command .tools {
-  display: flex;
-  gap: 15px;
-}
 @media (max-height: 760px) {
   .shell .week {
     display: none;
@@ -174,15 +107,6 @@
 @media screen {
   :root[data-theme='night'] {
     color-scheme: dark;
-    --ink: #f4f3f9;
-    --muted: #adaabf;
-    --green: #bdaaff;
-    --lime: #d8f995;
-    --line: #30303d;
-    --sea: #312a4a;
-    --panel: #1c1c26;
-    --surface: #272733;
-    --hover: #383549;
     --peach: #ffbe9e;
     --scene: #101016;
     color: var(--ink);
@@ -194,8 +118,6 @@
   }
   [data-theme='night']
     :is(
-      nav button,
-      .settings,
       .tabs button,
       .standard,
       .muted,
@@ -230,20 +152,13 @@
     background: var(--green);
     box-shadow: 0 -2px 12px #a586ff80;
   }
-  [data-theme='night'] :is(nav button:hover, .settings:hover, .preview, .searchLaunch:hover) {
+  [data-theme='night'] :is(.preview, .searchLaunch:hover) {
     background: #302c42;
   }
-  [data-theme='night'] .panel,
-  [data-theme='night'] .command,
-  [data-theme='night'] .commandBar {
+  [data-theme='night'] .panel {
     background: var(--panel);
     border-color: var(--line);
     color: var(--ink);
-  }
-  [data-theme='night'] .panel {
-    box-shadow:
-      0 10px 25px #0207102b,
-      inset 0 1px #ffffff04;
   }
   [data-theme='night'] :is(.lab .stage, .cursor, .question-card, .stage) {
     background:
@@ -289,13 +204,11 @@
       .tools button,
       .sources button,
       .answers button,
-      .gallery button,
       .strip button,
       .tone-picker,
       .hints kbd,
       .routes button,
       .lab .strip3 span,
-      .dynamics,
       .mode-grid button,
       .hole-range button,
       .tone-picker select,
@@ -310,10 +223,7 @@
     ) {
     background: var(--surface);
     color: var(--ink);
-    border-color: #3b3b4d;
-  }
-  [data-theme='night'] .commandBar input {
-    background: transparent;
+    border-color: var(--line);
   }
   [data-theme='night'] .tone-picker select {
     color: #ded7fc;
@@ -326,18 +236,16 @@
       .lab button:not(.paper button, .keys button),
       .tools button,
       .sources button,
-      .gallery button,
       .strip button
     ):enabled:where(:hover) {
     background: var(--hover);
-    border-color: #698ca4;
+    border-color: var(--accent);
   }
   [data-theme='night']
     .shell
     :is(
       .lab button[aria-pressed='true'],
       .studio-tabs button[aria-pressed='true'],
-      .gallery button[aria-pressed='true'],
       .sources button[aria-pressed='true'],
       .tools button[aria-pressed='true'],
       .lessonlist button.active,
@@ -351,10 +259,10 @@
   [data-theme='night']
     .shell
     :is(button.primary, .mic, .import, .lab .strip3 span.now, .strip button[aria-current='true']) {
-    color: #1c1534;
-    background: linear-gradient(105deg, #d1bcff, #ab99ff);
+    color: var(--on-primary);
+    background: var(--green);
     border-color: transparent;
-    box-shadow: 0 3px 18px #a993ff20;
+    box-shadow: var(--shadow-sm);
   }
   [data-theme='night'] .shell .mic.live {
     background: #ff879e;
@@ -370,13 +278,13 @@
     color: #102337;
     --ink: #102337;
     --muted: #566076;
-    --green: #126354;
+    --green: #6341c7;
     --line: #d9e3e2;
     color-scheme: light;
     border-radius: 13px;
   }
   [data-theme='night'] .shell .paper button {
-    color: #173d36;
+    color: #222237;
   }
   [data-theme='night'] :is(.days i, .track) {
     background: #38364d;
@@ -401,7 +309,7 @@
     background: linear-gradient(#afa4ff, #6161be);
   }
   [data-theme='night'] :focus-visible {
-    outline-color: #78dfff;
+    outline-color: var(--accent);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -413,7 +321,6 @@
 @media screen {
   [data-theme='night'] .shell .tabs button.on,
   [data-theme='night'] .shell .tabs button:hover,
-  [data-theme='night'] .shell nav button.active,
   [data-theme='night'] .shell .tabs .drill-link {
     color: var(--green);
   }
@@ -516,18 +423,12 @@
     ) {
     color: var(--muted);
   }
-  [data-theme='night'] .shell :is(.trainer .cue, .capture .console, .summary) {
+  [data-theme='night'] .shell :is(.trainer .cue, .summary) {
     background: linear-gradient(117deg, #342b59, #292343);
   }
   [data-theme='night']
     .shell
-    :is(
-      .summary button,
-      .guide.ready,
-      .rec.save,
-      .capture button.rec:not(.stop),
-      .keys-demo button[aria-pressed='true']
-    ) {
+    :is(.summary button, .guide.ready, .rec.save, .keys-demo button[aria-pressed='true']) {
     background: var(--lime);
     color: #0c282e;
   }
