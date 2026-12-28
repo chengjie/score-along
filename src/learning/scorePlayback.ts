@@ -490,12 +490,18 @@ export class ScorePlayer {
     this.scheduleDemo(end)
     this.queued = end
   }
-  private scheduleDemo(end: number) {
+  // Join a secondary voice to the already queued part of the current pass.
+  // Keep the main voice's next attack, metronome and playhead untouched.
+  joinDemo(voice: DemoVoice) {
+    if (this.ready && !this.stopped) this.scheduleDemo(this.queued, voice)
+  }
+  private scheduleDemo(end: number, joining?: DemoVoice) {
     const cycle = this.cycle
-    const voice = this.demo?.voice,
+    const voice = joining ?? this.demo?.voice,
       notes = this.notes
     if (!voice || !notes) return
-    const from = this.resume ? this.anchor + (this.now() - this.origin) / this.period : this.queued
+    let resume = !!joining || this.resume
+    const from = resume ? this.anchor + (this.now() - this.origin) / this.period : this.queued
     scheduleRange(cycle, Math.max(this.anchor, from), end, (lap, a, b) => {
       b = Math.min(this.options.meter.length, b)
       if (a >= b) return
@@ -506,9 +512,10 @@ export class ScorePlayer {
         this.origin + (start - this.anchor) * this.period,
         this.period,
         notes,
-        this.resume,
+        resume,
       )
-      this.resume = false
+      resume = false
+      if (!joining) this.resume = false
     })
   }
   private tick = () => {

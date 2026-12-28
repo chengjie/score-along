@@ -9,6 +9,13 @@ import { loadSample, matchSample } from '../samples'
 import type { Tone } from '../tones'
 
 type Sample = { buffer: AudioBuffer; speed: number; loop: number }
+type SampleEvent = {
+  begin: number
+  end: number
+  hz: number
+  scale: number
+  slot?: number
+}
 export type DemoVoice = {
   // [begin, end) is relative to the selection in quarter notes. Origin and
   // secondsPerBeat describe the caller's clock, including the current lap.
@@ -80,6 +87,18 @@ export async function prepareDemo(
         })
       }),
     )
+  return prepareSampleVoice(ctx, events, tone, live, custom)
+}
+
+// Ordered events share the same envelopes, sample cache and resume semantics
+// whether they came from a written part or the composer's temporary harmony.
+export async function prepareSampleVoice(
+  ctx: AudioContext,
+  events: readonly SampleEvent[],
+  tone: Tone,
+  live: () => boolean,
+  custom: ReadonlyMap<number, () => Sample> = new Map(),
+): Promise<DemoVoice> {
   if (!live()) return cancelled
   const bank = new Map<number, Sample>()
   const needed = new Set(
