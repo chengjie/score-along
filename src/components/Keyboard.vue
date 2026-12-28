@@ -10,6 +10,8 @@ const props = defineProps<{
   lights?: KeyLights | null
   mapped?: boolean
   held?: readonly number[]
+  compact?: boolean
+  disabled?: boolean
 }>()
 function keyState(m: number) {
   const state = props.lights
@@ -22,18 +24,18 @@ function keyState(m: number) {
 }
 const emit = defineEmits<{ select: [midi: number] }>()
 const full = ref(false)
-const base = ref(pianoBase(props.target))
+const base = ref(pianoBase(props.target < 0 ? 60 : props.target))
 const range = computed(() => pianoWindow(base.value))
 const layout = computed(() => {
   const { low, high } = range.value
   return pianoLayout(full.value ? pianoNotes : pianoNotes.slice(low - pianoLow, high - pianoLow + 1))
 })
 const keyCount = computed(() => layout.value.keys.length)
-function shiftOctave(delta: -1 | 1) {
+function shiftOctave(delta: -1 | 1, select = true) {
   const next = base.value + 12 * delta
   if (next < firstPianoBase || next > lastPianoBase) return
   base.value = next
-  emit('select', next)
+  if (select) emit('select', next)
 }
 defineExpose({ base, shiftOctave, keyCount })
 
@@ -42,7 +44,7 @@ const outside = (m: number) => m < range.value.low || m > range.value.high
 watch(
   () => props.target,
   (m) => {
-    if (outside(m)) base.value = pianoBase(m)
+    if (m >= 0 && outside(m)) base.value = pianoBase(m)
   },
 )
 watch(
@@ -58,6 +60,7 @@ watch(
     <button
       v-for="{ midi: m, number, black, offset } in layout.keys"
       :key="m"
+      :disabled="disabled"
       :class="[{ black }, keyState(m)]"
       :aria-label="label(m)"
       :aria-keyshortcuts="shortcut(m)"
@@ -71,10 +74,18 @@ watch(
       v-reference="() => emit('select', m)"
     >
       <kbd v-if="shortcut(m)" aria-hidden="true">{{ shortcut(m) }}</kbd>
-      <span v-if="!black && (!full || m === pianoLow || m % 12 === 0)">{{ label(m) }}</span>
+      <span
+        v-if="
+          !black &&
+          (compact
+            ? !mapped && (m === pianoLow || m % 12 === 0)
+            : !full || m === pianoLow || m % 12 === 0)
+        "
+        >{{ label(m) }}</span
+      >
     </button>
   </div>
-  <div class="piano-controls">
+  <div v-if="!compact" class="piano-controls">
     <div class="switch octave">
       <span v-if="full && !mapped">{{ label(pianoLow) }} – {{ label(pianoHigh) }}</span>
       <template v-else>
