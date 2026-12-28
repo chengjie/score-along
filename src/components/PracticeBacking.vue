@@ -5,6 +5,7 @@ import FilePicker from './FilePicker.vue'
 import { atBeat, type Step } from '../learning/score'
 import type { Part } from '../learning/scoreFiles'
 import type { ScoreInstrument } from '../learning/scoreGuide'
+import type { Reed } from '../music'
 
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 const props = defineProps<{
@@ -19,6 +20,7 @@ const props = defineProps<{
   parts: Part[]
   part: number
   otherScores: Part[]
+  routesFor: (part: Part) => (Reed | null)[]
 }>()
 const trackTempo = defineModel<number>('trackTempo', { required: true })
 const offsetSeconds = defineModel<number>('offsetSeconds', { required: true })
@@ -31,6 +33,9 @@ const emit = defineEmits<{
   record: []
 }>()
 const parallel = ref(false)
+const routes = computed(() =>
+  parallel.value && props.instrument === 'harmonica' ? props.otherScores.map(props.routesFor) : [],
+)
 const speed = computed(() => props.bpm / trackTempo.value)
 const unavailable = computed(() => {
   if (!props.canSync) return '选择「跟谱练习」并关闭评分。慢练和单独试听时伴奏暂停。'
@@ -114,6 +119,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
           <StaffView
             secondary
             :instrument="instrument"
+            :routes="routes[i]"
             :tonic-octave="tonicOctave"
             :steps="p.steps"
             :current="atBeat(p.steps, readBeat())"

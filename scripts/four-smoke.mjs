@@ -52,7 +52,9 @@ export async function toolsSmoke(page, click, shot) {
           window.printLabels = [...print.querySelectorAll('.numbered .digit')].map((e) =>
             e.textContent.trim(),
           )
-          window.printHoles = print.querySelectorAll('.tabno,.tab-time,.slide-mark').length
+          window.printHoles = print.querySelectorAll(
+            '.harmonica-guide,.tabno,.tab-time,.slide-mark',
+          ).length
           window.printHeld = print.querySelectorAll('.paper button.tied').length
           window.printArcs = ['stavetie', 'slur', 'number-tie', 'number-slur'].map(
             (kind) => print.querySelectorAll('.vf-' + kind + ':has(path)').length,
@@ -197,6 +199,10 @@ export async function toolsSmoke(page, click, shot) {
       .getByText(/改练 声部/)
       .first()
       .waitFor()
+    const otherGuide = page.locator('.practice-backing .harmonica-guide')
+    await otherGuide.waitFor()
+    assert.equal(await otherGuide.textContent(), '7孔吹')
+    assert.equal(await page.locator('.reader .harmonica-guide').textContent(), '5孔吹')
     await sizes('parts')
     await click('返回跟谱控制')
     await click('练习工具')

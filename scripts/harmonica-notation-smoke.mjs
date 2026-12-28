@@ -117,15 +117,27 @@ export async function harmonicaNotationSmoke(page, click, shot) {
   const reader = page.locator('.score.on-stand .reader')
   const instrument = page.getByLabel('跟谱对象', { exact: true })
   await figures(reader, harp)
+  const guide = (i) => reader.locator('button[data-note="' + i + '"] .harmonica-guide')
+  for (const [i, expected] of [
+    [0, '1孔吹'],
+    [2, '5孔吹'],
+    [3, '5孔吸'],
+    [9, '5孔吸推'],
+  ]) {
+    assert.equal((await guide(i).innerText()).replace(/\s/g, ''), expected)
+  }
+  assert.match(await reader.locator('[data-note="9"]').getAttribute('title'), /5 孔 · 吸气 · 按下推键/)
   await reader.locator('button[data-note="2"]').click()
   const sounding = () => page.locator('.cursor .note-detail b').innerText()
   assert.equal(await sounding(), 'C5')
   await instrument.selectOption('piano')
   await page.getByRole('checkbox', { name: '简谱', exact: true }).check()
   await figures(reader, harp)
+  assert.equal(await reader.locator('.harmonica-guide').count(), 0)
   assert.equal(await sounding(), 'C4')
   await instrument.selectOption('harmonica')
   await figures(reader, harp)
+  assert(await guide(2).isVisible())
   assert.equal(await sounding(), 'C5')
   await click('编辑曲谱')
   const editor = page.getByRole('region', { name: '曲谱编辑器' })

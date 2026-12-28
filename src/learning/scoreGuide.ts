@@ -1,4 +1,4 @@
-import { label, names } from '../music'
+import { label, names, reedText, type Reed } from '../music'
 import { GUITAR_TUNINGS } from '../utils/guitarTunings'
 import type { Step } from './score'
 import type { Mark } from './scoreFiles'
@@ -41,11 +41,16 @@ export function playableShift(steps: Step[], playable: (midi: number) => boolean
 }
 
 export const layersFor = {
-  harmonica: undefined,
+  harmonica: ['口琴谱', '上排是推荐孔号，下排是吹或吸。标「推」时按下推键，其余松开。'],
   piano: ['钢琴键位', '下方是 88 键钢琴从左至右的键号，黑底表示黑键。音符上方的指法取自谱面。'],
   guitar: ['六线谱', '标准调弦，最上方是一弦，0 表示空弦。自动推荐单音低把位，和弦标记取自谱面。'],
   voice: ['唱名', '按实唱音高标注固定唱名与目标音，五线谱和简谱保留原谱。'],
 } as const
+
+// Keep the virtual page estimate, engraved barlines and note buttons aligned.
+export function guideHeight(instrument?: ScoreInstrument) {
+  return instrument === 'guitar' ? 74 : instrument === 'harmonica' ? 40 : 32
+}
 
 // Single-note tab uses sounding pitch. Prefer the lowest available fret
 // consistently, including across line wraps and held notes.
@@ -74,8 +79,17 @@ export function scoreMark(step: Step, instrument?: ScoreInstrument, breath = fal
   return ''
 }
 
-export function noteGuide(step: Step, instrument: ScoreInstrument, shift = 0, freeOctave = false) {
-  if (instrument === 'harmonica') return ''
+export function noteGuide(
+  step: Step,
+  instrument: ScoreInstrument,
+  shift = 0,
+  freeOctave = false,
+  reed?: Reed | null,
+) {
+  if (instrument === 'harmonica') {
+    if (reed === undefined || step.midi === null) return ''
+    return reed ? reedText(reed) : '超出口琴音域'
+  }
   const mark = scoreMark(step, instrument)
   const printed = mark ? '谱面 ' + mark + ' · ' : ''
   if (step.midi === null) return printed + '休止'

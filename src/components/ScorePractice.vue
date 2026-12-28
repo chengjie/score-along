@@ -822,14 +822,17 @@ watch(
   },
   { immediate: true },
 )
-// Legacy reed choices are still used internally to match recordings
-// and estimate breath length. They never become sight-reading hints.
+// Keep the printed pitch intact. The tab, demo and breath advice share
+// the same whole-score route at the instrument's sounding pitch.
 const tonicOctave = computed(() => sheet.value?.tonicOctave ?? 4)
 const harmonicaShift = computed(() => harmonicaOffset(instrument.value, tonicOctave.value))
 const sounding = computed(() => performanceSteps(steps.value, harmonicaShift.value))
 const recommended = computed(() =>
   suggested(sounding.value, props.topD, sheet.value?.locks, habits.value),
 )
+function backingRoutes(part: Part) {
+  return suggested(performanceSteps(part.steps, harmonicaShift.value), props.topD, {}, habits.value)
+}
 const span = ref(4)
 const currentAdvice = computed(() =>
   phrase(steps.value, recommended.value, bpm.value, breaths.value, span.value, {
@@ -916,6 +919,7 @@ const readerProps = computed(() => ({
   holdBeat: holdBeat.value,
   countdown: countdown.value,
   instrument: instrument.value,
+  routes: instrument.value === 'harmonica' ? recommended.value : undefined,
   tonicOctave: tonicOctave.value,
   shift: shift.value,
   freeOctave: freeOctave.value,
@@ -2516,6 +2520,7 @@ onBeforeUnmount(() => {
         >
           <PracticeBacking
             :tonic-octave="tonicOctave"
+            :routes-for="backingRoutes"
             :track-name="trackName"
             v-model:track-tempo="trackTempo"
             v-model:offset-seconds="offsetSeconds"

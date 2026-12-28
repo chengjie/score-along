@@ -39,9 +39,10 @@ function step(midi: number | null): Step {
 
 it('按练习对象恢复独立的谱种和缩放，兼容旧版口琴偏好', () => {
   const old = { zoom: 135, lines: [true, false] }
-  let data = JSON.stringify({ ...old, lines: [true, false, true] })
+  const harmonica = { ...old, lines: [true, false, true] }
+  let data = JSON.stringify(old)
   expect(readInstrument(data)).toBe('harmonica')
-  expect(readDisplay(data, 'harmonica')).toEqual(old)
+  expect(readDisplay(data, 'harmonica')).toEqual(harmonica)
   expect(readDisplay(data, 'guitar')).toEqual({ zoom: 100, lines: [true, false, true] })
   data = storeInstrument(data, 'voice')
   data = storeDisplay(data, 'voice', { zoom: 175, lines: [false, true, false] }, false)
@@ -50,11 +51,11 @@ it('按练习对象恢复独立的谱种和缩放，兼容旧版口琴偏好', (
   expect(readDisplay(data, 'voice')).toEqual({ zoom: 175, lines: [false, true, false] })
   expect(readDisplay(data, 'piano')).toEqual({ zoom: 80, lines: [true, true, false] })
   expect(readLyrics(data)).toBe(false)
-  expect(readDisplay(data, 'harmonica')).toEqual(old)
+  expect(readDisplay(data, 'harmonica')).toEqual(harmonica)
   expect(readDisplay(data)).toEqual(old)
 })
 it('未设置或损坏的显示选项使用乐器默认值', () => {
-  expect(readDisplay(null, 'harmonica').lines).toEqual([false, true])
+  expect(readDisplay(null, 'harmonica').lines).toEqual([false, true, true])
   expect(readDisplay(null, 'voice').lines).toEqual([false, true, true])
   expect(readDisplay(null, 'piano').lines).toEqual([true, false, true])
   expect(readInstrument('{"instrument":"__proto__"}')).toBe('harmonica')
@@ -130,28 +131,39 @@ it('视唱保留原谱并提示实际目标，包含低八度、移调与自由�
   expect(singingGuide(69, 3, true)).toEqual({ syllable: 'Do', target: 'C' })
   expect(source.midi).toBe(69)
 })
-it('口琴练谱不提示孔位，旧版只显示孔谱时保留缩放并回退到简谱', () => {
-  for (const midi of [null, 48, 60, 61, 72, 96, 98]) expect(noteGuide(step(midi), 'harmonica')).toBe('')
+it('口琴谱只在启用时提示实奏孔位，区分推键、休止与越界', () => {
+  expect(noteGuide(step(60), 'harmonica')).toBe('')
+  expect(noteGuide(step(null), 'harmonica', 0, false, null)).toBe('')
+  expect(noteGuide(step(86), 'harmonica', 0, false, null)).toBe('超出口琴音域')
+  expect(noteGuide(step(86), 'harmonica', 0, false, fingerings(98, true)[0])).toBe(
+    '12 孔 · 吸气 · 按下推键',
+  )
+})
+it('口琴旧偏好补入口琴谱开关，保留缩放、单层显示和主动关闭的选择', () => {
   for (const [before, after] of [
     [
       [false, false, true],
-      [false, true],
+      [false, false, true],
     ],
     [
-      [true, true, true],
       [true, true],
+      [true, true, true],
     ],
     [
-      [false, true, true],
       [false, true],
+      [false, true, true],
     ],
     [
       [true, false, false],
-      [true, false],
+      [true, false, false],
     ],
     [
       [false, false],
-      [false, true],
+      [false, true, true],
+    ],
+    [
+      [false, false, false],
+      [false, true, true],
     ],
   ]) {
     const voice = { zoom: 110, lines: [true, true, true], lyrics: false }

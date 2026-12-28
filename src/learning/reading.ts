@@ -4,7 +4,7 @@ export const readingKey = 'studio.score.reading.v1'
 export const zoomLevels = [80, 90, 100, 110, 120, 135, 150, 175, 200]
 
 const defaults = {
-  harmonica: [false, true],
+  harmonica: [false, true, true],
   voice: [false, true, true],
   piano: [true, false, true],
   guitar: [true, false, true],
@@ -33,16 +33,17 @@ export function readDisplay(raw: string | null, instrument?: ScoreInstrument) {
   const root = settings(raw)
   const data = instrument && instrument !== 'harmonica' ? root[instrument] : root
   const fallback = instrument ? defaults[instrument] : [true, true]
-  // Older profiles have a third, holes-only layer. Preserve visible notation
-  // and zoom. If no readable layer remains, use the instrument default.
+  // Two-layer harmonica profiles predate the tab switch. Preserve both
+  // notation choices and enable the new layer until explicitly turned off.
   const saved = data?.lines
   const selected =
     Array.isArray(saved) &&
-    (saved.length === fallback.length || saved.length === 3) &&
+    (saved.length === 3 || (saved.length === 2 && (!instrument || instrument === 'harmonica'))) &&
     saved.every((v) => typeof v === 'boolean')
       ? saved.slice(0, fallback.length)
       : []
   const lines: boolean[] = selected.some(Boolean) ? selected : fallback.slice()
+  if (instrument === 'harmonica' && lines.length === 2) lines.push(true)
   return { zoom: zoomLevels.includes(data?.zoom) ? Number(data.zoom) : 100, lines }
 }
 

@@ -48,9 +48,10 @@ import {
   describeFigure,
 } from '../learning/notation'
 import NumberGlyph from './NumberGlyph.vue'
-import { label } from '../music'
+import { label, type Reed } from '../music'
 import {
   fretFor,
+  guideHeight,
   pianoKey,
   singingGuide,
   noteGuide,
@@ -78,6 +79,8 @@ const props = defineProps<{
   rowWidth?: number
   anchor?: number
   instrument?: ScoreInstrument
+  /** Indexed in the whole score, including rests and off-screen notes. */
+  routes?: (Reed | null)[]
   /** The unmarked tonic belongs to the score, independent of playing controls. */
   tonicOctave?: 4 | 5
   shift?: number
@@ -140,6 +143,7 @@ function highlighted(i: number) {
 const pageMode = ref(false),
   page = ref(0)
 const lines = computed(() => (props.rowMode && props.rowLines ? props.rowLines : layerSettings.value))
+const guideSize = computed(() => (lines.value[2] ? guideHeight(props.instrument) : 0))
 const host = ref<HTMLElement>(),
   draw = ref<HTMLDivElement>()
 const measuredWidth = ref(800)
@@ -239,7 +243,11 @@ function marks(s: Step, i: number) {
 }
 const captions = computed(() => pageSteps.value.map((step, i) => marks(step, pageStart.value + i)))
 const details = computed(() =>
-  pageSteps.value.map((step) => ({
+  pageSteps.value.map((step, i) => ({
+    reed:
+      props.instrument === 'harmonica' && lines.value[2]
+        ? props.routes?.[globalIndex(pageStart.value + i)]
+        : undefined,
     fret: props.instrument === 'guitar' ? fretFor(step.midi) : undefined,
     key: props.instrument === 'piano' ? pianoKey(step.midi) : undefined,
     voice:
@@ -273,7 +281,7 @@ function noteLabel(i: number) {
     upperMarks.value[local] === '换气' ? '此音前换气' : '',
     step.midi === null && !upperMarks.value[local]
       ? ''
-      : noteGuide(step, props.instrument, props.shift, props.freeOctave),
+      : noteGuide(step, props.instrument, props.shift, props.freeOctave, details.value[local].reed),
     captions.value[local],
     props.flags?.[globalIndex(i)]?.text,
     previewNote.value !== undefined
@@ -687,9 +695,8 @@ function paint() {
         const markScale = mark ? Math.min(1, room / (ctx.measureText(mark).width + 10)) : undefined
         found.push({ ...point, top: y + header, pad, size, markScale, baseline, numbers, signsHeight })
       }
-      const tab = lines.value[2] && props.instrument === 'guitar'
-      const captionHeight = numbers + (tab ? 74 : lines.value[2] ? 32 : 0)
-      if (tab) {
+      const captionHeight = numbers + guideSize.value
+      if (lines.value[2] && props.instrument === 'guitar') {
         const top = y + header + pad + numbers + 7
         ctx.setStrokeStyle('#777d89').setLineWidth(0.85)
         for (let line = 0; line < 6; line++) {
@@ -887,7 +894,11 @@ onMounted(() => {
 onBeforeUnmount(() => observer.disconnect())
 </script>
 <template>
-  <div class="sheet-view" :class="{ isolated, 'row-mode': rowMode, 'single-mode': singleReader }">
+  <div
+    class="sheet-view"
+    :class="{ isolated, 'row-mode': rowMode, 'single-mode': singleReader }"
+    :style="{ '--guide-height': guideSize + 'px' }"
+  >
     <ScoreReaderBar
       v-if="singleReader || (!isolated && !rowMode)"
       :class="{ 'preview-bar': !singleReader }"
@@ -1037,6 +1048,16 @@ onBeforeUnmount(() => observer.disconnect())
             >{{ details[local].fret!.fret }}</b
           >
           <b v-else class="rest">{{ steps[i].midi === null ? '休' : '越界' }}</b>
+        </span>
+        <span class="key-guide harmonica-guide" v-else-if="lines[2] && instrument === 'harmonica'">
+          <template v-if="details[local].reed">
+            <b>{{ details[local].reed!.hole }}<span>孔</span></b>
+            <small :class="details[local].reed!.draw ? 'draw' : 'blow'"
+              >{{ details[local].reed!.draw ? '吸' : '吹'
+              }}<span v-if="details[local].reed!.slide">推</span></small
+            >
+          </template>
+          <small v-else class="rest">{{ steps[i].midi === null ? '休' : '越界' }}</small>
         </span>
         <span class="key-guide" v-else-if="lines[2] && instrument === 'piano'">
           <b>{{ steps[i].name }}</b>
@@ -1335,7 +1356,7 @@ onBeforeUnmount(() => observer.disconnect())
   display: flex;
   justify-content: center;
   width: 100%;
-  height: 74px;
+  height: var(--guide-height);
   color: #202439;
 }
 .guitar-tab b {
@@ -1358,7 +1379,7 @@ onBeforeUnmount(() => observer.disconnect())
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 32px;
+  height: var(--guide-height);
   gap: 1px;
   color: #3e306a;
   transform: scale(var(--tab-scale, 1));
@@ -1380,5 +1401,36 @@ onBeforeUnmount(() => observer.disconnect())
 .paper button .key-guide small.black {
   background: #252337;
   color: #fff;
+}
+.harmonica-guide {
+  white-space: nowrap;
+  color: #24253e;
+  justify-content: center;
+}
+.numbered + .harmonica-guide {
+  justify-content: flex-start;
+}
+.harmonica-guide b span {
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: 1px;
+  color: #63647b;
+}
+.paper button .harmonica-guide .blow {
+  color: #005f75;
+}
+.paper button .harmonica-guide .draw {
+  color: #934512;
+}
+.harmonica-guide small span {
+  margin-left: 2px;
+  border-radius: 3px;
+  padding: 0 2px;
+  color: white;
+  background: #6140bb;
+}
+.paper button .harmonica-guide .rest {
+  margin-block: auto;
+  color: #63647b;
 }
 </style>

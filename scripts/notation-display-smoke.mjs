@@ -150,7 +150,7 @@ export async function notationDisplaySmoke(page, click, shot) {
       for (const b of el.querySelectorAll('[data-note]')) {
         const row = rect(b.closest('.paper'))
         const digit = b.querySelector('.digit')
-        for (const e of b.querySelectorAll('.octaves i,.digit')) {
+        for (const e of b.querySelectorAll('.octaves i,.digit,.harmonica-guide')) {
           if (Math.abs(mid(e) - mid(b)) > 1)
             bad.push([b.dataset.note, e.className, 'axis', mid(e) - mid(b)])
         }
@@ -197,6 +197,7 @@ export async function notationDisplaySmoke(page, click, shot) {
     await shot('notation-together-' + width)
     await layer('五线谱').uncheck()
   }
+  await layer('口琴谱').uncheck()
   assert(await layer('简谱').isDisabled())
   await layer('五线谱').check()
   await layer('简谱').uncheck()

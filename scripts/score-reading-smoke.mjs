@@ -1,31 +1,29 @@
 import assert from 'node:assert/strict'
 
 // Check the actual reader, including keyboard and hover descriptions.
-// A hidden copy of the retired layer must not survive a mode change.
 export async function checkHarmonicaReader(reader) {
   const state = await reader.evaluate((el) => ({
     layers: [...el.querySelectorAll('.notation label')].map((label) => label.textContent.trim()),
+    enabled: el.querySelectorAll('.notation input')[2]?.checked,
     retired: el.querySelectorAll('.tabno,.tab-time,.slide-mark').length,
-    notes: [...el.querySelectorAll('button[data-note]')].map((b) => [
-      b.getAttribute('aria-label'),
-      b.title,
-    ]),
-    labels: [...el.querySelectorAll('[title],[aria-label]')].map((b) => [
-      b.getAttribute('aria-label'),
-      b.getAttribute('title'),
-    ]),
-    text: el.innerText,
+    notes: [...el.querySelectorAll('button[data-note]')].map((b) => ({
+      label: b.getAttribute('aria-label'),
+      title: b.title,
+      text: b.innerText,
+      guide: b.querySelector('.harmonica-guide')?.getBoundingClientRect().height,
+    })),
   }))
-  assert.deepEqual(state.layers, ['五线谱', '简谱'])
+  assert.deepEqual(state.layers, ['五线谱', '简谱', '口琴谱'])
   assert.equal(state.retired, 0)
-  assert(
-    state.notes.length && state.notes.every((note) => note.every(Boolean)),
-    'notes retain both keyboard and hover descriptions',
-  )
-  assert.doesNotMatch(
-    [state.text, ...state.labels.flat()].join('\n'),
-    /孔谱|孔位|推键|吹气|吸气|\d\s*[孔吹吸]/,
-  )
+  assert(state.notes.length)
+  for (const { label, title, text, guide } of state.notes) {
+    assert(label && label === title, 'notes retain both keyboard and hover descriptions')
+    if (state.enabled) assert(guide > 0, 'every note has a visible harmonica guide')
+    else {
+      assert.equal(guide, undefined)
+      assert.doesNotMatch(text + label, /孔谱|孔位|推键|吹气|吸气|\d\s*[孔吹吸]/)
+    }
+  }
 }
 
 export async function scoreReadingSmoke(page, click, shot) {
@@ -78,22 +76,23 @@ export async function scoreReadingSmoke(page, click, shot) {
     )
   }
 
-  // The entire numbered starter fits on screen. With a staff, at least
+  // The entire numbered starter fits on screen. With additional layers,
   // two complete systems must be readable before the first page turn.
   async function checkPaper(lines = 2, staff = true) {
     await align()
     await page.waitForFunction(
-      ({ lines, staff }) => {
+      ({ lines, staff, guide }) => {
         const area = document.querySelector('.paper-scroll')
         if (!area) return false
         const viewport = area.getBoundingClientRect()
         const systems = [...area.querySelectorAll('.paper-system .paper')]
-        const rows = staff ? systems.slice(0, lines) : systems
+        const rows = staff || guide ? systems.slice(0, lines) : systems
         const layers = ['.numbered', '.digit']
         if (staff) layers.push('.vf-stavenote')
+        if (guide) layers.push('.harmonica-guide')
         return (
           rows.length >= lines &&
-          (staff || area.querySelectorAll('button[data-note] .digit').length === 42) &&
+          (staff || guide || area.querySelectorAll('button[data-note] .digit').length === 42) &&
           rows.every((row) => {
             const box = row.getBoundingClientRect()
             return (
@@ -106,7 +105,7 @@ export async function scoreReadingSmoke(page, click, shot) {
           })
         )
       },
-      { lines, staff },
+      { lines, staff, guide: await layer('口琴谱').isChecked() },
     )
     const overflow = await page
       .locator('main,.paper-scroll,.paper-scroll .paper')
@@ -127,23 +126,31 @@ export async function scoreReadingSmoke(page, click, shot) {
   assert.equal(await button('专注看谱').getAttribute('aria-keyshortcuts'), 'F')
   assert.equal(await layer('五线谱').isChecked(), false)
   assert(await layer('简谱').isChecked())
-  assert(await layer('简谱').isDisabled())
+  assert(await layer('口琴谱').isChecked())
   assert.equal(await paper.locator('.vf-stave').count(), 0)
   assert.equal(await page.locator('.score .strip').count(), 0)
-  await page.setViewportSize({ width: 1220, height: 806 })
-  await checkPaper(3, false)
-  await shot('reading-harmonica')
-  await page.setViewportSize({ width: 940, height: 660 })
-  await checkPaper(4, false)
-  await shot('reading-harmonica-940')
+  for (const [width, height, lines] of [
+    [1220, 806, 3],
+    [940, 660, 4],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await checkPaper(2, false)
+    await shot(width === 1220 ? 'reading-harmonica' : 'reading-harmonica-940')
+    await layer('口琴谱').uncheck()
+    assert(await layer('简谱').isDisabled())
+    await checkPaper(lines, false)
+    await layer('口琴谱').check()
+  }
   await page.setViewportSize({ width: 1220, height: 806 })
   await align()
+  const routes = await paper.locator('[data-note] .harmonica-guide').allTextContents()
+  assert.equal(routes.length, 42)
   const object = page.getByLabel('跟谱对象', { exact: true })
   await object.selectOption('piano')
   assert(await layer('五线谱').isChecked())
   assert(await layer('钢琴键位').isChecked())
-  assert.equal(await layer('口琴孔谱').count(), 0)
-  assert.equal(await paper.locator('.tabno').count(), 0)
+  assert.equal(await layer('口琴谱').count(), 0)
+  assert.equal(await paper.locator('.harmonica-guide,.tabno').count(), 0)
   assert.match(await note(0).locator('.key-guide').innerText(), /C4\s*40 键/)
   await layer('简谱').check()
   await align()
@@ -167,6 +174,8 @@ export async function scoreReadingSmoke(page, click, shot) {
   await object.selectOption('harmonica')
   assert.equal(await layer('五线谱').isChecked(), false)
   assert(await layer('简谱').isChecked())
+  assert(await layer('口琴谱').isChecked())
+  await layer('口琴谱').uncheck()
   await layer('五线谱').check()
   await align()
   for (const [width, height] of [
@@ -261,6 +270,22 @@ export async function scoreReadingSmoke(page, click, shot) {
   await click('单行滚动')
   await page.locator('.single-reader [data-note="1"]').waitFor()
   await checkHarmonicaReader(page.locator('.single-reader'))
+  await layer('口琴谱').check()
+  await page.locator('.single-reader [data-note="1"] .harmonica-guide').waitFor()
+  await checkHarmonicaReader(page.locator('.single-reader'))
+  // A page boundary must not restart fingering at the beginning of the piece.
+  await click('下一页')
+  await page.locator('.single-reader [data-note="1"]').waitFor({ state: 'detached' })
+  const next = page.locator('.single-reader button[data-note]')
+  await next.first().waitFor()
+  const index = Number(await next.first().getAttribute('data-note'))
+  assert(index > 1)
+  assert.deepEqual(
+    await next.locator('.harmonica-guide').allTextContents(),
+    routes.slice(index, index + (await next.count())),
+  )
+  await click('上一页')
+  await layer('口琴谱').uncheck()
   await page.locator('.single-reader [data-note="1"]').dblclick()
   await verifyRange(0, 3)
   await click('恢复全曲')
@@ -319,33 +344,41 @@ export async function scoreReadingSmoke(page, click, shot) {
   assert.equal(await layer('简谱').isChecked(), false)
   assert.equal(await paper.locator('.numbered').count(), 0)
   assert(await layer('五线谱').isChecked())
+  assert.equal(await layer('口琴谱').isChecked(), false)
   assert(await layer('五线谱').isDisabled())
   await checkHarmonicaReader(reader)
 
-  // A saved hole-only view must recover as numbered notation, keeping
-  // the zoom and instrument profiles. Session positions end on reload.
+  // Legacy profiles gain a guide without changing the two saved layers,
+  // zoom or other instruments. Session positions end on reload.
   await page.evaluate(() => {
     const key = 'studio.score.reading.v1'
     const settings = JSON.parse(localStorage.getItem(key))
-    localStorage.setItem(key, JSON.stringify({ ...settings, lines: [false, false, true], zoom: 135 }))
+    localStorage.setItem(key, JSON.stringify({ ...settings, lines: [true, false], zoom: 135 }))
   })
   await page.reload()
   await click('打开曲谱')
   await note(0).and(current).waitFor()
-  await paper.locator('.numbered').first().waitFor()
+  await note(0).locator('.harmonica-guide').waitFor()
   await checkHarmonicaReader(reader)
-  assert(await layer('简谱').isChecked())
-  assert(await layer('简谱').isDisabled())
-  assert.equal(await layer('五线谱').isChecked(), false)
+  assert(await layer('五线谱').isChecked())
+  assert.equal(await layer('简谱').isChecked(), false)
+  assert(await layer('口琴谱').isChecked())
+  await layer('五线谱').uncheck()
+  assert(await layer('口琴谱').isDisabled())
   assert.equal(await button('恢复谱面大小').innerText(), '135%')
   await verifyRange(0, 41)
   await object.selectOption('piano')
   assert(await layer('钢琴键位').isChecked())
   assert(await layer('简谱').isChecked())
   await object.selectOption('harmonica')
+  assert(await layer('口琴谱').isDisabled())
+  await note(0).locator('.harmonica-guide').waitFor()
+  assert.equal(await paper.locator('.numbered,.vf-stave').count(), 0)
   assert.equal(await button('恢复谱面大小').innerText(), '135%')
   await click('恢复谱面大小')
   await layer('五线谱').check()
+  await layer('简谱').check()
+  await layer('口琴谱').uncheck()
 
   // Use silent measures to exercise long-score scrolling without audio.
   const measure =
