@@ -10,8 +10,13 @@ export function useScoreSelection(
   steps: () => Step[],
   enabled: () => boolean,
   select: (span: ScoreSpan) => void,
+  // The composer has insertion targets between notes and may show just
+  // one row. It resolves these gaps and scrolls while dragging at an edge.
+  dragTarget?: (host: HTMLElement, x: number, y: number) => HTMLElement | null,
 ) {
   const preview = shallowRef<ScoreSpan>()
+  const origin = shallowRef<number>()
+  let scrollFrame = 0
   let drag: { id: number; start: number; note: HTMLElement } | undefined
   let preventClick = false
 
@@ -33,13 +38,28 @@ export function useScoreSelection(
     const note = noteAt(e.target)
     if (!note) return
     drag = { id: e.pointerId, start: Number(note.dataset.note), note }
+    origin.value = drag.start
     note.setPointerCapture(e.pointerId)
   }
   function move(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.id) return
+    track(e.currentTarget as HTMLElement, e.clientX, e.clientY)
+  }
+  function track(el: HTMLElement, x: number, y: number) {
+    if (!drag) return
     if (!enabled()) return cancel()
-    const el = e.currentTarget as HTMLElement
-    const note = noteAt(document.elementFromPoint(e.clientX, e.clientY))
+    if (dragTarget) {
+      cancelAnimationFrame(scrollFrame)
+      const { top, bottom } = el.getBoundingClientRect()
+      const distance = y < top + 20 ? -9 : y > bottom - 20 ? 9 : 0
+      if (distance)
+        scrollFrame = requestAnimationFrame(() => {
+          const previous = el.scrollTop
+          el.scrollTop += distance
+          if (previous !== el.scrollTop) track(el, x, y)
+        })
+    }
+    const note = dragTarget ? dragTarget(el, x, y) : noteAt(document.elementFromPoint(x, y))
     if (!note || !el.contains(note)) return
     const i = Number(note.dataset.note)
     if (i === drag.start && !preview.value) return
@@ -48,6 +68,8 @@ export function useScoreSelection(
     if (left !== preview.value?.left || right !== preview.value?.right) preview.value = { left, right }
   }
   function cancel() {
+    if (scrollFrame) cancelAnimationFrame(scrollFrame)
+    origin.value = undefined
     if (drag?.note.hasPointerCapture(drag.id)) drag.note.releasePointerCapture(drag.id)
     drag = undefined
     preview.value = undefined
@@ -77,6 +99,7 @@ export function useScoreSelection(
   onBeforeUnmount(cancel)
   return {
     preview,
+    origin,
     beforeClick,
     gestures: {
       pointerdown: down,
