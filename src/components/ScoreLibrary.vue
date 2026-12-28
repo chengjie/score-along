@@ -195,6 +195,9 @@ const managing = ref(false)
 const selected = ref(new Set<string>())
 const entries = computed(() => libraryEntries(props.sheets))
 const favorites = computed(() => props.sheets.filter((s) => s.star))
+const categorySuggestions = computed(() => [
+  ...new Set([...stages, ...props.sheets.map((sheet) => sheet.category).filter(Boolean)]),
+])
 const categories = computed(() => {
   const choices = new Set(graded.value ? stages : [])
   for (const s of graded.value ? props.sheets : favorites.value) choices.add(s.category || '未分类')
@@ -432,6 +435,7 @@ function source(s: Sheet) {
   <div class="score-library">
     <LibraryActions
       ref="actions"
+      :categories="categorySuggestions"
       :save-sheets="saveSheets"
       :delete-sheet="deleteSheet"
       @copy="emit('compose', $event)"

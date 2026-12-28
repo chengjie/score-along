@@ -29,7 +29,7 @@ import { label, hasFingering } from '../music'
 import { describeRhythm } from '../learning/describeRhythm'
 import { harmonicaOffset, heldQuarter, performanceSteps } from '../learning/notation'
 import { barAt, readCheckpoint, type Checkpoint } from '../learning/scoreSession'
-import type { Composition, CompositionStart } from '../learning/composition'
+import { readCompositionDraft, type Composition, type CompositionStart } from '../learning/composition'
 import { editComposition } from '../learning/compositionSource'
 import type { ScoreSpan } from '../learning/useScoreSelection'
 import {
@@ -318,6 +318,33 @@ function record() {
 }
 
 const composeSource = shallowRef<{ sheet: Sheet; selection?: ScoreSpan; editError?: string }>()
+function resumeEditor(current: Sheet) {
+  const resumeId = props.compositionDraftId ?? current.id
+  const original = props.requested
+  const options: CompositionStart = { fresh: false, resumeId }
+  if (original && original.time !== current.time) {
+    // Carry a library rename or category change back to a published draft only.
+    // Keep its cursor and instrument, and never rebase a pending edit or changed score.
+    const draft = readCompositionDraft(resumeId)
+    const music = (s: Sheet) => JSON.stringify([s.steps, s.parts, s.bpm, s.tonicOctave])
+    if (
+      draft?.clean &&
+      !draft.raw &&
+      (draft.sheetId ?? draft.id) === current.id &&
+      draft.savedAt === original.time &&
+      draft.category === original.category &&
+      music(original) === music(current)
+    ) {
+      options.source = {
+        ...draft,
+        name: current.name,
+        category: current.category,
+        savedAt: current.time,
+      }
+    }
+  }
+  emit('compose', options)
+}
 function editInCreator(data: Sheet) {
   const original = sheets.value.find((s) => s.id === data.id)
   if (!original) return previewCopy(data)
@@ -733,7 +760,6 @@ const sheets = shallowRef<Sheet[]>([]),
   part = ref(0),
   filename = ref('')
 const sheet = shallowRef<Sheet>(),
-  category = ref(''),
   filters = ref(initialFilters()),
   libraryReady = ref(false),
   graded = ref(true),
@@ -827,7 +853,6 @@ function discardEdits() {
   take.clear()
   recording.enabled = false
   editMark()
-  category.value = sheet.value?.category ?? ''
 }
 const root = ref<HTMLElement>()
 const paper = ref<InstanceType<typeof ScorePaper>>()
@@ -914,8 +939,7 @@ const starter = catalog.find((c) => c.id === 'mozart')!
 const leaveWarning = computed(() => {
   const warning = take.warning()
   if (warning) return warning
-  if (sheet.value && (category.value.trim() !== sheet.value.category || draftChanged.value))
-    return '当前曲谱还有未保存的分类、书签或批注。'
+  if (sheet.value && draftChanged.value) return '当前曲谱还有未保存的书签或批注。'
   return ''
 })
 function cancelPick() {
@@ -1043,7 +1067,6 @@ function acceptEdit(revised: Sheet, revision?: ScoreRevision) {
   sheet.value = revised
   steps.value = revised.steps
   name.value = revised.name
-  category.value = revised.category
   tempoBase.value = revised.bpm
   parts.value = []
   feedback.value = {}
@@ -1324,7 +1347,6 @@ function show(data: Sheet, saved = false) {
   rangeSource.value = 'cursor'
   loop.value = true
   sheet.value = data
-  category.value = data.category
   deleting.value = false
   drawer.value = false
   problem.value = notice.value = ''
@@ -1346,10 +1368,7 @@ function openPart(n: number) {
 async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段、速度和循环需另存为书签。') {
   if (!sheet.value) return
   problem.value = ''
-  const data = { ...sheet.value, category: category.value.trim(), ...change }
-  // Category is editable in the composer too. Mark external changes as a new
-  // revision, but don't invalidate a draft for a star or bookmark alone.
-  if (data.category !== sheet.value.category) data.time = Math.max(Date.now(), sheet.value.time + 1)
+  const data = { ...sheet.value, ...change }
   try {
     await put(data)
     if (sheet.value?.id === data.id) {
@@ -1520,6 +1539,7 @@ async function updateLibrary(changes: Sheet[], previous?: Sheet) {
   if (sheet.value && active) {
     sheet.value = {
       ...sheet.value,
+      category: active.category,
       star: active.star,
       tags: active.tags,
       name: active.name,
@@ -2254,7 +2274,7 @@ onBeforeUnmount(() => {
         aria-label="返回编辑"
         title="返回编辑器"
         :disabled="toolsBlocked"
-        @click="emit('compose', { fresh: false, resumeId: compositionDraftId ?? sheet.id })"
+        @click="resumeEditor(sheet)"
       >
         <ArrowLeft :size="15" /><span>返回编辑</span>
       </button>
@@ -3199,13 +3219,6 @@ onBeforeUnmount(() => {
               /></label>
             </div>
             <div class="tools" v-if="sheet">
-              <input
-                aria-label="曲谱分类"
-                v-model="category"
-                maxlength="32"
-                placeholder="分类，如基本功"
-              />
-              <button class="link" @click="save()">{{ saved ? '保存分类' : '保存曲谱' }}</button>
               <button
                 class="link"
                 :aria-pressed="sheet.star"

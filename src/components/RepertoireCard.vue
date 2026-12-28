@@ -7,7 +7,13 @@ import ScoreGrade from './ScoreGrade.vue'
 const props = defineProps<{ entry: LibraryEntry; title: string; source: string; draft: boolean }>()
 const description = computed(() => {
   const { work, sheet } = props.entry
-  const info = [work?.author, ...(sheet.tags ?? [])].filter(Boolean).join(' · ')
+  const info = [
+    work && sheet.category !== work.grade && sheet.category,
+    work?.author,
+    ...(sheet.tags ?? []),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   if (info) return info
   const measures = sheet.steps.reduce((n, step, index) => n + Number(!index || step.offset === 0), 0)
   return measures + ' 小节'

@@ -137,6 +137,10 @@ export async function editorLibrarySmoke(page, click, shot) {
   assert.match(xml, /<octave>4<\/octave>/)
   assert.doesNotMatch(xml, /<alter>-?1<\/alter>/)
   await click('更多操作 · ' + original)
+  await click('编辑分类')
+  await page.getByText(/更改分类后，旧版草稿需要另存副本/).waitFor()
+  await click('取消')
+  await click('更多操作 · ' + original)
   await click('重命名')
   await field('曲名').fill(renamed)
   await layout('rename')
@@ -211,6 +215,16 @@ export async function editorLibrarySmoke(page, click, shot) {
   }, newer)
   await click('确认删除曲谱')
   await page.getByRole('alert').filter({ hasText: '未能保存更改' }).waitFor()
+  assert.deepEqual(await librarySheets(page), [newer])
+  await click('取消')
+
+  // Editing the category of the stale card must not overwrite that newer edition.
+  await click('更多操作 · ' + revised)
+  await click('编辑分类')
+  await field('曲谱分类').fill('新分类')
+  await click('保存分类')
+  await page.getByRole('alert').filter({ hasText: '未能保存更改' }).waitFor()
+  assert.equal(await field('曲谱分类').inputValue(), '新分类')
   assert.deepEqual(await librarySheets(page), [newer])
   await click('取消')
 }
