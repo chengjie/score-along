@@ -1,9 +1,13 @@
 import { expect, it, vi } from 'vitest'
+import { newComposition } from '../src/learning/composition'
 import { makeSteps } from '../src/learning/phrasing'
 import { catalog, edition, stages } from '../src/learning/repertoire'
 import type { Sheet } from '../src/learning/scoreFiles'
 import {
   filterEntries,
+  filterDrafts,
+  draftTitle,
+  libraryDrafts,
   initialFilters,
   libraryEntries,
   rangeError,
@@ -93,6 +97,36 @@ it('includes bass parts by default and applies both pitch limits and the tempo c
   expect(ids({ low: 33, high: 24 })).toEqual([])
 })
 
+it('口琴曲库按实奏 MIDI 筛选，保留能由第一孔和末孔演奏的谱面音', () => {
+  const entries = [
+    {
+      ...imported,
+      id: 'ordinary',
+      steps: makeSteps([
+        [48, 1],
+        [85, 1],
+      ]),
+    },
+    { ...imported, id: 'topD', steps: makeSteps([[86, 1]]) },
+    {
+      ...imported,
+      id: 'harp',
+      tonicOctave: 5 as const,
+      steps: makeSteps([
+        [60, 1],
+        [97, 1],
+      ]),
+    },
+  ].map((sheet) => ({ sheet, local: true }))
+  const ids = (instrument: string, high: number) =>
+    filterEntries(entries, { ...initialFilters(), low: 60, high, instrument }, true).map(
+      (e) => e.sheet.id,
+    )
+  expect(ids('口琴', 97)).toEqual(['ordinary', 'harp'])
+  expect(ids('口琴', 98)).toEqual(['ordinary', 'topD', 'harp'])
+  expect(ids('钢琴', 97)).toEqual(['topD', 'harp'])
+})
+
 it('matches local categories and tags alongside the original grade and author', () => {
   const entries = libraryEntries([saved, imported])
   const matches = (category: string, query: string) =>
@@ -101,4 +135,53 @@ it('matches local categories and tags alongside the original grade and author', 
   expect(matches(mozart.grade, '莫扎特')).toEqual([saved.id])
   expect(matches('未分类', '莫扎特')).toEqual([])
   expect(matches('', '贝多芬')).toEqual(['edition-joy'])
+})
+
+it('草稿列表保留未入库、旧版和未插入的文字，排除已保存的编辑副本', () => {
+  const unsaved = { ...newComposition(), name: '  ', modified: 30 }
+  const linked = {
+    ...newComposition(),
+    name: '重写副歌',
+    sheetId: saved.id,
+    category: saved.category,
+    savedAt: saved.time,
+    modified: 22,
+  }
+  const clean = { ...linked, id: 'synced', clean: true, modified: 16 }
+  const raw = { ...clean, id: 'pending', raw: '1 2', modified: 11 }
+  const legacy = { ...newComposition(), name: '旧稿', legacy: true as const, modified: 4 }
+  const source = [unsaved, linked, clean, raw, legacy]
+  const before = structuredClone(source)
+  const list = libraryDrafts(source, [saved])
+  expect(list.map((r) => r.draft.id)).toEqual([unsaved.id, linked.id, raw.id, legacy.id])
+  expect(draftTitle(list[0].draft)).toBe('未命名曲谱')
+  expect(list[1]).toMatchObject({ sheet: saved, stale: false })
+  expect(list.at(-1)?.label).toBe('旧版编辑草稿')
+  expect(filterDrafts(list, '副歌').map((r) => r.draft.id)).toEqual([linked.id, raw.id])
+  expect(filterDrafts(list, '慢练')).toHaveLength(2)
+  expect(filterDrafts(list, '  ' + saved.name + ' ')).toHaveLength(2)
+  expect(filterDrafts(list, '')).toEqual(list)
+  expect(source).toEqual(before)
+})
+
+it('原谱更新、删除或改分类后保留旧草稿，匹配原谱只认编号和版本', () => {
+  const original = {
+    ...newComposition(),
+    name: imported.name,
+    sheetId: imported.id,
+    category: imported.category,
+    savedAt: imported.time,
+  }
+  const newer = { ...original, id: 'newer', savedAt: imported.time + 1 }
+  const sameName = { ...original, id: 'another', sheetId: 'not-found' }
+  const ownId = { ...original, id: imported.id, sheetId: undefined }
+  const list = libraryDrafts(
+    [newer, original, sameName, ownId],
+    [{ ...imported, time: imported.time + 1 }],
+  )
+  expect(list.map((r) => r.stale)).toEqual([false, true, true, true])
+  expect(list[2].label).toBe('原谱已移除')
+  expect(libraryDrafts([ownId], [imported])[0]).toMatchObject({ sheet: imported, stale: false })
+  expect(libraryDrafts([original], [{ ...imported, category: '修改分类' }])[0].stale).toBe(true)
+  expect(libraryDrafts([original], [{ ...imported, tonicOctave: 5 }])[0].stale).toBe(true)
 })

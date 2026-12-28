@@ -1,0 +1,337 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, shallowRef } from 'vue'
+import { FilePenLine, PencilLine, Search, Trash2, X } from '@lucide/vue'
+import { compositionDrafts, deleteComposition, type Composition } from '../learning/composition'
+import { draftTitle, draftTime, filterDrafts, type LibraryDraft } from '../learning/scoreLibrary'
+import { libraryKeys } from '../learning/libraryKeys'
+
+const props = defineProps<{ drafts: LibraryDraft[]; disabled: boolean }>()
+const emit = defineEmits<{ resume: [id: string]; refresh: []; create: [] }>()
+const query = ref('')
+const input = ref<HTMLInputElement>()
+const results = computed(() => filterDrafts(props.drafts, query.value))
+const dialog = ref<HTMLDialogElement>()
+const selected = shallowRef<Composition>()
+const problem = ref('')
+async function confirm(draft: Composition) {
+  selected.value = draft
+  problem.value = ''
+  await nextTick()
+  dialog.value?.showModal()
+}
+function remove() {
+  const draft = selected.value
+  if (!draft) return
+  try {
+    const current = compositionDrafts().find((d) => d.id === draft.id)
+    if (!current || JSON.stringify(current) !== JSON.stringify(draft)) {
+      problem.value = '草稿已变化，请返回列表重新选择。'
+      emit('refresh')
+      return
+    }
+    deleteComposition(draft.id)
+    emit('refresh')
+    dialog.value?.close()
+  } catch {
+    problem.value = '未能删除草稿，请稍后重试。'
+  }
+}
+</script>
+
+<template>
+  <div class="drafts">
+    <div class="repertoire">
+      <div class="search">
+        <Search :size="16" aria-hidden="true" />
+        <input
+          type="text"
+          v-model="query"
+          ref="input"
+          aria-label="搜索草稿"
+          placeholder="搜索草稿名、原曲名、分类或标签"
+        />
+        <button
+          v-if="query"
+          aria-label="清空搜索"
+          @click="
+            query = '';
+            input?.focus()
+          "
+        >
+          <X :size="14" />
+        </button>
+      </div>
+      <span>草稿仅保存在本机，保存曲谱后可随曲库备份。</span>
+    </div>
+    <ul v-if="results.length" class="draft-list" aria-label="草稿列表" data-score-collection>
+      <li v-for="{ draft, sheet, stale, label } in results" :key="draft.id">
+        <button
+          class="open-draft"
+          :disabled="disabled"
+          data-score-entry
+          @keydown="libraryKeys($event)"
+          :aria-label="'继续编辑 · ' + draftTitle(draft)"
+          @click="emit('resume', draft.id)"
+        >
+          <span class="icon"><FilePenLine :size="20" /></span>
+          <span class="draft-info">
+            <span class="caption">
+              <b :title="draftTitle(draft)">{{ draftTitle(draft) }}</b>
+              <small :class="{ attention: stale }">{{ label }}</small>
+            </span>
+            <span class="details">
+              {{
+                [
+                  sheet && sheet.name !== draft.name && '原曲 ' + sheet.name,
+                  draft.category,
+                  draft.music.notes.length + ' 个音符',
+                  draft.music.bpm + ' BPM',
+                  draft.raw?.trim() && '有未插入的简谱',
+                  stale && '请另存副本',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              }}
+            </span>
+          </span>
+          <span class="time">{{ draftTime(draft.modified) }}</span>
+          <span class="continue"><PencilLine :size="15" />继续编辑</span>
+        </button>
+        <button
+          class="remove"
+          :disabled="disabled"
+          :aria-label="'删除草稿 · ' + draftTitle(draft)"
+          title="删除草稿"
+          @click="confirm(draft)"
+        >
+          <Trash2 :size="16" />
+        </button>
+      </li>
+    </ul>
+    <div v-else class="empty" role="status">
+      <FilePenLine :size="25" />
+      <b>{{ drafts.length ? '没有匹配的草稿' : '还没有草稿' }}</b>
+      <button
+        v-if="drafts.length"
+        @click="
+          query = '';
+          input?.focus()
+        "
+      >
+        清除筛选
+      </button>
+      <template v-else
+        >编辑过但还没有保存到曲库的内容会显示在这里。
+        <button :disabled="disabled" @click="emit('create')">新建一份曲谱</button>
+      </template>
+    </div>
+    <dialog ref="dialog" aria-label="删除草稿" @click.self="dialog?.close()">
+      <div v-if="selected">
+        <h2>删除「{{ draftTitle(selected) }}」的草稿？</h2>
+        <p>此操作无法撤销。已保存的曲谱、练习记录和录音都会保留。</p>
+        <p v-if="problem" role="alert">{{ problem }}</p>
+        <footer>
+          <button autofocus @click="dialog?.close()">取消</button>
+          <button class="danger" :disabled="!!problem" @click="remove">删除草稿</button>
+        </footer>
+      </div>
+    </dialog>
+  </div>
+</template>
+
+<style scoped>
+.drafts {
+  color: var(--muted);
+}
+.repertoire,
+.search,
+.draft-list li,
+.caption,
+.continue,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.repertoire {
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.search {
+  flex: 1;
+  min-width: 240px;
+  max-width: 425px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+}
+.search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--sea);
+}
+.drafts .repertoire .search input {
+  border: 0;
+  background: transparent;
+  flex: 1;
+  min-width: 0;
+  outline: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  padding: 0;
+}
+.draft-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.draft-list li {
+  margin: 0;
+  min-width: 0;
+  padding-right: 12px;
+  border-radius: 13px;
+  position: relative;
+}
+.draft-list li + li:before {
+  position: absolute;
+  content: '';
+  inset: 0 16px auto;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+.draft-list li:hover {
+  background: color-mix(in srgb, var(--sea) 56%, var(--panel));
+}
+.draft-list .open-draft {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  padding: 13px 6px 13px 16px;
+  border-radius: 12px;
+  gap: 14px;
+  font-weight: 450;
+}
+.draft-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.icon,
+.remove {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  flex: none;
+}
+.icon,
+.caption small {
+  background: var(--sea);
+  color: var(--green);
+}
+.caption small {
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.caption small.attention {
+  background: var(--surface);
+  color: var(--ink);
+}
+.caption b,
+.details {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.caption b,
+.empty b {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 610;
+}
+.details,
+.time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.continue {
+  color: var(--green);
+  gap: 5px;
+  font-weight: 550;
+}
+.remove:hover,
+.danger:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.remove:hover,
+.danger,
+[role='alert'] {
+  color: #ac3049;
+}
+:root[data-theme='night'] :is(.remove:hover, .danger, [role='alert']) {
+  color: #ff92a4;
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 52px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+}
+.empty button {
+  color: var(--green);
+  padding: 6px;
+}
+dialog {
+  width: min(405px, 90vw);
+  margin: auto;
+  color: var(--ink);
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 15px;
+}
+dialog::backdrop {
+  background: #08091399;
+}
+dialog > div {
+  padding: 22px;
+}
+h2 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+dialog p {
+  line-height: 1.6;
+  margin: 12px 0 18px;
+  color: var(--muted);
+}
+footer {
+  justify-content: flex-end;
+}
+footer button {
+  padding: 8px 15px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+@container library (max-width:600px) {
+  .time {
+    display: none;
+  }
+}
+</style>
