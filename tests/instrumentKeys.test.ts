@@ -3,16 +3,22 @@ import {
   activeNotes,
   blowKeys,
   drawKeys,
+  firstPianoBase,
   fretKeys,
   keyNote,
+  lastPianoBase,
   moveReed,
+  pianoBase,
   pianoKeys,
+  pianoWindow,
   type KeyNote,
 } from '../src/learning/instrumentKeys'
 import { positions } from '../src/learning/instruments'
 import { harp } from '../src/music'
 
 const codes: Record<string, string> = {
+  ',': 'Comma',
+  '.': 'Period',
   '-': 'Minus',
   '=': 'Equal',
   '[': 'BracketLeft',
@@ -49,9 +55,9 @@ it('maps all 48 reed positions without collapsing identical pitches', () => {
   }
   expect(map('S', 0)).toBeUndefined()
 })
-it('uses the 25 physical positions for each piano octave window including both extremes', () => {
+it('keeps the 25 C-to-C positions in every piano window', () => {
   expect(new Set(pianoKeys).size).toBe(25)
-  for (const base of [36, 48, 60, 72, 84]) {
+  for (const base of [24, 36, 48, 60, 72, 84]) {
     const seen = new Set<string>()
     pianoKeys.forEach((label, i) => {
       const n = map(label, 1, base)
@@ -63,6 +69,27 @@ it('uses the 25 physical positions for each piano octave window including both e
   expect(map('S', 1)).toMatchObject({ midi: 61 })
   expect(map('Q', 1)).toMatchObject({ midi: 72 })
   expect(map('=', 1)).toBeUndefined()
+})
+it('includes the A0, A♯0 and B0 extension only at the bottom of the keyboard', () => {
+  expect([firstPianoBase, lastPianoBase]).toEqual([24, 84])
+  expect(pianoWindow(24)).toMatchObject({ low: 21, high: 48 })
+  expect(pianoWindow(84)).toMatchObject({ low: 84, high: 108 })
+  for (const [i, key] of [...',L.'].entries()) {
+    expect(map(key, 1, 24)).toMatchObject({ midi: 21 + i })
+    expect(map(key, 1, 36)).toBeUndefined()
+  }
+})
+it('can focus and play every piano key using the shortcut printed on that key', () => {
+  for (let midi = 21; midi <= 108; midi++) {
+    const base = pianoBase(midi)
+    const { low, keys } = pianoWindow(base)
+    const key = keys[midi - low]
+    expect(map(key, 1, base)).toEqual({ kind: 'piano', id: 'key-' + midi, midi })
+  }
+  expect(pianoBase(84)).toBe(60)
+  expect(pianoBase(84, 88)).toBe(84)
+  expect(pianoBase(20)).toBe(24)
+  expect(pianoBase(109)).toBe(84)
 })
 it('uses the actual string and fret under all tunings, with one sound per string', () => {
   expect(fretKeys).toHaveLength(13)

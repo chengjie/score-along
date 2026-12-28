@@ -216,7 +216,7 @@ export async function staffSmoke(page, click, shot) {
       // Only layout is under test.
       const select = document.querySelector('[aria-label="查看音名"]')
       const bad = []
-      for (let midi = 36; midi <= 108; midi++) {
+      for (let midi = 21; midi <= 108; midi++) {
         select.value = String(midi)
         select.dispatchEvent(new Event('change', { bubbles: true }))
         await new Promise(requestAnimationFrame)

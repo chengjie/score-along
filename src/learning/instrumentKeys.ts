@@ -1,14 +1,33 @@
 import type { Reed } from '../music'
 import { GUITAR_TUNINGS } from '../utils/guitarTunings'
 import type { Tuning } from './instruments'
+import { pianoHigh, pianoLow } from './piano'
 
 // Physical ANSI positions. The printed shortcuts and the decoder share these lists.
 export const blowKeys = [...'1234567890-=']
 export const drawKeys = [...'QWERTYUIOP[]']
 export const pianoKeys = [...'ZSXDCVGBHNJM', ...'Q2W3ER5T6Y7UI']
+const lowestKeys = [...',L.', ...pianoKeys]
+export const firstPianoBase = Math.ceil(pianoLow / 12) * 12
+export const lastPianoBase = pianoHigh - (pianoKeys.length - 1)
+
+export function pianoBase(target: number, highest = target) {
+  if (target >= 60 && highest < 60 + pianoKeys.length) return 60
+  return Math.max(firstPianoBase, Math.min(lastPianoBase, 12 * Math.floor(target / 12)))
+}
+
+// Keep Z on C in every octave. Only the lowest window includes the three keys below C1.
+export function pianoWindow(base: number) {
+  const low = base === firstPianoBase ? pianoLow : base
+  const keys = base === firstPianoBase ? lowestKeys : pianoKeys
+  return { low, high: low + keys.length - 1, keys }
+}
+
 export const fretKeys = [...drawKeys, '\\']
 export const keyboardPref = 'studio.computerKeys'
 const punctuation = new Map([
+  ['Comma', ','],
+  ['Period', '.'],
   ['Minus', '-'],
   ['Equal', '='],
   ['BracketLeft', '['],
@@ -40,8 +59,9 @@ export function keyNote(
     if (hole) return { id: 'reed', kind: 'harmonica', hole, draw }
   }
   if (instrument === 1) {
-    const offset = pianoKeys.indexOf(key)
-    if (offset !== -1) return { id: 'key-' + (base + offset), kind: 'piano', midi: base + offset }
+    const { low, keys } = pianoWindow(base)
+    const offset = keys.indexOf(key)
+    if (offset !== -1) return { id: 'key-' + (low + offset), kind: 'piano', midi: low + offset }
   }
   if (instrument === 2) {
     const open = /^[1-6]$/.test(key)

@@ -8,6 +8,7 @@ defineProps<{
   bars?: number
   dots?: number
   extra?: number
+  holdBeat?: number
   override?: string
 }>()
 </script>
@@ -15,11 +16,13 @@ defineProps<{
   <span class="degree" :data-octave="oct">
     <span v-if="accidental" class="alter">{{ accidental }}</span>
     <span class="octaves high" v-if="oct > 0"><i v-for="n in oct" :key="n" /></span>
-    <b class="digit">{{ digit }}</b>
+    <b class="digit" :class="{ 'hold-beat': holdBeat === 0 }">{{ digit }}</b>
     <span v-if="dots" class="augment"><i v-for="n in dots" :key="n" /></span>
-    <span v-if="extra" class="extend" :class="{ silent: digit === '0' }"
-      ><span v-for="n in extra" :key="n">{{ digit === '0' ? '0' : '–' }}</span></span
-    >
+    <span v-if="extra" class="extend" :class="{ silent: digit === '0' }">
+      <span v-for="n in extra" :key="n" :class="{ 'hold-beat': holdBeat === n }">{{
+        digit === '0' ? '0' : '–'
+      }}</span>
+    </span>
     <span v-if="override" class="exact">{{ override }}</span>
     <span class="octaves low" v-if="oct < 0" :style="{ top: 20 + 3 * (bars ?? 0) + 'px' }"
       ><i v-for="n in -oct" :key="n"
@@ -45,6 +48,22 @@ defineProps<{
 .degree .digit {
   font: inherit;
   color: inherit;
+}
+.degree .hold-beat {
+  position: relative;
+  isolation: isolate;
+  color: #fff;
+}
+.hold-beat::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 50%;
+  transform: translateX(-50%);
+  width: min(22px, var(--hold-step, 14px));
+  border-radius: 5px;
+  background: #6040c1;
+  z-index: -1;
+  pointer-events: none;
 }
 .alter,
 .augment,
@@ -90,6 +109,12 @@ defineProps<{
 .exact {
   left: calc(100% + 2px);
   top: 0;
+}
+/* The staff supplies the spacing of quarter beats. Standalone glyphs
+   keep their compact spacing (for example, in the note atlas). */
+.extend {
+  left: calc(50% + var(--hold-step, 15.5px) - 7px);
+  gap: calc(var(--hold-step, 14px) - 14px);
 }
 .extend span {
   display: inline-block;

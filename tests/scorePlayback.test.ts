@@ -48,7 +48,7 @@ type Options = ConstructorParameters<typeof ScorePlayer>[0]
 
 // Drive both the monotonic clock and the audio clock without platform output.
 // A source records the scheduled onset, not the time it entered the queue.
-function setup(change: Partial<Options> = {}, shareInput = false) {
+function setup(change: Partial<Options> = {}, shareInput = false, demoError?: () => void) {
   const routes: Route[] = [],
     events: { time: number; level: Route }[] = []
   const frames = new Map<number, FrameRequestCallback>()
@@ -114,7 +114,7 @@ function setup(change: Partial<Options> = {}, shareInput = false) {
   const finish = vi.fn(),
     error = vi.fn(),
     move = vi.fn<(frame: PlayerFrame) => void>()
-  const player = new ScorePlayer(options, { move, error, finish })
+  const player = new ScorePlayer(options, { move, error, finish, demoError })
   function tick(t: number) {
     now = t
     const batch = [...frames.values()]
@@ -174,6 +174,7 @@ describe('限次循环与轮间休息', () => {
       repeatCount: 3,
       restSeconds: 2,
       position: 1,
+      rhythm: { ...readRhythm(null), demoEnabled: true },
       load: async () => ({ schedule }),
     })
     await p.player.start()
@@ -284,6 +285,13 @@ describe('限次循环与轮间休息', () => {
 })
 
 describe('节拍设置与预备', () => {
+  it('旧示范模式迁移到跟谱练习，分别保留节拍和示范音设置', () => {
+    const migrated = readRhythm('{"mode":"demo","demoVolume":39,"audible":false}')
+    expect(migrated).toMatchObject({ mode: 'beat', demoEnabled: true, demoVolume: 39, audible: false })
+    expect(readRhythm(JSON.stringify(migrated))).toEqual(migrated)
+    expect(readRhythm('{"mode":"beat","demoVolume":80}').demoEnabled).toBe(false)
+    expect(readRhythm('{"demoEnabled":"true"}').demoEnabled).toBe(false)
+  })
   it('损坏值逐项回退，保留有效档位和两个独立音量的边界', () => {
     const defaults = readRhythm(null)
     for (const raw of ['{', 'null', '1', '[]']) expect(readRhythm(raw)).toEqual(defaults)
@@ -341,6 +349,99 @@ describe('节拍设置与预备', () => {
   })
 })
 
+describe('跟奏中独立开关示范音', () => {
+  const off = { ...readRhythm(null), demoVolume: 35 }
+  const on = { ...off, demoEnabled: true }
+  it('关闭时不加载，加入时接上当前音，反复开关不改拍位、不重打预排的节拍', async () => {
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const load = vi.fn(async () => ({ schedule }))
+    const p = setup({ rhythm: off, load })
+    await p.player.start()
+    expect(load).not.toHaveBeenCalled()
+    p.advance(0.455)
+    const [clicks] = p.buses()
+    expect(p.onsets()).toEqual([55, 555])
+    p.player.update(120, false, on)
+    await vi.waitFor(() => expect(schedule).toHaveBeenCalledOnce())
+    const [a, b, origin, period, bus, resume] = schedule.mock.calls[0]
+    expect(a).toBeCloseTo(0.8)
+    expect(b).toBeGreaterThan(1)
+    expect(origin + a * period).toBeCloseTo(0.455)
+    expect(bus).toBe(p.buses()[1])
+    expect(resume).toBe(true)
+    expect(p.buses()[1].gain.value).toBeCloseTo(0.35)
+    p.player.update(120, false, off)
+    expect(p.buses()[1].disconnected).toBe(true)
+    p.advance(0.655)
+    expect(schedule).toHaveBeenCalledOnce()
+    p.player.update(120, false, on)
+    expect(load).toHaveBeenCalledOnce()
+    expect(schedule.mock.calls[1][0]).toBeCloseTo(1.2)
+    expect(p.buses()[2].gain.value).toBeCloseTo(0.35)
+    expect(clicks.disconnected).toBe(false)
+    p.advance(1.06)
+    expect(p.onsets()).toEqual([55, 555])
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+
+  it('预备拍期间打开示范，不提前出声，正式首音按原时钟进入', async () => {
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const p = setup({ rhythm: off, lead: 2, load: async () => ({ schedule }) })
+    await p.player.start()
+    p.advance(0.955)
+    p.player.update(120, false, on)
+    await vi.waitFor(() => expect(schedule).toHaveBeenCalledOnce())
+    const [a, , origin] = schedule.mock.calls[0]
+    expect(a).toBe(0)
+    expect(origin).toBeCloseTo(1.055)
+    expect(p.onsets()).toEqual([55, 555, 1055])
+    p.player.stop()
+  })
+
+  it('首音加载未完成时关掉示范可立即开练，迟到的音色不能覆盖新的示范声', async () => {
+    let resolve!: (voice: DemoVoice) => void
+    const stale = vi.fn<DemoVoice['schedule']>()
+    const schedule = vi.fn<DemoVoice['schedule']>()
+    const load = vi
+      .fn<NonNullable<Options['load']>>()
+      .mockImplementationOnce(() => new Promise((done) => (resolve = done)))
+      .mockResolvedValue({ schedule })
+    const p = setup({ rhythm: on, load })
+    const start = p.player.start()
+    await Promise.resolve()
+    p.player.update(120, false, off)
+    await start
+    expect(load.mock.calls[0][1]()).toBe(false)
+    expect(p.onsets()).toEqual([55])
+    p.advance(0.2)
+    p.player.update(120, false, { ...on, voice: 'flute' })
+    expect(load.mock.calls[1][2]).toBe('flute')
+    resolve({ schedule: stale })
+    await vi.waitFor(() => expect(schedule).toHaveBeenCalled())
+    p.advance(1.06)
+    expect(stale).not.toHaveBeenCalled()
+    expect(p.finish).toHaveBeenCalledOnce()
+  })
+
+  it('跟谱示范加载失败不打断节拍，单独试听失败则退出', async () => {
+    const load = vi.fn(async () => {
+      throw Error('no sample')
+    })
+    const demoError = vi.fn()
+    const p = setup({ rhythm: on, load }, false, demoError)
+    await p.player.start()
+    expect(demoError).toHaveBeenCalledOnce()
+    expect(p.error).not.toHaveBeenCalled()
+    p.advance(1.06)
+    expect(p.onsets()).toEqual([55, 555])
+    expect(p.finish).toHaveBeenCalledOnce()
+    const q = setup({ rhythm: on, load })
+    await q.player.start()
+    expect(q.error).toHaveBeenCalledOnce()
+    expect(q.frames.size).toBe(0)
+  })
+})
+
 describe('跟谱时钟', () => {
   it.each([0, 4])('等音频时钟到达第一声再亮拍，预备长度 %i', async (lead) => {
     const p = setup({ meter: meter(4), lead })
@@ -377,7 +478,7 @@ describe('跟谱时钟', () => {
   })
   it('临近正式首拍开声音只补未来的节拍，不重排示范或重复打拍', async () => {
     const schedule = vi.fn<DemoVoice['schedule']>()
-    const rhythm = { ...readRhythm(null), mode: 'demo' as const }
+    const rhythm = { ...readRhythm(null), demoEnabled: true }
     const muted = { ...rhythm, audible: false }
     const p = setup({ meter: meter(4), lead: 4, rhythm: muted, load: async () => ({ schedule }) })
     await p.player.start()
@@ -410,7 +511,13 @@ describe('跟谱时钟', () => {
     const m = meter(4)
     const schedule = vi.fn<DemoVoice['schedule']>()
     const lead = leadLength(m, 0.5, 'bar')
-    const p = setup({ meter: m, position: 0.5, lead, load: async () => ({ schedule }) })
+    const p = setup({
+      meter: m,
+      position: 0.5,
+      lead,
+      rhythm: { ...readRhythm(null), demoEnabled: true },
+      load: async () => ({ schedule }),
+    })
     await p.player.start()
     for (let i = 0; i < 4; i++) {
       p.advance(0.055 + i * 0.5)
@@ -514,7 +621,7 @@ describe('跟谱时钟', () => {
   })
   it('变速保留拍位，示范与节拍共享起点，音量可分别调整', async () => {
     const schedule = vi.fn<DemoVoice['schedule']>()
-    const rhythm = { ...readRhythm(null), mode: 'demo' as const, volume: 30, demoVolume: 80 }
+    const rhythm = { ...readRhythm(null), demoEnabled: true, volume: 30, demoVolume: 80 }
     const p = setup({ load: async () => ({ schedule }), rhythm })
     await p.player.start()
     const [clicks, notes] = p.buses()
@@ -562,6 +669,7 @@ describe('跟谱时钟', () => {
     let alive!: () => boolean
     const schedule = vi.fn<DemoVoice['schedule']>()
     const p = setup({
+      rhythm: { ...readRhythm(null), demoEnabled: true },
       load: (_ctx, live) => {
         alive = live
         return new Promise<DemoVoice>((done) => {

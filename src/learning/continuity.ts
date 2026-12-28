@@ -1,4 +1,5 @@
 import { positions, type Tuning } from './instruments'
+import { pianoKey } from './piano'
 import type { Reed } from '../music'
 
 export const deskKey = 'studio.instrument.v1'
@@ -14,6 +15,10 @@ function read(raw: string | null) {
 const index = (v: number, max: number) => (Number.isInteger(v) && v >= 0 && v <= max ? v : 0)
 const tuningOf = (v: unknown): Tuning => (v === 'dropD' || v === 'openG' ? v : 'standard')
 
+function restoreTarget(midi: number) {
+  return pianoKey(midi) ? midi : 60
+}
+
 export function restoreDesk(raw: string | null) {
   const v = read(raw)
   const instrument = index(v.instrument, 2)
@@ -23,14 +28,23 @@ export function restoreDesk(raw: string | null) {
     r && index(r.hole, 12) && typeof r.draw === 'boolean' && typeof r.slide === 'boolean'
       ? { hole: r.hole, draw: r.draw, slide: r.slide }
       : { hole: 1, draw: false, slide: false }
-  const midi = index(v.other, 108)
+  const midi = restoreTarget(v.other)
   const other =
-    midi >= 36 && (instrument !== 2 || positions(tuning).some((p) => p.midi === midi)) ? midi : 60
+    (instrument !== 1 && midi < 36) ||
+    (instrument === 2 && !positions(tuning).some((p) => p.midi === midi))
+      ? 60
+      : midi
   return { instrument, tuning, reed, other }
 }
 export function restoreAtlas(raw: string | null) {
   const v = read(raw)
-  return { instrument: index(v.instrument, 2), tonic: index(v.tonic, 11), tuning: tuningOf(v.tuning) }
+  return {
+    instrument: index(v.instrument, 2),
+    tonic: index(v.tonic, 11),
+    tuning: tuningOf(v.tuning),
+    // The atlas can compare a piano pitch even when the selected instrument can't play it.
+    target: restoreTarget(v.target),
+  }
 }
 
 export const labKey = 'studio.lab.v1'

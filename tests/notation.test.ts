@@ -10,6 +10,7 @@ import {
   duration,
   figuresFor,
   figureRhythm,
+  heldQuarter,
   keyFor,
   numbered,
   pitchName,
@@ -120,6 +121,22 @@ test('duration notation is independent of beat denominator, tuplet ratio is appl
   }
   expect(figureRhythm({ ...event(60), length: 1 / 3, tuplet: 3 })).toMatchObject({ bars: 1, dots: 0 })
   expect(figureRhythm({ ...event(60), length: 2.5 }).override).toBe('2.5♩')
+})
+test('hold cursor advances from the actual note onset and stays on the last dash at the end', () => {
+  const n = { ...event(60), start: 4.75, length: 4, tieIn: true }
+  expect([4.75, 5.749, 5.75, 6.75 - 1e-12, 7.75, 8.75].map((t) => heldQuarter(n, t))).toEqual([
+    0, 0, 1, 2, 3, 3,
+  ])
+  expect(heldQuarter({ ...n, start: 8.75 }, 8.75)).toBe(0)
+})
+test('hold cursor follows written quarters in 6/8 and triplets, excluding rests and undashed notes', () => {
+  const six = { ...event(60), unit: 0.5, beats: 6, length: 3 }
+  expect([0, 0.5, 1, 1.5, 2, 2.5].map((t) => heldQuarter(six, t))).toEqual([0, 0, 1, 1, 2, 2])
+  const triplet = { ...event(60), length: 4 / 3, tuplet: 3 }
+  expect(heldQuarter(triplet, 2 / 3)).toBe(1)
+  expect(heldQuarter({ ...six, midi: null }, 2)).toBeUndefined()
+  for (const length of [0.25, 1, 1.5, 2.5, 9])
+    expect(heldQuarter({ ...event(60), length }, 0)).toBeUndefined()
 })
 test('numeric editor preserves flat, sharp, degree octave, and copied triplet', () => {
   for (const root of [60, 61, 65, 66, 67, 70]) {

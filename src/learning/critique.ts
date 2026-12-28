@@ -246,7 +246,7 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
       suggestion:
         index > left && steps[index - 1]?.midi === s.midi && !s.tieIn
           ? '前后音高相同。请在第二个音的拍点重新起音，听清两个音头。'
-          : '用等音练习单独确认这个音，再连上前后音。声音太轻也可能漏检。',
+          : '用逐音练习单独确认这个音，再连上前后音。声音太轻也可能漏检。',
     }
   if (cause === '错音') {
     const cents = n.cents!
@@ -269,8 +269,8 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
           : octave
             ? '先对照目标音的八度，单独试听这个音，再连回原句。'
             : index === attacks[0].index
-              ? '先试听起始音，用等音练习对准后再从选段开头试一次。'
-              : '先试听这个音，再用等音练习慢慢接上前一个音。',
+              ? '先试听起始音，用逐音练习对准后再从选段开头试一次。'
+              : '先试听这个音，再用逐音练习慢慢接上前一个音。',
     }
   }
   if (cause === '抢拍' || cause === '拖拍') {

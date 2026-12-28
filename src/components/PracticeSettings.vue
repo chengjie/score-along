@@ -358,7 +358,7 @@ onBeforeUnmount(remove)
   color: var(--muted);
 }
 
-@container stand (max-width: 940px) {
+@container stand (max-width: 1090px) {
   .play-options .step {
     width: 28px;
   }
@@ -366,7 +366,7 @@ onBeforeUnmount(remove)
     width: 70px;
   }
 }
-@container stand (max-width: 850px) {
+@container stand (max-width: 960px) {
   .repetition {
     width: 82px;
   }
@@ -375,7 +375,7 @@ onBeforeUnmount(remove)
     font-size: 12px;
   }
 }
-@container stand (max-width: 780px) {
+@container stand (max-width: 905px) {
   .play-options .value {
     width: 62px;
     gap: 2px;
@@ -385,12 +385,33 @@ onBeforeUnmount(remove)
     font-size: 10px;
   }
 }
-@container stand (max-width: 745px) {
+@container stand (max-width: 810px) {
   .repetition {
     width: 68px;
   }
   .repeat svg {
     display: none;
+  }
+  .play-options .step {
+    width: 23px;
+  }
+  .speed-slider {
+    min-width: 36px;
+  }
+}
+@container stand (max-width: 785px) {
+  .play-options .step {
+    width: 20px;
+  }
+  .play-options .value {
+    width: 54px;
+    font-size: 13px;
+  }
+  .repetition {
+    width: 59px;
+  }
+  .play-options .repeat-config {
+    width: 20px;
   }
 }
 </style>

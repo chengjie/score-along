@@ -206,7 +206,7 @@ export function useAudio(
         buffer.copyToChannel(data, 0)
         source.buffer = buffer
         playbackInfo.value =
-          tone === 'pure' ? '纯音' : sample ? '采样加载失败 · 合成备用' : '音域外 · 合成备用'
+          tone === 'pure' ? '纯音' : sample ? '采样加载失败 · 合成备用' : '无匹配采样 · 合成备用'
       }
       const gain = ctx.createGain()
       const now = ctx.currentTime

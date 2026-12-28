@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { scoreMeter } from '../src/learning/scoreMeter'
+import { duration, figureRhythm } from '../src/learning/notation'
+import { makeSteps } from '../src/learning/phrasing'
 import { pitch, type Step } from '../src/learning/score'
 import {
+  beatLabel,
   numberBeams,
   staffArcs,
   staffChunks,
@@ -246,5 +250,45 @@ describe('简谱减时线', () => {
       [6, 7, 0],
       [8, 8, 0],
     ])
+  })
+})
+
+describe('拍位和时值', () => {
+  it('同一小节可以有五个音符，五线谱、简谱和节拍器仍然都走四拍', () => {
+    const lengths = [1, 1, 1, 0.75, 0.25, 2, 0.5, 0.5, 0.5, 0.5, 2, 2]
+    const steps = makeSteps(lengths.map((length) => [60, length]))
+    steps[5].tieOut = steps[6].tieIn = true
+    const groups = staffChunks(steps, true)
+    expect(groups.map((g) => g.length)).toEqual([5, 5, 2])
+    for (const g of groups) {
+      const stave = g.map((i) => {
+        const { base, dots } = duration(steps[i])
+        return (4 / base) * (2 - 1 / 2 ** dots)
+      })
+      const numbered = g.map((i) => {
+        const { bars, dots, extra, override } = figureRhythm(steps[i])
+        expect(override).toBe('')
+        return (2 - 1 / 2 ** dots) / 2 ** bars + extra
+      })
+      expect(stave).toEqual(numbered)
+      expect(stave.reduce((a, b) => a + b, 0)).toBe(4)
+      const meter = scoreMeter(steps, g[0], g.at(-1)!)
+      expect(meter.ticks(0, 4, 1).map((t) => t.beat)).toEqual([1, 2, 3, 4])
+    }
+    expect(beatLabel(steps, 3)).toBe('第 4 拍内')
+    expect(beatLabel(steps, 4)).toBe('第 4 拍内')
+    expect(beatLabel(steps, 6)).toBe('第 3 拍内')
+    expect(beatLabel(steps, 10)).toBe('第 1–2 拍')
+    expect(beatLabel(steps, 11)).toBe('第 3–4 拍')
+  })
+  it('弱起沿用完整拍号的末拍，6/8 的拍位按八分音符计', () => {
+    const steps = [
+      slot(0, { bar: '0' }),
+      slot(0, { start: 1, beats: 6, unit: 0.5, length: 1.5 }),
+      slot(1.5, { start: 2.5, beats: 6, unit: 0.5, length: 1.5 }),
+    ]
+    expect(beatLabel(steps, 0)).toBe('第 4 拍')
+    expect(beatLabel(steps, 1)).toBe('第 1–3 拍')
+    expect(beatLabel(steps, 2)).toBe('第 4–6 拍')
   })
 })

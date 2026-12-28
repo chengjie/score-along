@@ -747,7 +747,9 @@ watch([all, tab, size], () => {
 <style scoped>
 .tool-dock {
   position: absolute;
-  inset: 0 0 111px auto;
+  /* Cover only the reader row. Keep the progress bar, piano and controls visible. */
+  grid-row: 1 / 2;
+  inset: 0 0 0 auto;
   z-index: 4;
   width: clamp(300px, 30%, 360px);
   max-width: 100%;

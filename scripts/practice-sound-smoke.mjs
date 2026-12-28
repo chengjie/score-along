@@ -18,6 +18,11 @@ export async function practiceSoundSmoke(page, click, shot) {
   })
   await page.reload()
   await page.evaluate(() => {
+    window.micRequests = 0
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.micRequests++
+      throw new DOMException('blocked', 'NotAllowedError')
+    }
     const connect = AudioNode.prototype.connect
     const meters = []
     const samples = new Float32Array(4096)
@@ -36,9 +41,12 @@ export async function practiceSoundSmoke(page, click, shot) {
         meter.getFloatTimeDomainData(samples)
         return samples.some((s) => Math.abs(s) > 0.001)
       })
+    window.outputClock = () => meters.findLast((meter) => meter.context.state === 'running')?.context
   })
   const field = (name) => page.getByLabel(name, { exact: true })
   const button = (name) => page.getByRole('button', { name, exact: true })
+  const pressed = (name) => button(name).getAttribute('aria-pressed')
+  const mode = field('曲谱练习模式')
   const progress = () => page.locator('.session progress').evaluate((el) => el.value)
   const hear = () => page.waitForFunction(() => window.heardOutput())
   const silentStart = async () => {
@@ -73,21 +81,103 @@ export async function practiceSoundSmoke(page, click, shot) {
   await click('结束本轮')
   await click('自由练习')
   await click('节拍器')
-  await field('曲谱练习模式').selectOption('demo')
+  assert.equal(await mode.inputValue(), 'beat')
+  assert.equal(await pressed('示范音'), 'false')
   await silentStart()
-  await click('恢复示范声')
+  // Start with both buses muted. Restoring the guide from zero volume must
+  // use the running clock and leave both the metronome and the playhead alone.
+  const initial = await progress()
+  await page.evaluate(() => {
+    window.followClock = window.outputClock()
+  })
+  await click('示范音')
   await hear()
-  assert.equal(await button('节拍器').getAttribute('aria-pressed'), 'false')
+  assert.equal(await pressed('示范音'), 'true')
+  assert.equal(await pressed('节拍器'), 'false')
+  assert((await progress()) > initial)
+  const sounding = await progress()
+  await click('示范音')
+  await page.waitForFunction(
+    (start) => document.querySelector('.session progress').value > start + 1 && !window.heardOutput(),
+    sounding,
+  )
+  assert.equal(await pressed('示范音'), 'false')
+  await click('示范音')
+  await hear()
+  assert.equal(await mode.inputValue(), 'beat')
+  assert(await page.evaluate(() => !!window.followClock && window.followClock === window.outputClock()))
+  await click('示范音')
   await click('结束本轮')
   await click('试听选段示范')
   await hear()
   await click('停止示范')
+  assert.equal(await pressed('示范音'), 'false')
   assert.deepEqual(await page.locator('.practice-area').boundingBox(), before)
-  await field('曲谱练习模式').selectOption('beat')
-  await click('练习工具')
-  await click('伴奏与回听')
+  for (const [value, action] of [
+    ['free', '下一音'],
+    ['wait', '开始逐音'],
+    ['ramp', '开始评分'],
+    ['beat', '开始练习'],
+  ]) {
+    await mode.selectOption(value)
+    await button(action).waitFor()
+    assert.equal(await button('开麦评分').isEnabled(), value === 'beat')
+    assert.equal(await pressed('开麦评分'), String(value === 'ramp'))
+    assert.equal(await button('示范音').isEnabled(), value === 'beat')
+    assert.equal(await button('节拍器').isEnabled(), value === 'beat' || value === 'ramp')
+    assert.deepEqual(await page.locator('.practice-area').boundingBox(), before)
+  }
+  // The headphone metronome is separate from ordinary click preferences.
+  await click('示范音')
+  await click('开麦评分')
+  assert.equal(await pressed('示范音'), 'false')
+  assert.equal(await pressed('节拍器'), 'false')
+  await click('节拍器')
+  assert.equal(await pressed('节拍器'), 'true')
+  await mode.selectOption('wait')
+  assert.equal(await pressed('节拍器'), 'false')
+  await mode.selectOption('beat')
+  assert.equal(await pressed('节拍器'), 'true')
+  await click('开麦评分')
+  assert.equal(await pressed('示范音'), 'true')
+  assert.equal(await pressed('节拍器'), 'false')
+  await click('示范音')
+  const armed = field('录下本次练习')
+  await armed.check()
+  await click('曲谱库')
+  await click('演奏练习')
+  assert.equal(await armed.isChecked(), false, 'reopening the same score must disarm recording')
+  assert.equal(await page.evaluate(() => window.micRequests), 0)
+  await click('伴奏')
+  await field('选择伴奏音频').waitFor()
   await page.locator('.paper-scroll').focus()
   await page.keyboard.press('Space')
   await button('暂停').waitFor()
   await click('结束本轮')
+
+  // A saved 1.0.2 demonstration with a zero gain must still offer the
+  // recovery action. Changing the gain should also persist the new mode.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'studio.score.rhythm.v1',
+      JSON.stringify({ mode: 'demo', audible: false, demoVolume: 0 }),
+    )
+  })
+  await page.reload()
+  await click('演奏练习')
+  assert.equal(await mode.inputValue(), 'beat')
+  await click('恢复示范声')
+  assert.equal(await pressed('示范音'), 'true')
+  assert.equal(await pressed('节拍器'), 'false')
+  await click('节拍器设置')
+  assert(Number(await field('示范音量').inputValue()) > 0)
+  await field('示范音量').fill('62')
+  await click('关闭节拍设置')
+  await page.reload()
+  await click('演奏练习')
+  assert.equal(await mode.inputValue(), 'beat')
+  assert.equal(await pressed('示范音'), 'true')
+  assert.equal(await pressed('节拍器'), 'false')
+  await click('节拍器设置')
+  assert.equal(await field('示范音量').inputValue(), '62')
 }

@@ -153,7 +153,13 @@ function info(r: PracticeReview) {
           ? '末孔 D7'
           : '末孔 C♯7'
         : ''
-  return [instruments[r.instrument], r.mode, config, 'A4 ' + r.a4 + ' Hz', '±' + r.tolerance + ' 音分']
+  return [
+    instruments[r.instrument],
+    r.mode === '智能提速' ? '提速训练' : '跟谱练习',
+    config,
+    'A4 ' + r.a4 + ' Hz',
+    '±' + r.tolerance + ' 音分',
+  ]
     .filter(Boolean)
     .join(' · ')
 }
@@ -435,7 +441,9 @@ async function remove() {
     </template>
     <div v-else class="empty">
       <b>{{ book.busy ? '正在读取评分…' : '还没有评分记录' }}</b>
-      <p>先在「节拍跟奏」开启评分，演奏后在「演奏点评」中保存本次评分。等音和免麦跟练不计入分析。</p>
+      <p>
+        先在「跟谱练习」开启评分，演奏后在「演奏点评」中保存本次评分。逐音练习和免麦跟练不计入分析。
+      </p>
       <p v-if="mode === 'long'">至少跨 2 天、同条件记录 3 遍，才判断哪些位置反复出错。</p>
     </div>
   </section>

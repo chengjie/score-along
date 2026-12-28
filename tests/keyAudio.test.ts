@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { effectScope } from 'vue'
+import { PitchDetector } from 'pitchy'
 import { useAudio } from '../src/audio'
+import { pitchError, reference } from '../src/music'
 import { loadSample } from '../src/samples'
 import { slot } from '../src/capture/bank'
 import { personal } from '../src/capture/library'
@@ -47,6 +49,7 @@ let scope: ReturnType<typeof effectScope>
 function setup() {
   const sources: ReturnType<typeof source>[] = []
   const gains: ReturnType<typeof param>[] = []
+  const copyToChannel = vi.fn<(data: Float32Array, channel: number) => void>()
   const ctx = {
     currentTime: 0,
     state: 'running',
@@ -61,7 +64,7 @@ function setup() {
       sources.push(voice)
       return voice
     },
-    createBuffer: () => ({ duration: 2, copyToChannel: vi.fn() }),
+    createBuffer: () => ({ duration: 2, copyToChannel }),
   }
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('document', new EventTarget())
@@ -80,13 +83,33 @@ function setup() {
   toneChoice.value = 'auto'
   scope = effectScope()
   const audio = scope.run(() => useAudio(vi.fn(), vi.fn()))!
-  return { ...audio, sources, gains, ctx }
+  return { ...audio, sources, gains, ctx, copyToChannel }
 }
 afterEach(() => {
   scope.stop()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
+})
+
+test('piano keys and previews sound A0 at its actual pitch, then use the C8 sample', async () => {
+  const a = setup()
+  const detector = PitchDetector.forFloat32Array(8192)
+  await a.keyOn('low', reference(21, 440), 'piano')
+  await a.listen(reference(21, 432), 'piano')
+  expect(loadSample).not.toHaveBeenCalled()
+  expect(playbackInfo.value).not.toContain('音域外')
+  expect(a.copyToChannel).toHaveBeenCalledTimes(2)
+  for (const [i, expected] of [27.5, 27].entries()) {
+    const pcm = a.copyToChannel.mock.calls[i][0]
+    const [hz, clarity] = detector.findPitch(pcm.subarray(4000, 4000 + 8192), a.ctx.sampleRate)
+    expect(clarity).toBeGreaterThan(0.9)
+    expect(Math.abs(pitchError(hz, expected))).toBeLessThan(5)
+  }
+  await a.keyOn('high', reference(108, 440), 'piano')
+  expect(loadSample).toHaveBeenCalledWith(a.ctx, 'piano-108-normal.wav')
+  expect(a.sources).toHaveLength(3)
+  for (const voice of a.sources) expect(voice.start).toHaveBeenCalledOnce()
 })
 
 test('releasing a key keeps the other notes live until the final source ends', async () => {

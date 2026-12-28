@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { blowKeys, drawKeys, fretKeys, pianoKeys, type KeyNote } from '../learning/instrumentKeys'
+import {
+  blowKeys,
+  drawKeys,
+  firstPianoBase,
+  fretKeys,
+  pianoKeys,
+  type KeyNote,
+} from '../learning/instrumentKeys'
 import { vReference } from '../referencePress'
 import {
   ArrowUp,
@@ -90,8 +97,8 @@ const emit = defineEmits<{
       />
       <div class="stagehead">
         <div class="stage-id">
-          <b>{{ ['C 调', '25 键', '6 弦'][instrument] }}</b
-          ><span>{{ ['12 孔半音阶口琴', '双八度钢琴', '吉他指板'][instrument] }}</span>
+          <b>{{ ['C 调', (piano?.keyCount ?? pianoKeys.length) + ' 键', '6 弦'][instrument] }}</b
+          ><span>{{ ['12 孔半音阶口琴', '虚拟钢琴', '吉他指板'][instrument] }}</span>
           <button
             v-if="!instrument"
             class="hole-guide"
@@ -112,7 +119,10 @@ const emit = defineEmits<{
                 .map((n) => label(n))
                 .join('　')
             }}</span>
-            <template v-else>Z – M 低音区　Q – I 高音区</template>
+            <template v-else>
+              <template v-if="piano?.base === firstPianoBase">, L . 最低三音　</template>Z – M 低音区　Q
+              – I 高音区
+            </template>
           </template>
           <template v-else>第 {{ stringNo }} 弦　·　1 – 6 选弦　Q 空弦　W 起按品</template>
         </div>
@@ -162,7 +172,7 @@ const emit = defineEmits<{
         v-else-if="instrument === 1"
         ref="piano"
         :held="pianoHeld"
-        :shortcuts="enabled ? pianoKeys : undefined"
+        :mapped="enabled"
         :lights="lights"
         :target="target"
         @select="emit('select', $event)"

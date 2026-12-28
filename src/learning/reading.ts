@@ -49,6 +49,15 @@ export function readDisplay(raw: string | null, instrument?: ScoreInstrument) {
 export function readLyrics(raw: string | null) {
   return settings(raw).voice?.lyrics !== false
 }
+// The keyboard sits outside the staff and never counts as a readable line.
+export function readMiniPiano(raw: string | null) {
+  return settings(raw).piano?.keyboard !== false
+}
+export function storeMiniPiano(raw: string | null, keyboard: boolean) {
+  const root = settings(raw)
+  return JSON.stringify({ ...root, piano: { ...root.piano, keyboard } })
+}
+
 export function storeDisplay(
   raw: string | null,
   instrument: ScoreInstrument,
@@ -57,6 +66,7 @@ export function storeDisplay(
 ) {
   const root = settings(raw)
   if (instrument === 'harmonica') Object.assign(root, data)
+  else if (instrument === 'piano') root.piano = { ...root.piano, ...data }
   else root[instrument] = instrument === 'voice' ? { ...data, lyrics } : data
   return JSON.stringify(root)
 }

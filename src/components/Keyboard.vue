@@ -2,11 +2,13 @@
 import { vReference } from '../referencePress'
 import { computed, ref, watch } from 'vue'
 import type { KeyLights } from '../learning/instruments'
+import { firstPianoBase, lastPianoBase, pianoBase, pianoWindow } from '../learning/instrumentKeys'
+import { pianoHigh, pianoLayout, pianoLow, pianoNotes } from '../learning/piano'
 import { label } from '../music'
 const props = defineProps<{
   target: number
   lights?: KeyLights | null
-  shortcuts?: readonly string[]
+  mapped?: boolean
   held?: readonly number[]
 }>()
 function keyState(m: number) {
@@ -19,85 +21,120 @@ function keyState(m: number) {
   }
 }
 const emit = defineEmits<{ select: [midi: number] }>()
-function windowBase(target: number) {
-  if (target >= 60 && target <= 84) return 60
-  return Math.max(36, Math.min(84, 12 * Math.floor(target / 12)))
-}
-const base = ref(windowBase(props.target))
+const full = ref(false)
+const base = ref(pianoBase(props.target))
+const range = computed(() => pianoWindow(base.value))
+const layout = computed(() => {
+  const { low, high } = range.value
+  return pianoLayout(full.value ? pianoNotes : pianoNotes.slice(low - pianoLow, high - pianoLow + 1))
+})
+const keyCount = computed(() => layout.value.keys.length)
 function shiftOctave(delta: -1 | 1) {
   const next = base.value + 12 * delta
-  if (next < 36 || next > 84) return
+  if (next < firstPianoBase || next > lastPianoBase) return
   base.value = next
   emit('select', next)
 }
-defineExpose({ base, shiftOctave })
+defineExpose({ base, shiftOctave, keyCount })
 
-const shortcut = (m: number) => props.shortcuts?.[m - base.value]
+const shortcut = (m: number) => (props.mapped ? range.value.keys[m - range.value.low] : undefined)
+const outside = (m: number) => m < range.value.low || m > range.value.high
 watch(
   () => props.target,
   (m) => {
-    if (m < base.value || m > base.value + 24) base.value = windowBase(m)
+    if (outside(m)) base.value = pianoBase(m)
   },
 )
 watch(
   () => props.lights?.expected,
   (notes) => {
-    if (notes?.some((n) => n < base.value || n > base.value + 24))
-      base.value = windowBase(Math.min(...notes))
+    if (notes?.some(outside)) base.value = pianoBase(Math.min(...notes), Math.max(...notes))
   },
+  { immediate: true },
 )
-const white = (m: number) => [0, 2, 4, 5, 7, 9, 11].includes(m % 12)
-const keys = computed(() => Array.from({ length: 25 }, (_, i) => base.value + i))
-const whites = computed(() => keys.value.filter(white))
 </script>
 <template>
-  <div class="keys" :class="{ mapped: shortcuts?.length }" aria-label="钢琴键盘">
+  <div class="keys" :class="{ mapped, full }" aria-label="钢琴键盘">
     <button
-      v-for="m in whites"
+      v-for="{ midi: m, number, black, offset } in layout.keys"
       :key="m"
-      :class="keyState(m)"
+      :class="[{ black }, keyState(m)]"
       :aria-label="label(m)"
       :aria-keyshortcuts="shortcut(m)"
       :aria-pressed="!!held?.includes(m) || (lights ? lights.down.includes(m) : m === target)"
+      :title="label(m) + ' · 第 ' + number + ' 键'"
+      :style="
+        black
+          ? { left: (offset * 100) / layout.whiteCount + '%', width: 62 / layout.whiteCount + '%' }
+          : undefined
+      "
       v-reference="() => emit('select', m)"
     >
       <kbd v-if="shortcut(m)" aria-hidden="true">{{ shortcut(m) }}</kbd>
-      {{ label(m) }}
-    </button>
-    <button
-      v-for="m of keys.filter((k) => !white(k))"
-      :key="m"
-      :aria-label="label(m)"
-      :aria-keyshortcuts="shortcut(m)"
-      :title="label(m)"
-      class="black"
-      :class="keyState(m)"
-      :aria-pressed="!!held?.includes(m) || (lights ? lights.down.includes(m) : m === target)"
-      :style="{ left: ((whites.indexOf(m - 1) + 1) * 100) / 15 + '%' }"
-      v-reference="() => emit('select', m)"
-    >
-      <kbd v-if="shortcut(m)" aria-hidden="true">{{ shortcut(m) }}</kbd>
+      <span v-if="!black && (!full || m === pianoLow || m % 12 === 0)">{{ label(m) }}</span>
     </button>
   </div>
-  <div class="switch octave">
-    <button
-      :disabled="base <= 36"
-      :aria-keyshortcuts="shortcuts?.length ? '-' : undefined"
-      @click="shiftOctave(-1)"
-    >
-      <kbd v-if="shortcuts?.length" aria-hidden="true">−</kbd>低八度
-    </button>
-    <span>{{ label(base) }} – {{ label(base + 24) }}</span>
-    <button
-      :disabled="base >= 84"
-      :aria-keyshortcuts="shortcuts?.length ? '=' : undefined"
-      @click="shiftOctave(1)"
-    >
-      高八度<kbd v-if="shortcuts?.length" aria-hidden="true">=</kbd>
-    </button>
+  <div class="piano-controls">
+    <div class="switch octave">
+      <span v-if="full && !mapped">{{ label(pianoLow) }} – {{ label(pianoHigh) }}</span>
+      <template v-else>
+        <button
+          :disabled="base <= firstPianoBase"
+          :aria-keyshortcuts="mapped ? '-' : undefined"
+          @click="shiftOctave(-1)"
+        >
+          <kbd v-if="mapped" aria-hidden="true">−</kbd>低八度
+        </button>
+        <span>{{ full ? '快捷键 ' : '' }}{{ label(range.low) }} – {{ label(range.high) }}</span>
+        <button
+          :disabled="base >= lastPianoBase"
+          :aria-keyshortcuts="mapped ? '=' : undefined"
+          @click="shiftOctave(1)"
+        >
+          高八度<kbd v-if="mapped" aria-hidden="true">=</kbd>
+        </button>
+      </template>
+    </div>
+    <div class="switch">
+      <button
+        :aria-pressed="full"
+        :class="{ on: full }"
+        :title="full ? '返回局部键盘' : '显示完整钢琴键盘 A0 – C8'"
+        @click="full = !full"
+      >
+        88 键
+      </button>
+    </div>
   </div>
 </template>
 <style scoped>
+.piano-controls {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+/* Keep the 88-key toggle in place as the range and shortcuts change. */
+.octave {
+  display: grid;
+  grid-template-columns: 1fr 138px 1fr;
+  width: 350px;
+  min-height: 42px;
+}
+.octave span {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.octave span:only-child {
+  grid-column: 1/-1;
+}
+.keys button {
+  min-width: 0;
+}
+.keys button:focus-visible {
+  outline-offset: -3px;
+}
 .mapped button:not(.black) {
   flex-direction: column;
   justify-content: flex-end;
@@ -155,5 +192,44 @@ kbd {
   box-shadow: none;
   width: 18px;
   height: 17px;
+}
+.keys.full {
+  container-type: inline-size;
+}
+.keys.full button {
+  border-radius: 0 0 3px 3px;
+  font-size: 10px;
+}
+.keys.full button:not(.black) {
+  position: relative;
+  border-width: 0 1px 0 0;
+  padding-bottom: 34px;
+}
+.full button span {
+  position: absolute;
+  bottom: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-weight: 650;
+}
+.full button kbd {
+  width: 100%;
+  font-size: clamp(8px, 1.3cqi, 11px);
+  border: 0;
+  border-radius: 2px;
+  background: #e5ddff;
+  box-shadow: none;
+}
+.full button.black kbd {
+  background: #4e4771;
+  font-size: clamp(7px, 1.1cqi, 10px);
+}
+.full button:is(.pressed, .sustained)::after {
+  font-size: clamp(8px, 1.2cqi, 11px);
+}
+@container (width < 780px) {
+  .full button span {
+    font-size: 8px;
+  }
 }
 </style>

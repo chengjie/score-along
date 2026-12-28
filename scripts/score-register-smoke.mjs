@@ -34,15 +34,14 @@ export async function scoreRegisterSmoke(page, click, shot) {
   const layout = await practiceLayout(page)
   await click('开麦评分')
   assert.deepEqual(await practiceLayout(page), layout)
-  assert(await record.isChecked())
-  await record.uncheck()
+  assert(!(await record.isChecked()))
   assert.equal(await field('跟谱速度').inputValue(), '120')
   assert.equal(await register.inputValue(), 'original')
   await register.selectOption('lower')
   await line.getByText('A3', { exact: true }).waitFor()
   const mic = await installScoreInput(page)
   async function testTake(wantLabel, hz, pass) {
-    // The opt-out applies to subsequent takes, including automatic tempo mode.
+    // Neither standard scoring nor tempo training should arm recording.
     const before = await practiceLayout(page)
     assert.equal(await record.isChecked(), false)
     await mic.start(hz)
@@ -133,7 +132,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await mic.start(b3, { wait: true })
   // Wait mode has its own two-beat lead-in even with count-in turned off.
   await page.clock.runFor(1600)
-  assert.match(await grade.innerText(), /等音完成 · 1 音 · 0 处曾偏离目标/)
+  assert.match(await grade.innerText(), /逐音完成 · 1 音 · 0 处曾偏离目标/)
   await mic.released()
   await transpose.selectOption('0')
   await mode.selectOption('ramp')
@@ -225,7 +224,7 @@ export async function scoreRegisterSmoke(page, click, shot) {
   await actor.selectOption('voice')
   assert.equal(await grade.count(), 0)
   await click('开麦评分')
-  assert(await record.isChecked())
+  assert(!(await record.isChecked()))
   assert.equal(await register.inputValue(), 'original')
   assert.equal(await transpose.inputValue(), '0')
   assert.equal(await grade.locator('.report').count(), 0)

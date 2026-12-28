@@ -124,7 +124,7 @@ export async function installScoreInput(page) {
       },
       { hz, onset, sequence },
     )
-    const action = wait ? '等音' : '评分'
+    const action = wait ? '逐音' : '评分'
     const before = await requests()
     await page.getByRole('button', { name: '开始' + action, exact: true }).click()
     assert.equal(await page.locator('dialog.leave[open]').count(), 0, 'retry must start directly')

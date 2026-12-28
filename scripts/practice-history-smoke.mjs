@@ -113,6 +113,7 @@ export async function practiceHistorySmoke(page, click, shot) {
   await page.locator('.paper .vf-stavenote').first().waitFor()
   await page.getByLabel('跟谱速度', { exact: true }).fill('200')
   await click('开麦评分')
+  await page.getByLabel('录下本次练习', { exact: true }).check()
   const mic = await installScoreInput(page)
   await mic.start(440, { onset: 1500 })
   assert.equal(await mic.finish(3000), '本段 35 分')

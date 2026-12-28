@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest'
+import { pianoLayout, pianoNotes } from '../src/learning/piano'
 import { label, fingerings } from '../src/music'
 import {
   bookmarkFlags,
@@ -13,6 +14,8 @@ import {
   readDisplay,
   readInstrument,
   readLyrics,
+  readMiniPiano,
+  storeMiniPiano,
   storeDisplay,
   storeInstrument,
 } from '../src/learning/reading'
@@ -63,11 +66,45 @@ it('未设置或损坏的显示选项使用乐器默认值', () => {
   ])
   expect(readLyrics(null)).toBe(true)
 })
+it('记住迷你键盘开关，和琴键号、缩放、其他乐器分别保存', () => {
+  expect(readMiniPiano(null)).toBe(true)
+  expect(readMiniPiano('{')).toBe(true)
+  const display = { zoom: 120, lines: [false, false, true] }
+  let data = storeMiniPiano(null, false)
+  data = storeDisplay(data, 'piano', display, true)
+  data = storeInstrument(data, 'guitar')
+  data = storeDisplay(data, 'guitar', { zoom: 80, lines: [true, true, false] }, true)
+  expect(readMiniPiano(data)).toBe(false)
+  data = storeMiniPiano(data, true)
+  expect(readMiniPiano(data)).toBe(true)
+  expect(readInstrument(data)).toBe('guitar')
+  expect(readDisplay(data, 'piano')).toEqual(display)
+  expect(readDisplay(data, 'guitar').zoom).toBe(80)
+})
+it('从 A0 起按白键等宽排满，黑键位于两白键之间，中央 C 是第 40 键', () => {
+  const { keys, whiteCount } = pianoLayout(pianoNotes)
+  expect(whiteCount).toBe(52)
+  expect(keys).toHaveLength(88)
+  const black = [
+    2,
+    ...Array.from({ length: 7 }, (_, i) => [5, 7, 10, 12, 14].map((k) => k + i * 12)).flat(),
+  ]
+  let whites = 0
+  keys.forEach((key, i) => {
+    const dark = black.includes(i + 1)
+    expect(key).toEqual({ midi: 21 + i, number: i + 1, black: dark, offset: whites })
+    if (!dark) whites++
+  })
+  expect(keys[39]).toEqual({ midi: 60, number: 40, black: false, offset: 23 })
+  expect(keys[87].offset).toBe(51)
+})
 it('钢琴使用 88 键序号，区分白键、黑键和音域外', () => {
   expect(pianoKey(21)).toEqual({ number: 1, black: false })
   expect(pianoKey(60)).toEqual({ number: 40, black: false })
   expect(pianoKey(61)).toEqual({ number: 41, black: true })
   expect(pianoKey(108)).toEqual({ number: 88, black: false })
+  expect(pianoKey(null)).toBeUndefined()
+  expect(pianoKey(60.5)).toBeUndefined()
   expect(pianoKey(20)).toBeUndefined()
   expect(pianoKey(109)).toBeUndefined()
   expect(noteGuide(step(61), 'piano')).toBe('第 41 键 · 黑键')

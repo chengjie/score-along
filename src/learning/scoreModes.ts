@@ -2,28 +2,40 @@ import type { PracticeMode } from './scorePlayback'
 
 export const practiceModes = {
   free: '自由读谱',
-  demo: '示范跟奏',
-  beat: '节拍跟奏',
-  wait: '等音练习',
-  ramp: '智能提速',
+  wait: '逐音练习',
+  beat: '跟谱练习',
+  ramp: '提速训练',
 } as const
 export type SessionMode = keyof typeof practiceModes
+// These values identify historical reviews and must remain stable across UI renames.
 export type GradeMode = '标准跟谱' | '等音慢练' | '智能提速'
 
 export function sessionMode(playback: PracticeMode): SessionMode {
-  return playback === 'challenge' ? 'beat' : playback
+  // Opening a score never restores a microphone mode.
+  return playback === 'free' ? 'free' : 'beat'
 }
 export function gradingMode(mode: SessionMode): GradeMode {
   if (mode === 'ramp') return '智能提速'
   if (mode === 'wait') return '等音慢练'
   return '标准跟谱'
 }
-export function needsMic(mode: SessionMode, mic: boolean) {
-  return mode === 'beat' ? mic : mode === 'wait' || mode === 'ramp'
-}
 export function playbackMode(mode: SessionMode, challenge: boolean): PracticeMode {
-  if (mode === 'free' || mode === 'demo') return mode
+  if (mode === 'free') return 'free'
   return mode === 'beat' && challenge ? 'challenge' : 'beat'
+}
+
+// Pitch detection in step-by-step practice is independent of grading.
+// Recording is always opt-in and does not determine how the score advances.
+export function practiceControls(mode: SessionMode, scoreEnabled: boolean) {
+  const follow = mode === 'beat'
+  const scored = mode === 'ramp' || (follow && scoreEnabled)
+  return {
+    useJudge: scored || mode === 'wait',
+    scored,
+    canScore: follow,
+    canRecord: follow || mode === 'ramp',
+    canMix: follow && !scored,
+  }
 }
 export const loopCounts = [0, 2, 3, 5, 10]
 export const restTimes = [0, 2, 5, 10]

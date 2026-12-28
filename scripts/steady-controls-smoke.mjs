@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { pianoGuideSmoke } from './piano-guide-smoke.mjs'
 
 // A two-bar finger exercise repeated eight times, with enough systems to scroll.
 const noteLetter = ['C', 'D', 'E', 'F', 'G', 'F', 'E', 'D']
@@ -41,6 +42,7 @@ async function layout(page) {
       bookmark: '.bookmark-actions',
       instrument: '.object-picker',
       sheet: '.paper-scroll',
+      keyboard: '.mini-piano',
       dock: '.practice-area',
       previous: '.range-row [aria-label="上一句"]',
       next: '.range-row [aria-label="下一句"]',
@@ -51,6 +53,8 @@ async function layout(page) {
       reset: '.transport .restart',
       demo: '.transport .demo',
       speed: '.transport .speed .value',
+      guide: '.transport [aria-label="示范音"]',
+      backing: '.transport [aria-label="伴奏"]',
       metro: '.transport .metro',
       loop: '.transport .repetition',
       record: '.input-actions > :first-child',
@@ -91,7 +95,19 @@ export async function steadyControlsSmoke(page, click, shot) {
     const base = await layout(page)
     const stable = async (state) => assert.deepEqual(await layout(page), base, width + 'px · ' + state)
     assert.equal(base.dock.height, 102)
-    for (const key of ['start', 'stop', 'reset', 'demo', 'speed', 'metro', 'loop', 'record', 'score']) {
+    for (const key of [
+      'start',
+      'stop',
+      'reset',
+      'demo',
+      'speed',
+      'guide',
+      'backing',
+      'metro',
+      'loop',
+      'record',
+      'score',
+    ]) {
       assert.equal(base[key].height, 40, key + ' height')
       assert.equal(base[key].y, base.start.y, key + ' alignment')
     }
@@ -101,6 +117,24 @@ export async function steadyControlsSmoke(page, click, shot) {
       await stable('save')
     }
     await shot('steady-' + width)
+    if (width === 940) {
+      await click('练习工具')
+      const tool = await page.locator('.tool-dock').boundingBox()
+      assert(tool.y + tool.height <= base.keyboard.y)
+      await page.keyboard.press('Escape')
+      await stable('tools closed')
+      await field('迷你键盘').uncheck()
+      assert.deepEqual(await page.locator('.practice-area').boundingBox(), base.dock)
+      await field('迷你键盘').check()
+      await stable('keyboard restored')
+    }
+    await click('示范音')
+    await stable('voice enabled')
+    await click('示范音')
+    for (const mode of ['free', 'wait', 'ramp', 'beat']) {
+      await field('曲谱练习模式').selectOption(mode)
+      await stable(mode)
+    }
     await click('开麦评分')
     await stable('scoring')
     if (width === 940) assert((await systems(page)) >= 2)
@@ -144,4 +178,5 @@ export async function steadyControlsSmoke(page, click, shot) {
     await click('回到起点')
     await stable('restore')
   }
+  await pianoGuideSmoke(page, click)
 }

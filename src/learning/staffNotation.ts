@@ -33,7 +33,7 @@ type Spelling = {
   continues: boolean
 }
 
-function sameMeasure(a: Step | undefined, b: Step | undefined) {
+export function sameMeasure(a: Step | undefined, b: Step | undefined) {
   return !!a && !!b && a.bar === b.bar && b.offset > a.offset
 }
 
@@ -114,6 +114,20 @@ function pickupLength(steps: readonly Step[], index: number) {
   if (index > last || (last === steps.length - 1 && first.bar !== '0')) return 0
   const length = steps[last].offset + steps[last].length
   return Math.max(0, (first.beats ?? 4) * first.unit - length)
+}
+
+// Use the score's own beat unit, including a pickup that starts mid-beat.
+// A note within a beat is not necessarily a new beat.
+export function beatLabel(steps: readonly Step[], index: number) {
+  const s = steps[index]
+  const start = (s.offset + pickupLength(steps, index)) / s.unit
+  const end = start + s.length / s.unit
+  if (end > (s.beats ?? 4) + 1e-7) return ''
+  const first = Math.floor(start + 1e-7) + 1
+  const last = Math.ceil(end - 1e-7)
+  const beats = first === last ? String(first) : first + '–' + last
+  const partial = Math.abs(start - (first - 1)) > 1e-7 || Math.abs(end - last) > 1e-7
+  return '第 ' + beats + ' 拍' + (partial ? '内' : '')
 }
 
 function triplet(steps: readonly Step[], i: number) {

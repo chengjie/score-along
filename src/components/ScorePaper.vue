@@ -14,6 +14,7 @@ import { zoomLevels, readingOffset, pageOffset, type LineBox } from '../learning
 const props = defineProps<{
   steps: Step[]
   current: number
+  holdBeat?: number
   countdown?: CountIn
   left: number
   right: number
@@ -33,6 +34,7 @@ const props = defineProps<{
   flags?: BookmarkFlags
   editedNotes?: ReadonlySet<number>
 }>()
+const miniPiano = defineModel<boolean | undefined>('miniPiano', { default: undefined })
 const emit = defineEmits<{ seek: [index: number]; range: [left: number, right: number]; legacy: [] }>()
 const { lines, zoom, lyrics, names, tip } = useScoreDisplay(() => props.instrument)
 const hasLyrics = computed(() => props.instrument === 'voice' && props.steps.some((s) => s.lyric))
@@ -270,6 +272,8 @@ onBeforeUnmount(() => {
       :names="names"
       :tip="tip"
       :has-lyrics="hasLyrics"
+      :mini-piano="instrument === 'piano' ? miniPiano : undefined"
+      @update:mini-piano="miniPiano = $event"
     >
       <button
         v-if="!editedNotes"
@@ -374,6 +378,7 @@ onBeforeUnmount(() => {
             :errors="r.issues"
             :anchor="anchor === undefined ? undefined : anchor - r.start"
             :current="active === i ? current - r.start : -1"
+            :hold-beat="active === i ? holdBeat : undefined"
             :countdown="active === i ? countdown : undefined"
             :left="left - r.start"
             :right="right - r.start"

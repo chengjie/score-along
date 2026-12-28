@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, watch } from 'vue'
-import { Metronome, VolumeX, ChevronDown, X } from '@lucide/vue'
+import { Metronome, VolumeX, ChevronDown, X, Headphones } from '@lucide/vue'
 import { clicks, defaultClickVolume, divisions, type Rhythm } from '../learning/scorePlayback'
 import type { MeterBeat } from '../learning/scoreMeter'
 const rhythm = defineModel<Rhythm>({ required: true })
+const headphones = defineModel<boolean>('headphones', { required: true })
 const props = defineProps<{
+  canMix: boolean
+  stepwise: boolean
   bpm: number
   pulse: MeterBeat
   loading: boolean
@@ -19,25 +22,33 @@ const root = ref<HTMLElement>()
 const opener = ref<HTMLButtonElement>()
 const open = ref(false)
 const free = computed(() => !props.guided && rhythm.value.mode === 'free')
-const audible = computed(() => !free.value && rhythm.value.audible && rhythm.value.volume > 0)
+const audible = computed(
+  () =>
+    !free.value &&
+    !props.stepwise &&
+    (props.scoring ? headphones.value : rhythm.value.audible) &&
+    rhythm.value.volume > 0,
+)
 const meter = computed(() => props.pulse.beats + '/' + 4 / props.pulse.unit)
+function setAudible(on: boolean) {
+  if (props.scoring) headphones.value = on
+  else rhythm.value.audible = on
+}
 function toggle() {
-  if (props.scoring) {
-    open.value = !open.value
-    return
-  }
   if (free.value) return
-  if (rhythm.value.volume === 0) {
-    rhythm.value.volume = defaultClickVolume
-    rhythm.value.audible = true
-  } else rhythm.value.audible = !rhythm.value.audible
+  const on = !audible.value
+  if (on && !rhythm.value.volume) rhythm.value.volume = defaultClickVolume
+  setAudible(on)
 }
 function changeVolume(event: Event) {
   const value = (event.target as HTMLInputElement).valueAsNumber
   rhythm.value.volume = value
-  // A drag is an explicit request for this level. Scoring uses a separate
-  // opt-in for headphone clicks, independent of the practice mute button.
-  if (!props.scoring) rhythm.value.audible = value > 0
+  setAudible(value > 0)
+}
+function changeDemoVolume(event: Event) {
+  const value = (event.target as HTMLInputElement).valueAsNumber
+  rhythm.value.demoVolume = value
+  if (props.canMix && !props.preview) rhythm.value.demoEnabled = value > 0
 }
 function dismiss(event: Event) {
   if (!root.value?.contains(event.target as Node)) open.value = false
@@ -69,27 +80,29 @@ onBeforeUnmount(remove)
   <div class="metro" ref="root">
     <button
       class="sound"
-      :class="{ on: !scoring && audible && !silent && !preview }"
+      :class="{ on: audible && !silent && !preview }"
       :disabled="disabled || free || preview"
       aria-label="节拍器"
       :title="
-        scoring
-          ? '调整预备和细分，节拍声由耳机节拍开关控制'
-          : preview
-            ? '单独示范不打拍'
-            : free
-              ? '自由读谱由你控制进度'
-              : audible
-                ? '关闭节拍声'
-                : '开启节拍声'
+        stepwise
+          ? '逐音练习由音高决定进度'
+          : scoring
+            ? audible
+              ? '关闭耳机节拍'
+              : '开启耳机节拍，评分时请戴耳机'
+            : preview
+              ? '单独示范不打拍'
+              : free
+                ? '自由读谱由你控制进度'
+                : audible
+                  ? '关闭节拍声'
+                  : '开启节拍声'
       "
-      :aria-pressed="scoring ? undefined : audible"
+      :aria-pressed="audible"
       @click="toggle"
     >
-      <Metronome v-if="scoring || (audible && !silent && !preview)" :size="17" /><VolumeX
-        v-else
-        :size="16"
-      />
+      <Headphones v-if="scoring" :size="16" />
+      <Metronome v-else-if="audible && !silent && !preview" :size="17" /><VolumeX v-else :size="16" />
       <span class="metro-label">节拍器</span><span class="meter">{{ meter }}</span>
     </button>
     <button
@@ -111,12 +124,12 @@ onBeforeUnmount(remove)
       <p>
         {{
           scoring
-            ? '评分只练一遍。需要听节拍时，请戴耳机并开启「耳机节拍」。'
+            ? '评分只练一遍。请先戴好耳机，再点底栏「节拍器」开启耳机节拍。'
             : guided
               ? '跟练前固定预备一小节，按谱面拍号打拍。'
               : rhythm.mode === 'challenge'
                 ? '两小节有声、两小节静默，循环时继续计数。'
-                : rhythm.mode === 'demo'
+                : rhythm.demoEnabled && canMix
                   ? '播放所选声部，节拍与示范共用速度。'
                   : '跟随曲谱的拍号，在每小节第一拍加重。'
         }}
@@ -185,7 +198,8 @@ onBeforeUnmount(remove)
       <label class="volume"
         >示范音量<input
           aria-label="示范音量"
-          v-model.number="rhythm.demoVolume"
+          :value="rhythm.demoVolume"
+          @input="changeDemoVolume"
           type="range"
           min="0"
           max="100"
@@ -256,7 +270,7 @@ onBeforeUnmount(remove)
 .beat-settings .quiet-choice input {
   flex: none;
 }
-@container stand (max-width: 940px) {
+@container stand (max-width: 1090px) {
   .metro {
     flex-basis: 88px;
   }
@@ -268,7 +282,7 @@ onBeforeUnmount(remove)
     display: none;
   }
 }
-@container stand (max-width: 780px) {
+@container stand (max-width: 905px) {
   .metro {
     flex-basis: 72px;
   }
@@ -278,6 +292,17 @@ onBeforeUnmount(remove)
   }
   .metro .sound svg {
     width: 14px;
+  }
+}
+@container stand (max-width: 785px) {
+  .metro {
+    flex-basis: 62px;
+  }
+  .metro .options {
+    width: 21px;
+  }
+  .metro .sound {
+    gap: 1px;
   }
 }
 .heading,

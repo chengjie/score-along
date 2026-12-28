@@ -13,9 +13,23 @@ test('keeps the selected fingering, tuning and notation settings across restarts
   }
   expect(restoreDesk(JSON.stringify(desk))).toEqual(desk)
   const atlas = { instrument: 2, tonic: 8, tuning: 'openG' }
-  expect(restoreAtlas(JSON.stringify(atlas))).toEqual(atlas)
+  expect(restoreAtlas(JSON.stringify(atlas))).toEqual({ ...atlas, target: 60 })
   expect(restoreDesk(JSON.stringify({ ...desk, other: 108 })).other).toBe(60)
   expect(restoreDesk(JSON.stringify({ ...desk, instrument: 1, other: 108 })).other).toBe(108)
+})
+test('both the virtual piano and note atlas restore every A0–C8 key and reject invalid targets', () => {
+  for (let midi = 21; midi <= 108; midi++) {
+    expect(restoreDesk(JSON.stringify({ instrument: 1, other: midi })).other).toBe(midi)
+    expect(restoreAtlas(JSON.stringify({ instrument: 1, target: midi })).target).toBe(midi)
+  }
+  for (const midi of [20, 109, 21.5, '21', null, undefined]) {
+    expect(restoreDesk(JSON.stringify({ instrument: 1, other: midi })).other).toBe(60)
+    expect(restoreAtlas(JSON.stringify({ instrument: 1, target: midi })).target).toBe(60)
+  }
+  for (const instrument of [0, 2]) {
+    expect(restoreDesk(JSON.stringify({ instrument, other: 21 })).other).toBe(60)
+    expect(restoreAtlas(JSON.stringify({ instrument, target: 21 })).target).toBe(21)
+  }
 })
 test('invalid context never restores invalid pitches or arbitrary instrument keys', () => {
   for (const bad of [
