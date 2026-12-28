@@ -347,6 +347,12 @@ describe('节拍设置与预备', () => {
     })
     expect(hits).toEqual([1, 2])
   })
+  it('非法时钟或超出安全整数的循环不能重复调度', () => {
+    const visit = () => expect.fail('异常窗口不应进入循环')
+    scheduleRange(1, 0, Infinity, visit)
+    scheduleRange(1, NaN, 1, visit)
+    scheduleRange(1, 2 ** 54, 2 ** 55, visit)
+  })
 })
 
 describe('跟奏中独立开关示范音', () => {
@@ -443,6 +449,19 @@ describe('跟奏中独立开关示范音', () => {
 })
 
 describe('跟谱时钟', () => {
+  it.each([0, -1, NaN, Infinity])('启动和播放中变速均拒绝异常速度 %s', async (bpm) => {
+    const initial = setup({ bpm })
+    await initial.player.start()
+    expect(initial.error).toHaveBeenCalledOnce()
+    expect(initial.ctx.resume).not.toHaveBeenCalled()
+    expect(initial.frames.size).toBe(0)
+    const running = setup()
+    await running.player.start()
+    running.player.update(bpm, false, readRhythm(null))
+    expect(running.error).toHaveBeenCalledOnce()
+    expect(running.ctx.close).toHaveBeenCalledOnce()
+    expect(running.frames.size).toBe(0)
+  })
   it.each([0, 4])('等音频时钟到达第一声再亮拍，预备长度 %i', async (lead) => {
     const p = setup({ meter: meter(4), lead })
     await p.player.start()

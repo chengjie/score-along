@@ -104,7 +104,16 @@ export function scoreMeter(steps: Step[], left: number, right: number) {
   const bars = grid.length
   const length = bars ? duration : 0
 
+  // The playhead and the short look-ahead queue usually query the same bar.
+  // Keep the binary search for jumps, pickups, and changes of measure.
+  let recent = 0
   function locate(position: number) {
+    if (
+      bars &&
+      grid[recent].from <= position &&
+      (recent + 1 === bars || grid[recent + 1].from > position)
+    )
+      return recent
     let lo = 0,
       hi = bars
     while (lo + 1 < hi) {
@@ -112,6 +121,7 @@ export function scoreMeter(steps: Step[], left: number, right: number) {
       if (grid[mid].from <= position) lo = mid
       else hi = mid
     }
+    recent = lo
     return lo
   }
 
