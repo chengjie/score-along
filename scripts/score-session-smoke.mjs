@@ -287,7 +287,6 @@ export async function scoreSessionSmoke(page, click, shot) {
   await click('录音回放')
   await click('返回演奏')
   await preview.waitFor()
-  await click('曲谱快捷菜单')
   await click('用这首谱练唱')
   await click('打开演奏练习')
   await preview.waitFor()

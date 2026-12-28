@@ -40,6 +40,7 @@ async function layout(page) {
     const keys = {
       header: '.score-head',
       bookmark: '.bookmark-actions',
+      sing: '.score-head [aria-label="用这首谱练唱"]',
       instrument: '.object-picker',
       sheet: '.paper-scroll',
       keyboard: '.mini-piano',

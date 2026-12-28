@@ -46,7 +46,6 @@ import {
   VolumeX,
   MicVocal,
   Mic,
-  Ellipsis,
   ScanLine,
   ListMusic,
   Repeat2,
@@ -314,7 +313,7 @@ function atlas(index = current.value) {
 }
 async function showSongInfo() {
   pause()
-  // The menu item disappears as the dialog opens. Restore focus to the title on close.
+  // WebKit may not focus a clicked button. Give the dialog a return target.
   titleButton.value?.focus({ preventScroll: true })
   viewingInfo.value = true
   await nextTick()
@@ -2355,6 +2354,15 @@ onBeforeUnmount(() => {
         </div>
         <button
           class="tool-button"
+          title="用这首谱练唱"
+          aria-label="用这首谱练唱"
+          :disabled="toolsBlocked"
+          @click="sing"
+        >
+          <MicVocal :size="17" />
+        </button>
+        <button
+          class="tool-button"
           title="练习工具 · 专项、分段、乐器、伴奏和回顾"
           aria-label="练习工具"
           :aria-expanded="!!tools && !toolsCollapsed"
@@ -2363,11 +2371,6 @@ onBeforeUnmount(() => {
         >
           <SlidersHorizontal :size="16" /><span>工具</span>
         </button>
-        <StandPopover class="quick-menu" below label="曲谱快捷菜单" :disabled="toolsBlocked">
-          <template #button><Ellipsis :size="17" /></template>
-          <button @click="sing"><MicVocal :size="16" />用这首谱练唱</button>
-          <button aria-haspopup="dialog" @click="showSongInfo"><Info :size="16" />曲目信息</button>
-        </StandPopover>
       </template>
       <button
         v-if="onStand"
@@ -3366,11 +3369,6 @@ onBeforeUnmount(() => {
 }
 .score-head h2 svg {
   color: var(--muted);
-}
-.quick-menu {
-  flex: none;
-  width: var(--control-height);
-  height: var(--control-height);
 }
 .score .score-head .favorite[aria-pressed='true'] {
   color: var(--green);
