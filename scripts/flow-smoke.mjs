@@ -131,6 +131,15 @@ export async function flowSmoke(page, click, shot) {
   assert.match(await info.innerText(), /谱面音域 C4 – A4.*72 BPM/)
   assert.match(await info.innerText(), /难点与换气/)
   await shot('score-song-info')
+  // Reopen in the same turn, before the previous native close event is dispatched.
+  await title.evaluate(async (button) => {
+    const dialog = document.querySelector('dialog.song-info[open]')
+    const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }))
+    dialog.close()
+    button.click()
+    await closed
+  })
+  await info.waitFor()
   await click('关闭曲目信息')
   await title.and(page.locator(':focus')).waitFor()
   await title.press('Enter')

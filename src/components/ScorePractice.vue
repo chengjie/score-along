@@ -319,6 +319,10 @@ async function showSongInfo() {
   await nextTick()
   songInfo.value?.showModal()
 }
+function onSongInfoClose() {
+  // A queued close event can arrive after the title has reopened the dialog.
+  if (!songInfo.value?.open) viewingInfo.value = false
+}
 function sing() {
   if (!sheet.value) return
   pause()
@@ -3022,7 +3026,7 @@ onBeforeUnmount(() => {
       <dialog
         v-if="viewingInfo && onStand && sheet"
         ref="songInfo"
-        @close="viewingInfo = false"
+        @close="onSongInfoClose"
         aria-label="曲目信息"
         class="song-info"
         @click.self="songInfo?.close()"
