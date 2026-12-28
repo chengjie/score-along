@@ -4,6 +4,18 @@ import assert from 'node:assert/strict'
 export async function creationSmoke(page, click, shot) {
   const field = (name) => page.getByLabel(name, { exact: true })
   const dialog = page.locator('dialog[open]')
+  const checkAdvancedLayout = async () => {
+    const layout = await dialog.evaluate((el) => {
+      const controls = el.querySelectorAll('select, input:not([type="checkbox"])')
+      const sections = el.querySelector('.sections')
+      return {
+        heights: [...new Set([...controls].filter((c) => c.offsetHeight).map((c) => c.offsetHeight))],
+        widthFits: sections.scrollWidth <= sections.clientWidth,
+        footerFits: el.querySelector('footer').getBoundingClientRect().bottom <= innerHeight,
+      }
+    })
+    assert.deepEqual(layout, { heights: [34], widthFits: true, footerFits: true })
+  }
   const files = page.locator('dialog.composition-files[open]')
   const title = field('作品名称')
   const note = page.locator('.composition-paper button[data-note="0"]')
@@ -138,6 +150,7 @@ export async function creationSmoke(page, click, shot) {
   assert.equal((await legacyNote()).lyric, '核对')
   await click('高级编辑')
   await dialog.locator('summary').filter({ hasText: '附加声部' }).click()
+  await checkAdvancedLayout()
   await click('移除声部 校对声部')
   await click('添加声部')
   await click('关闭')
@@ -224,7 +237,30 @@ export async function creationSmoke(page, click, shot) {
     )
   }
   await click('高级编辑')
+  await checkAdvancedLayout()
+  const pitch = field('编辑音高')
+  const originalPitch = Number(await pitch.inputValue())
+  const beats = field('拍数')
+  const raise = dialog.getByRole('button', { name: '升高半音' })
+  await raise.click()
+  assert.equal(Number(await pitch.inputValue()), originalPitch + 1)
+  await dialog.getByRole('button', { name: '降低半音' }).click()
+  assert.equal(Number(await pitch.inputValue()), originalPitch)
+  await dialog.getByRole('button', { name: '0.5 拍', exact: true }).click()
+  assert.equal(await beats.inputValue(), '0.5')
+  await beats.fill('1.5')
+  assert.equal(await dialog.locator('.presets [aria-pressed=true]').count(), 0)
+  await dialog.getByLabel('休止符', { exact: true }).check()
+  assert(await pitch.isDisabled())
+  assert(await raise.isDisabled())
+  assert.match(await dialog.locator('.context').innerText(), /休止符 · 1.5 拍/)
   await shot('creation-compact-advanced')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await click('高级编辑')
+  assert(await pitch.isEnabled())
+  assert.equal(Number(await pitch.inputValue()), originalPitch)
+  assert.equal(await beats.inputValue(), '1')
   await click('关闭')
 
   // Mac extraction is asynchronous. Existing text stays intact and a late
