@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef } from 'vue'
-import { Plus, Trash2, X } from '@lucide/vue'
+import { ChevronDown, Layers, ListStart, Music2, Plus, Replace, Trash2, X } from '@lucide/vue'
+import { PracticeNotes } from './musicIcons'
 import { label } from '../music'
 import { editNote, noteFields, type NoteAction } from '../learning/compositionAdvanced'
 import type { useComposition } from '../learning/useComposition'
@@ -96,7 +97,7 @@ defineExpose({ open })
       </div>
       <div class="sections">
         <details open>
-          <summary>音高与时值</summary>
+          <summary><Music2 :size="17" />音高与时值<ChevronDown :size="16" /></summary>
           <div class="grid">
             <label class="wide"
               >音高
@@ -113,7 +114,7 @@ defineExpose({ open })
           </div>
         </details>
         <details open>
-          <summary>和弦、歌词与表情</summary>
+          <summary><PracticeNotes :size="17" />和弦、歌词与表情<ChevronDown :size="16" /></summary>
           <div class="grid">
             <label class="wide"
               >和弦附加音<input placeholder="MIDI 编号，空格分隔" v-model="fields.chord"
@@ -159,7 +160,10 @@ defineExpose({ open })
           </div>
         </details>
         <details @toggle="loadSheets">
-          <summary>附加声部 <small>{{ parts.length }} / 15</small></summary>
+          <summary>
+            <Layers :size="17" />附加声部 <small>{{ parts.length }} / 15</small
+            ><ChevronDown :size="16" />
+          </summary>
           <p>从曲库复制主声部。添加或移除后立即生效，可回到谱面撤销。</p>
           <div class="part">
             <select aria-label="曲库曲谱" v-model="source" :disabled="!sheets?.length">
@@ -176,7 +180,7 @@ defineExpose({ open })
           </div>
           <div class="part" v-for="(part, i) in parts" :key="i">
             <span>{{ i + 1 }} · {{ part.name }}</span><small>{{ part.bpm }} BPM</small>
-            <button :aria-label="'移除声部 ' + part.name" @click="changePart(i)">
+            <button class="remove" :aria-label="'移除声部 ' + part.name" @click="changePart(i)">
               <Trash2 :size="15" />移除
             </button>
           </div>
@@ -187,159 +191,18 @@ defineExpose({ open })
         <button v-if="selected" class="remove" @click="apply('delete')">
           <Trash2 :size="14" />删除选中
         </button>
-        <button v-if="music.cursor < music.notes.length" @click="apply('insert')">前插</button>
-        <button :class="{ confirm: !selected }" @click="apply('append')">追加单音</button>
-        <button v-if="selected" class="confirm" @click="apply('replace')">替换</button>
+        <button v-if="music.cursor < music.notes.length" @click="apply('insert')">
+          <ListStart :size="15" />前插
+        </button>
+        <button :class="{ confirm: !selected }" @click="apply('append')">
+          <Plus :size="15" />追加单音
+        </button>
+        <button v-if="selected" class="confirm" @click="apply('replace')">
+          <Replace :size="15" />替换
+        </button>
       </footer>
     </template>
   </dialog>
 </template>
 
-<style scoped>
-dialog {
-  width: min(676px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  padding: 0 22px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: 0 14px 42px #08051440;
-  font-size: 14px;
-}
-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-dialog::backdrop {
-  background: #08051445;
-}
-.head,
-footer,
-.part,
-.check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.head,
-footer {
-  padding: 14px 0;
-}
-h2 {
-  font-size: 18px;
-}
-.head button {
-  margin-left: auto;
-  padding: 0 7px;
-}
-.sections {
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 5px;
-  margin: 0 -5px;
-}
-details,
-footer {
-  border-top: 1px solid var(--line);
-}
-summary {
-  cursor: pointer;
-  font-weight: 620;
-  padding: 13px 0;
-}
-summary::marker {
-  color: var(--muted);
-}
-.grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 11px 14px;
-  padding-bottom: 16px;
-}
-.wide {
-  grid-column: span 2;
-}
-label,
-p,
-button {
-  font-size: 13px;
-}
-label,
-p,
-.remove {
-  color: var(--muted);
-}
-select,
-input:not([type='checkbox']),
-button {
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  min-height: 34px;
-  padding: 0 11px;
-}
-select,
-input:not([type='checkbox']) {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  font: inherit;
-  font-size: 14px;
-}
-.check {
-  align-self: end;
-  min-height: 34px;
-  gap: 5px;
-}
-.check input {
-  accent-color: var(--accent);
-}
-.part {
-  margin: 10px 0;
-}
-.part > :first-child {
-  min-width: 0;
-  flex: 1;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-[role='alert'] {
-  padding: 10px 0;
-  color: var(--ink);
-}
-footer {
-  justify-content: flex-end;
-}
-.remove {
-  margin-right: auto;
-  border-color: transparent;
-  background: transparent;
-}
-button:hover:enabled {
-  color: var(--green);
-  background: var(--sea);
-}
-button.confirm {
-  background: var(--accent);
-  color: var(--metro-on);
-  font-weight: 650;
-}
-@media (max-height: 750px) {
-  .head,
-  footer {
-    padding: 10px 0;
-  }
-  summary {
-    padding: 8px 0;
-  }
-  .grid {
-    row-gap: 7px;
-    padding-bottom: 9px;
-  }
-  .part {
-    margin: 6px 0;
-  }
-}
-</style>
+<style scoped src="./scoreEditor.css"></style>

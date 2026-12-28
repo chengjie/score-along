@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, shallowRef, onBeforeUnmount } from 'vue'
-import { X, FileMusic, ArrowUpDown, ClipboardPaste } from '@lucide/vue'
+import {
+  X,
+  ArrowUpDown,
+  ClipboardPaste,
+  BookOpenText,
+  ChevronDown,
+  FileMusic,
+  ScanLine,
+  Plus,
+  Printer,
+} from '@lucide/vue'
+import { NumberScore } from './musicIcons'
+import FilePicker from './FilePicker.vue'
 import {
   beatText,
   beatsOf,
@@ -39,6 +51,8 @@ const emit = defineEmits<{ focus: []; prepare: []; fill: []; opened: [] }>()
 const { draft, music, plan, fixed, canSave, message, edit } = props.editor
 const dialog = ref<HTMLDialogElement>()
 const mode = ref<Mode>('更多操作')
+const entering = computed(() => mode.value === '输入简谱' || mode.value === '识别五线谱')
+const picker = ref<InstanceType<typeof FilePicker>>()
 const raw = computed({ get: () => draft.value.raw ?? '', set: props.editor.setRaw })
 const shift = ref<number | string>(0)
 const error = ref('')
@@ -75,6 +89,7 @@ function open(next: Mode) {
   if (!dialog.value?.open) dialog.value?.showModal()
   void nextTick(() => {
     if (next === '识别五线谱') scanner.value?.focusFile()
+    else if (next === '导入曲谱') picker.value?.focus()
     else field.value?.focus()
   })
 }
@@ -258,7 +273,7 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
   <dialog
     ref="dialog"
     class="phrase-dialog"
-    :class="{ output: mode === '导出与打印' || mode === '识别五线谱' }"
+    :class="{ output: mode === '导出与打印' || entering }"
     aria-labelledby="phrase-heading"
     @cancel.prevent="close"
     @click.self="close"
@@ -268,11 +283,23 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
         <h2 id="phrase-heading">{{ mode }}</h2>
         <button aria-label="关闭" @click="close"><X :size="17" /></button>
       </div>
+      <div v-if="entering" class="entry-switch" role="group" aria-label="录入方式">
+        <button :aria-pressed="mode === '输入简谱'" :disabled="reading" @click="open('输入简谱')">
+          <NumberScore :size="17" />数字简谱
+        </button>
+        <button :aria-pressed="mode === '识别五线谱'" :disabled="reading" @click="open('识别五线谱')">
+          <ScanLine :size="17" />识别五线谱图片或扫描 PDF
+        </button>
+      </div>
+      <!-- Keep manual corrections and the PDF page when switching input methods, scoped to this draft. -->
+      <KeepAlive :key="draft.id">
+        <ScanScore v-if="mode === '识别五线谱'" ref="scanner" :accept="append" />
+      </KeepAlive>
       <div v-if="mode === '更多操作'" class="commands">
-        <button v-if="!fromPractice" @click="open('导入曲谱')">导入曲谱</button>
+        <button v-if="!fromPractice" @click="open('导入曲谱')"><FileMusic />导入曲谱</button>
         <template v-if="!fixed">
-          <button @click="open('识别五线谱')">识别五线谱</button>
-          <button @click="open('输入简谱')"><FileMusic />输入简谱</button>
+          <button @click="open('识别五线谱')"><ScanLine />识别五线谱</button>
+          <button @click="open('输入简谱')"><NumberScore :size="16" />输入简谱</button>
           <button :disabled="!canSave" @click="open('整曲移调')"><ArrowUpDown />整曲移调</button>
           <button
             v-if="selection.length"
@@ -294,15 +321,14 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
             谱尾补满 {{ beatText(remaining) }} 拍休止
           </button>
         </template>
-        <button :disabled="!canSave" @click="open('导出与打印')">导出与打印</button>
+        <button :disabled="!canSave" @click="open('导出与打印')"><Printer />导出与打印</button>
       </div>
-      <ScanScore v-else-if="mode === '识别五线谱'" ref="scanner" :accept="append" />
       <template v-else-if="mode === '导入曲谱'">
         <p>选择 MusicXML、MXL 或 MIDI 文件，导入为独立草稿。当前草稿会保留。</p>
         <p v-if="editor.failed.value" role="alert">当前草稿未保存，请先关闭并重试保存。</p>
-        <input
-          ref="field"
-          type="file"
+        <FilePicker
+          ref="picker"
+          label="选择曲谱文件"
           aria-label="导入曲谱文件"
           accept=".xml,.musicxml,.mxl,.mid,.midi"
           :disabled="reading || editor.failed.value"
@@ -326,12 +352,13 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
           中音 1 = {{ pitchName(editor.rawRoot.value, keyFor(music.root)) }}。<template
             v-if="editor.rawRoot.value !== editor.inputRoot.value"
             >这段文字保留录入时的八度，清空后按当前曲谱输入。</template
-          >用空格分音，0 表示休止，单引号升八度，逗号降八度，冒号后写拍数。用 ~ 连接同音。
+          >用空格分音，1–7 表示音级，0 表示休止。
         </p>
         <textarea
           ref="field"
           v-model="raw"
           rows="4"
+          spellcheck="false"
           :readonly="reading"
           maxlength="60000"
           :aria-invalid="!!preview?.error"
@@ -340,10 +367,22 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
           aria-label="数字简谱"
           @input="error = ''"
         />
-        <label v-if="isTauri()"
-          >文字简谱 PDF · 提取后追加到上方，插入前请校对
-          <input type="file" accept=".pdf" :disabled="reading" @change="read($event, true)" />
-        </label>
+        <div class="number-actions">
+          <details class="syntax">
+            <summary><BookOpenText :size="15" />简谱写法<ChevronDown :size="14" /></summary>
+            <p>每个音默认一拍，5:2 表示两拍，单独的 - 延长一拍。用 ~ 连接同音，用括号标记圆滑线。</p>
+            <p>在数字前加 # 或 b 升降半音，在数字后加单引号升八度、逗号降八度。</p>
+          </details>
+          <template v-if="isTauri()">
+            <span>{{ reading ? '正在提取…' : '提取后追加到上方，插入前请校对' }}</span>
+            <FilePicker
+              label="文字简谱 PDF"
+              accept=".pdf"
+              :disabled="reading"
+              @change="read($event, true)"
+            />
+          </template>
+        </div>
         <p>
           {{ music.selected ? '将插在所选音符之后。' : '将从光标处插入。'
           }}{{ music.gap ? '先补 ' + beatText(music.gap) + ' 拍休止。' : '' }}
@@ -381,7 +420,7 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
           />
         </div>
       </template>
-      <template v-else>
+      <template v-else-if="mode === '整曲移调' || mode === '选段移调'">
         <p>
           {{
             mode === '整曲移调' ? '整曲旋律和调号同步移动。' : '仅改变选中部分，保留原调号。'
@@ -412,6 +451,7 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
       <div class="footer" v-if="mode === '输入简谱' || mode.endsWith('移调')">
         <button @click="close">取消</button
         ><button class="primary" :disabled="reading || !preview?.result" @click="apply">
+          <Plus v-if="mode === '输入简谱'" :size="16" /><ArrowUpDown v-else :size="16" />
           {{ mode === '输入简谱' ? '确认插入' : '确认移调' }}
         </button>
       </div>
@@ -426,7 +466,7 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius);
   box-shadow: 0 16px 55px #09061638;
 }
 .phrase-dialog::backdrop {
@@ -452,6 +492,67 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
 h2 {
   font-size: 18px;
 }
+.entry-switch {
+  display: flex;
+  gap: 22px;
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.entry-switch button {
+  position: relative;
+  gap: 7px;
+  padding: 0 1px 12px;
+  font-size: 14px;
+  font-weight: 580;
+  color: var(--muted);
+}
+.entry-switch button:enabled:hover,
+.entry-switch button[aria-pressed='true'],
+.syntax summary:hover {
+  color: var(--green);
+}
+.entry-switch button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.number-actions,
+.syntax summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.number-actions {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.syntax {
+  margin-right: auto;
+}
+.syntax[open] {
+  flex-basis: 100%;
+}
+.syntax summary {
+  min-height: 32px;
+  cursor: pointer;
+  width: fit-content;
+  list-style: none;
+  font-weight: 550;
+}
+.syntax summary::-webkit-details-marker {
+  display: none;
+}
+.syntax[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.syntax p {
+  margin: 5px 0;
+}
 h3 {
   margin-top: 16px;
   overflow-wrap: anywhere;
@@ -465,7 +566,7 @@ h3 {
 .box,
 .shifts button {
   padding: 10px 8px;
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   background: var(--surface);
   border: 1px solid var(--line);
   font-size: 13px;
@@ -504,30 +605,35 @@ p[role] {
   margin-left: 6px;
 }
 input,
+select,
 textarea {
-  background: var(--surface);
+  min-height: var(--control-height);
+  background: var(--field);
   color: inherit;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--control-radius);
   font: inherit;
-  font-size: 15px;
-  padding: 9px;
+  padding: 6px 10px;
 }
 textarea {
+  display: block;
   width: 100%;
   resize: vertical;
-  line-height: 1.6;
+  min-height: 90px;
+  height: clamp(90px, 15vh, 130px);
+  padding: 12px 14px;
+  font:
+    15px/1.65 ui-monospace,
+    'PingFang SC',
+    monospace;
 }
-select,
-input[type='file'] {
+textarea::placeholder {
+  font-size: 13px;
+}
+select {
   display: block;
   margin-top: 8px;
   width: 100%;
-  border: 1px solid var(--line);
-  color: inherit;
-  background: var(--surface);
-  padding: 8px;
-  border-radius: 8px;
 }
 p {
   overflow-wrap: anywhere;

@@ -78,9 +78,9 @@ button {
   gap: 5px;
   font-size: 13px;
   padding: 0 9px;
-  min-height: 31px;
+  min-height: var(--control-height);
   min-width: 34px;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--surface);
   border: 1px solid var(--line);
 }

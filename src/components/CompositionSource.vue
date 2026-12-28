@@ -164,7 +164,7 @@ p {
 }
 .extent b {
   background: var(--accent);
-  color: var(--panel);
+  color: var(--on-primary);
 }
 .compose-source form label {
   margin: 0;

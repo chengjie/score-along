@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, defineAsyncComponent } from 'vue'
+import { FileOutput, Printer } from '@lucide/vue'
 import { isTauri, invoke } from '@tauri-apps/api/core'
 import { exportScore } from '../learning/exportScore'
 import { paperRows } from '../learning/paperRows'
@@ -71,9 +72,11 @@ async function print() {
       <button :disabled="line >= pages.length - 1" @click="line++">下一行</button>
     </div>
   </div>
-  <button :disabled="disabled || !steps.length" @click="download">导出 MusicXML</button>
+  <button :disabled="disabled || !steps.length" @click="download">
+    <FileOutput :size="16" />导出 MusicXML
+  </button>
   <button :disabled="disabled || !steps.length || printing || pages.length > 100" @click="print">
-    打印谱面
+    <Printer :size="16" />打印谱面
   </button>
   <p v-if="pages.length > 100">请先拆分为 100 行以内再打印。</p>
   <Teleport to="body"

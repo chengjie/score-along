@@ -4,9 +4,10 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  CircleAlert,
+  CircleCheck,
   FolderOpen,
   Library,
-  Metronome,
   Minus,
   Pause,
   PenLine,
@@ -22,6 +23,7 @@ import {
   ClipboardPaste,
   AudioLines,
 } from '@lucide/vue'
+import { Metronome } from './musicIcons'
 import { useComposition } from '../learning/useComposition'
 import { useCompositionPlayback } from '../learning/compositionPlayback'
 import { hasHarmony, markHarmony, harmonyCandidate } from '../learning/compositionHarmony'
@@ -689,10 +691,14 @@ defineExpose({
         placeholder="未命名"
         @keydown.enter="finishInput"
       />
-      <button v-if="failed" class="error" @click="editor.persist">草稿未保存 · 重试</button>
-      <span v-else class="state">{{
-        draft.clean ? '曲谱已保存' : draft.modified ? '草稿已自动保存' : '新建曲谱'
-      }}</span>
+      <button v-if="failed" class="error" @click="editor.persist">
+        <CircleAlert :size="14" />草稿未保存 · 重试
+      </button>
+      <span v-else class="state"
+        ><CircleCheck v-if="draft.clean || draft.modified" :size="14" />{{
+          draft.clean ? '曲谱已保存' : draft.modified ? '草稿已自动保存' : '新建曲谱'
+        }}</span
+      >
       <div class="end tools-row">
         <button
           class="icon"
@@ -1183,7 +1189,7 @@ defineExpose({
   text-overflow: ellipsis;
   padding: 4px 6px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   color: var(--ink);
   background: none;
 }
@@ -1197,8 +1203,18 @@ defineExpose({
 .back {
   color: var(--muted);
 }
+.state,
 .error {
-  color: var(--green);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.state svg {
+  color: var(--success);
+}
+.error {
+  color: var(--danger);
   text-decoration: underline;
 }
 .end {
@@ -1224,8 +1240,8 @@ defineExpose({
 .back {
   gap: 5px;
   font-size: 13px;
-  border-radius: 8px;
-  min-height: 31px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height);
   padding: 0 10px;
   line-height: 1.2;
 }
@@ -1253,8 +1269,8 @@ defineExpose({
 }
 .action,
 .modes button[aria-pressed='true'] {
-  color: var(--metro-on);
-  background: var(--accent);
+  color: var(--on-primary);
+  background: var(--green);
   font-weight: 650;
 }
 .action {
@@ -1290,7 +1306,8 @@ defineExpose({
 .panel-box {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
   min-width: 0;
 }
 .listen,
