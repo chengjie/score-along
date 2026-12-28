@@ -28,6 +28,21 @@ export function wholeRange(notes: Note[], first: number, last: number) {
 export function selectedNotes(m: Melody) {
   return m.selected ? m.notes.slice(m.cursor, (m.end ?? m.cursor) + 1) : []
 }
+
+// A dash changes the duration in place. Keep the caret and the duration
+// preset for the next note, including when the extension crosses a bar.
+export function extendNote(m: Melody, beats = 1) {
+  if (m.end !== undefined && m.end !== m.cursor) throw Error('请先点选一个音符，再加增时线。')
+  const index = m.selected ? m.cursor : m.cursor - 1
+  const note = m.notes[index]
+  if (!note || m.gap) throw Error('先写入或选中一个音符再加增时线，如 1- 表示两拍。')
+  if (note.tuplet || note.tieMarks?.length) throw Error('请保留三连音或带分段标记的延音时值。')
+  if (note.length + beats > 256) throw Error('单音不能超过 256 拍。')
+  const notes = m.notes.slice()
+  notes[index] = { ...note, length: note.length + beats }
+  return { result: { ...m, notes, end: undefined }, index }
+}
+
 export function splicePhrase(m: Melody, fragment: Note[], replace = false): Melody {
   const start = m.selected && !replace ? (m.end ?? m.cursor) + 1 : m.cursor
   const after = m.selected && replace ? (m.end ?? m.cursor) + 1 : start

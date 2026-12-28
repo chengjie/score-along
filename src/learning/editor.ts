@@ -38,14 +38,27 @@ export class NumberInputError extends Error {
   }
 }
 
+function normalizeDashes(text: string) {
+  return text.replace(/[\u2010-\u2015−﹣－]/g, '-')
+}
+
+export function isExtensionDash(key: string) {
+  return key.length === 1 && normalizeDashes(key) === '-'
+}
+
+export function extensionBeats(text: string) {
+  const compact = normalizeDashes(text).replace(/\s/g, '')
+  return /^-+$/.test(compact) ? compact.length : 0
+}
+
 export function readNumbers(s: string, root: number) {
-  // The full-width delimiters all have one code unit, just like their
-  // replacements. Tokenizing in place keeps even attached slurs locatable.
-  const tokens = s
+  // Each replacement preserves UTF-16 offsets so attached dashes and
+  // slurs can be selected in the original text when reporting errors.
+  const tokens = normalizeDashes(s)
     .replaceAll('（', '(')
     .replaceAll('）', ')')
     .replaceAll('～', '~')
-    .matchAll(/[()~]|[^\s|｜()~]+/g)
+    .matchAll(/[()~-]|[^\s|｜()~-]+/g)
   const out: Draft[] = []
   let count = 0
   let tie: number | undefined
@@ -74,10 +87,12 @@ export function readNumbers(s: string, root: number) {
       continue
     }
     if (++count > 2500) throw invalid('一次最多输入 2500 个音符，请分段插入。')
-    if (text === '-' && out.length) {
-      if (tie !== undefined || open === out.length) throw invalid('增时线要紧跟音符。')
-      if (out[out.length - 1].length + 1 > 256) throw invalid('单音不能超过 256 拍。')
-      out[out.length - 1].length++
+    if (text === '-') {
+      const previous = out.at(-1)
+      if (!previous || tie !== undefined || open === out.length)
+        throw invalid('增时线要跟在音符后面，如 1- 表示两拍。')
+      if (previous.length + 1 > 256) throw invalid('单音不能超过 256 拍。')
+      previous.length++
       continue
     }
     const match = /^([#b♯♭]?)([0-7])([',]*)(?::(\d*\.?\d+))?$/.exec(text)

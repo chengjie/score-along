@@ -32,6 +32,7 @@ import {
   beatText,
   beatsOf,
   canTie,
+  extendNote,
   joinPhrase,
   selectedNotes,
   splicePhrase,
@@ -48,7 +49,7 @@ import {
   pitchName,
   signature,
 } from '../learning/notation'
-import { readNumbers } from '../learning/editor'
+import { isExtensionDash, readNumbers } from '../learning/editor'
 import type { ScoreRevision } from '../learning/scoreRevision'
 import type { Sheet } from '../learning/scoreFiles'
 import CompositionPaper from './CompositionPaper.vue'
@@ -504,6 +505,22 @@ function setDuration(n: number, dot = false) {
   if (selected.value && length.value !== selected.value.length)
     write({ ...selected.value, length: length.value })
 }
+function addBeat() {
+  if (playing.value) return
+  if (candidate.value !== undefined) {
+    message.value = '请先确认试音或按 Esc 取消，再加增时线。'
+    return
+  }
+  try {
+    const { result, index } = extendNote(music.value)
+    stop()
+    if (edit(result))
+      message.value =
+        '第 ' + (index + 1) + ' 个音已延长至 ' + beatText(result.notes[index].length) + ' 拍'
+  } catch (e) {
+    message.value = (e as Error).message
+  }
+}
 // Changing a degree in a selected note keeps its octave and local key.
 // New notes still use the tonic selected for the score.
 function degree(n: number) {
@@ -620,6 +637,12 @@ function keydown(e: KeyboardEvent) {
   }
   piano.value?.keydown(e)
   if (e.defaultPrevented || e.shiftKey) return
+  // The mapped piano handles Minus for octave changes before score shortcuts.
+  if (isExtensionDash(e.key) || e.code === 'NumpadSubtract') {
+    e.preventDefault()
+    if (!e.repeat) addBeat()
+    return
+  }
   const m = music.value
   if (
     !['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(
@@ -1022,6 +1045,18 @@ defineExpose({
               @click="toggleDot"
             >
               · 附点
+            </button>
+            <button
+              class="box"
+              aria-label="增时线"
+              :title="piano?.mapped ? '增时线 · 延长一拍' : '增时线 · 延长一拍（-）'"
+              :aria-keyshortcuts="piano?.mapped ? undefined : '-'"
+              :disabled="
+                playing || candidate !== undefined || !!music.gap || (!music.selected && !music.cursor)
+              "
+              @click="addBeat"
+            >
+              <Minus :size="14" />增时
             </button>
             <button class="box" :disabled="!!selected?.chord?.length" @click="rest">
               {{ selected ? '改为休止' : '休止' }}

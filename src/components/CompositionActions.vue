@@ -16,6 +16,7 @@ import FilePicker from './FilePicker.vue'
 import {
   beatText,
   beatsOf,
+  extendNote,
   numbersPreview,
   selectedNotes,
   splicePhrase,
@@ -27,7 +28,7 @@ import { isTauri, invoke } from '@tauri-apps/api/core'
 import { readScore, sheetFromPart, type Part } from '../learning/scoreFiles'
 import { copyComposition } from '../learning/compositionSource'
 import ScanScore from './ScanScore.vue'
-import { NumberInputError, pdfNumbers } from '../learning/editor'
+import { extensionBeats, NumberInputError, pdfNumbers } from '../learning/editor'
 import { hasHarmony } from '../learning/compositionHarmony'
 import { instrumentNames, playable } from '../learning/compositionInstruments'
 import { harmonicaOffset, keyFor, performanceName, pitchName, signature } from '../learning/notation'
@@ -54,6 +55,7 @@ const mode = ref<Mode>('更多操作')
 const entering = computed(() => mode.value === '输入简谱' || mode.value === '识别五线谱')
 const picker = ref<InstanceType<typeof FilePicker>>()
 const raw = computed({ get: () => draft.value.raw ?? '', set: props.editor.setRaw })
+const extraBeats = computed(() => (mode.value === '输入简谱' ? extensionBeats(raw.value) : 0))
 const shift = ref<number | string>(0)
 const error = ref('')
 const field = ref<HTMLInputElement | HTMLTextAreaElement>()
@@ -189,6 +191,12 @@ const preview = computed(() => {
   try {
     if (mode.value === '输入简谱') {
       if (!raw.value.trim()) return { hint: '输入简谱后即可预览。' }
+      if (extraBeats.value) {
+        const { result, index } = extendNote(m, extraBeats.value)
+        const before = beatText(m.notes[index].length)
+        const after = beatText(result.notes[index].length)
+        return { result, hint: `第 ${index + 1} 个音将从 ${before} 拍延长至 ${after} 拍` }
+      }
       const { result, fragment, bars } = numbersPreview(raw.value, m, props.editor.rawRoot.value)
       return {
         result,
@@ -352,7 +360,7 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
           中音 1 = {{ pitchName(editor.rawRoot.value, keyFor(music.root)) }}。<template
             v-if="editor.rawRoot.value !== editor.inputRoot.value"
             >这段文字保留录入时的八度，清空后按当前曲谱输入。</template
-          >用空格分音，1–7 表示音级，0 表示休止。
+          >用空格分音，1–7 表示音级，0 表示休止。每个 - 延长一拍，如 1-- 为三拍。
         </p>
         <textarea
           ref="field"
@@ -370,7 +378,8 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
         <div class="number-actions">
           <details class="syntax">
             <summary><BookOpenText :size="15" />简谱写法<ChevronDown :size="14" /></summary>
-            <p>每个音默认一拍，5:2 表示两拍，单独的 - 延长一拍。用 ~ 连接同音，用括号标记圆滑线。</p>
+            <p>每个音默认一拍，5:2 和 5- 都表示两拍。只输入 - 可延长选中的音或光标前的音。</p>
+            <p>用 ~ 连接同音，用括号标记圆滑线。</p>
             <p>在数字前加 # 或 b 升降半音，在数字后加单引号升八度、逗号降八度。</p>
           </details>
           <template v-if="isTauri()">
@@ -383,7 +392,7 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
             />
           </template>
         </div>
-        <p>
+        <p v-if="!extraBeats">
           {{ music.selected ? '将插在所选音符之后。' : '将从光标处插入。'
           }}{{ music.gap ? '先补 ' + beatText(music.gap) + ' 拍休止。' : '' }}
         </p>
@@ -451,8 +460,9 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
       <div class="footer" v-if="mode === '输入简谱' || mode.endsWith('移调')">
         <button @click="close">取消</button
         ><button class="primary" :disabled="reading || !preview?.result" @click="apply">
-          <Plus v-if="mode === '输入简谱'" :size="16" /><ArrowUpDown v-else :size="16" />
-          {{ mode === '输入简谱' ? '确认插入' : '确认移调' }}
+          <template v-if="extraBeats">确认延长</template>
+          <template v-else-if="mode === '输入简谱'"><Plus :size="16" />确认插入</template>
+          <template v-else><ArrowUpDown :size="16" />确认移调</template>
         </button>
       </div>
     </div>

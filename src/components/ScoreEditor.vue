@@ -15,6 +15,7 @@ import {
 } from '@lucide/vue'
 import { PracticeNotes } from './musicIcons'
 import { label } from '../music'
+import { isExtensionDash } from '../learning/editor'
 import { writtenLength } from '../learning/notation'
 import { editNote, noteFields, type NoteAction } from '../learning/compositionAdvanced'
 import type { useComposition } from '../learning/useComposition'
@@ -67,6 +68,20 @@ const preview = computed(() => {
   if (pitch === original.midi && length === original.length) return
   return noteText(pitch, length)
 })
+
+function extendDuration(event: KeyboardEvent) {
+  if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  if (!isExtensionDash(event.key) && event.code !== 'NumpadSubtract') return
+  event.preventDefault()
+  if (event.repeat) return
+  const current = fields.value.length > 0 ? fields.value.length : (selected.value?.length ?? 1)
+  if (current + 1 > 256) {
+    error.value = '单音不能超过 256 拍。'
+    return
+  }
+  fields.value.length = current + 1
+  error.value = ''
+}
 
 async function open() {
   if (saving.value) return
@@ -173,10 +188,15 @@ defineExpose({ open })
               </div>
             </div>
             <div class="wide">
-              <label for="edit-beats">拍数</label>
-              <div class="duration">
+              <div class="beat-label">
+                <label for="edit-beats">拍数</label>
+                <small id="beat-help">按 - 延长一拍</small>
+              </div>
+              <div class="duration" @keydown="extendDuration">
                 <input
                   id="edit-beats"
+                  aria-describedby="beat-help"
+                  aria-keyshortcuts="-"
                   type="number"
                   min="0"
                   max="256"

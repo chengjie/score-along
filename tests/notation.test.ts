@@ -4,7 +4,7 @@ import { suggested } from '../src/learning/scoreFiles'
 import { harp } from '../src/music'
 import { fullRest, writtenLength } from '../src/learning/notation'
 import { pitch, writtenPitch, type Step } from '../src/learning/score'
-import { layout, readNumbers, flatten, pdfNumbers } from '../src/learning/editor'
+import { layout, readNumbers, flatten, isExtensionDash, pdfNumbers } from '../src/learning/editor'
 import { midiParts } from '../src/learning/scoreFiles'
 import {
   duration,
@@ -253,6 +253,29 @@ test('数字简谱区分延音、圆滑线、增时线和同音再起', () => {
     expect(() => readNumbers(bad, 60)).toThrow(/延音线/)
   for (const bad of ['(1)', '(1 1', '1 1)', '(1 0 1)', '((1 1))'])
     expect(() => readNumbers(bad, 60)).toThrow(/圆滑线/)
+})
+
+test('增时线可紧跟音符、连续输入或用空格分隔，每条增加一拍', () => {
+  for (const dash of ['-', '－', '–', '—', '−', '‐', '‑', '﹣']) {
+    expect(isExtensionDash(dash)).toBe(true)
+    expect(readNumbers('1' + dash, 60)).toEqual(readNumbers('1:2', 60))
+    expect(readNumbers('1' + dash.repeat(2), 60)).toEqual(readNumbers('1 - -', 60))
+  }
+  for (const key of ['', '--', '1-', '_', '~', 'ArrowLeft']) expect(isExtensionDash(key)).toBe(false)
+  expect(readNumbers("（#1':0.5- 2—）｜3-~3-- 0-", 60)).toEqual(
+    readNumbers("(#1':1.5 2:2) | 3:2~3:3 0:2", 60),
+  )
+  expect(() => readNumbers('12-', 60)).toThrow('无法读取')
+  expect(() => readNumbers('1:-2', 60)).toThrow()
+  expect(() => readNumbers('1' + '-'.repeat(256), 60)).toThrow('单音不能超过 256 拍')
+})
+
+test('增时线缺少前音时提示写法并定位原始横线', () => {
+  expect(() => readNumbers('-', 60)).toThrow(/增时线.*1-/)
+  expect(() => readNumbers('1--｜\r\n  2～－2', 60)).toThrow(
+    expect.objectContaining({ start: 10, end: 11, message: expect.stringContaining('第 2 行第 5 列') }),
+  )
+  expect(() => readNumbers('1（-2 3）', 60)).toThrow('增时线')
 })
 
 test('MIDI conductor key signature and mid-note changes retain sounding pitch, time and ties', () => {

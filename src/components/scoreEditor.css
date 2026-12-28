@@ -25,6 +25,7 @@ dialog::backdrop {
 footer,
 .part,
 .pitch-label,
+.beat-label,
 .pitch,
 .check,
 .duration,
@@ -217,6 +218,12 @@ button {
 }
 .pitch-label {
   gap: 16px;
+}
+.beat-label {
+  justify-content: space-between;
+}
+.beat-label small {
+  font-size: 12px;
 }
 .check {
   display: flex;

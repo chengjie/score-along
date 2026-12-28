@@ -9,6 +9,7 @@ import {
 import {
   beatsOf,
   canTie,
+  extendNote,
   joinPhrase,
   numbersPreview,
   selectedNotes,
@@ -121,6 +122,36 @@ test('移调同时处理和弦、装饰音和歌词，整曲移动调号，局�
   expect(transposePhrase(m, 12, false).notes[0].fingering).toBe(1)
   expect(() => transposePhrase(select([{ ...note, chord: [127] }]), 1, true)).toThrow('超出')
   expect(() => transposePhrase(m, 2.5, true)).toThrow('整数')
+})
+
+test('增时线只延长光标前或选中的音，保留原标记、光标和跨小节延音', () => {
+  const m = { ...newComposition().music, notes: [marked, note], cursor: 1 }
+  const { result, index } = extendNote(m, 4)
+  expect(index).toBe(0)
+  expect(result.notes).toEqual([{ ...marked, length: 5 }, note])
+  expect(result.cursor).toBe(1)
+  expect(result.selected).toBe(false)
+  expect(m.notes[0].length).toBe(1)
+  expect(compositionLayout(result).steps.map((s) => [s.length, s.tieIn])).toEqual([
+    [4, false],
+    [1, true],
+    [1, false],
+  ])
+  const chosen = extendNote({ ...m, selected: true }).result
+  expect(chosen.notes).toEqual([marked, { ...note, length: 2 }])
+  expect(chosen.selected).toBe(true)
+  const one = numbersPreview('1-', newComposition().music).result
+  expect(extendNote(one).result.notes[0].length).toBe(3)
+})
+
+test('增时线不跨越空拍或修改多音选区、三连音、分段标记和超过上限的音', () => {
+  const m = newComposition().music
+  expect(() => extendNote(m)).toThrow('先写入')
+  expect(() => extendNote({ ...m, notes: [note], cursor: 1, gap: 1 })).toThrow('先写入')
+  expect(() => extendNote(select([note, note]))).toThrow('点选一个音符')
+  expect(() => extendNote(select([{ ...note, tuplet: 3 }]))).toThrow('三连音')
+  expect(() => extendNote(select([{ ...note, tieMarks: [{ tick: 480 }] }]))).toThrow('分段标记')
+  expect(() => extendNote(select([note]), 256)).toThrow('256')
 })
 
 test('数字简谱解析先验证整谱，保留延音、同音拼写与原文的边界', () => {
