@@ -12,7 +12,7 @@ const props = defineProps<{
   canSync: boolean
   enabled: boolean
   bpm: number
-  beat: number
+  readBeat: () => number
   steps: Step[]
   instrument: ScoreInstrument
   tonicOctave?: 4 | 5
@@ -116,7 +116,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
             :instrument="instrument"
             :tonic-octave="tonicOctave"
             :steps="p.steps"
-            :current="atBeat(p.steps, beat)"
+            :current="atBeat(p.steps, readBeat())"
             :left="0"
             :right="p.steps.length - 1"
             @seek="emit('seek', atBeat(steps, p.steps[$event].start))"

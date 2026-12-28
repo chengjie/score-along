@@ -14,8 +14,17 @@ let workspace:
 </script>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
-import { atBeat, type Step } from '../learning/score'
+import {
+  computed,
+  ref,
+  shallowRef,
+  watch,
+  watchPostEffect,
+  onBeforeUnmount,
+  nextTick,
+  defineAsyncComponent,
+} from 'vue'
+import type { Step } from '../learning/score'
 import { label, hasFingering } from '../music'
 import { describeRhythm } from '../learning/describeRhythm'
 import { harmonicaOffset, heldQuarter, performanceSteps } from '../learning/notation'
@@ -67,7 +76,7 @@ import ScoreLibrary from './ScoreLibrary.vue'
 import { initialFilters } from '../learning/scoreLibrary'
 import { resolveTone } from '../tones'
 import { prepareDemo, useDemo } from '../learning/demo'
-import { scoreMeter } from '../learning/scoreMeter'
+import { useScoreCursor } from '../learning/useScoreCursor'
 import {
   ScorePlayer,
   readRhythm,
@@ -78,7 +87,6 @@ import {
   divisions,
   leadLength,
   type GradingClock,
-  type PlayerFrame,
 } from '../learning/scorePlayback'
 import ScoreTransport from './ScoreTransport.vue'
 import StandPopover from './StandPopover.vue'
@@ -249,7 +257,6 @@ const feedback = shallowRef<Record<number, NoteFeedback>>({})
 const repeatCount = ref(0),
   restSeconds = ref(0)
 let pausedRest = 0
-const resting = computed(() => Math.ceil(timing.value?.restRemaining ?? 0))
 type Panel = 'selection' | 'manage' | 'restore' | 'continue'
 const rangePanel = ref<Panel>()
 const panelTitles: Record<Panel, string> = {
@@ -382,7 +389,6 @@ function dismissPanel() {
   if (choosingPractice.value) void browseLibrary()
   else closePanel()
 }
-const timing = shallowRef<PlayerFrame>()
 let player: ScorePlayer | undefined
 const lap = ref(0)
 let firstBar = 0
@@ -529,18 +535,34 @@ const steps = shallowRef<Step[]>([]),
   name = ref(''),
   bpm = ref(80),
   loop = ref(true),
-  playing = ref(false),
-  beat = ref(0)
+  playing = ref(false)
 const left = ref(0),
   right = ref(0)
-const from = computed(() => steps.value[left.value]?.start ?? 0)
-const to = computed(() => {
-  const last = steps.value[right.value]
-  return last ? last.start + last.length : 0
+const {
+  beat,
+  timing,
+  from,
+  to,
+  current,
+  active,
+  meter,
+  pulse,
+  clockReady,
+  silent,
+  resting,
+  starting,
+  beforeFirstTick,
+  pulseLit,
+} = useScoreCursor(steps, left, right, () => playing.value || preview.value)
+
+// Only the progress bar and expanded backing tracks need sub-beat updates.
+// Reading the raw frame in this template would patch the entire workspace.
+const progress = ref<HTMLProgressElement>()
+const readBeat = () => beat.value
+watchPostEffect(() => {
+  const bar = progress.value
+  if (bar) bar.value = beat.value - from.value
 })
-// Match the meter's tolerance when time conversion lands just below an onset.
-const current = computed(() => Math.min(right.value, atBeat(steps.value, beat.value + 1e-9)))
-const active = computed(() => steps.value[current.value])
 const noteValue = computed(() => {
   const s = active.value
   const { items } = describeRhythm(s)
@@ -548,8 +570,6 @@ const noteValue = computed(() => {
     items.slice(1, 4).join(' · ') + ' · ' + Number(((60 * s.length) / bpm.value).toFixed(3)) + ' 秒'
   )
 })
-const meter = computed(() => scoreMeter(steps.value, left.value, right.value))
-const pulse = computed(() => timing.value?.meter ?? meter.value.at(beat.value - from.value))
 const countIn = computed(() => leadLength(meter.value, 0, rhythm.value.lead))
 const meterLabel = computed(
   () =>
@@ -563,11 +583,6 @@ const meterLabel = computed(
 const challenge = computed(
   () => !guided.value && rhythm.value.mode === 'challenge' && !useJudge.value && !preview.value,
 )
-const starting = computed(() => timing.value?.lead ?? 0)
-const beforeFirstTick = computed(
-  () => timing.value?.beforeFirstTick ?? (playing.value || preview.value),
-)
-const pulseLit = computed(() => (!beforeFirstTick.value && !resting.value ? pulse.value.beat : 0))
 const countdown = computed(() => {
   if (!onStand.value || beforeFirstTick.value) return
   // Keep the cue in sync with the judge, including wait mode without a playback clock.
@@ -659,7 +674,7 @@ function sync() {
     problem.value = '同步速度超出范围'
     return
   }
-  a.playbackRate = speed
+  if (a.playbackRate !== speed) a.playbackRate = speed
   // Rejoin at the exact beat. The drift tolerance only applies to continuous playback.
   if (a.paused || Math.abs(a.currentTime - time) > 0.13) a.currentTime = time
   if (a.paused) {
@@ -844,12 +859,34 @@ const paperMarks = computed(() => {
   return { feedback: feedback.value, errors: issues.value }
 })
 const canReplay = (index: number) => !!noteClip.value?.(index)
+const first = ref<number>()
+const readerProps = computed(() => ({
+  steps: steps.value,
+  current: current.value,
+  left: picking.value ? 0 : left.value,
+  right: picking.value ? steps.value.length - 1 : right.value,
+  anchor: first.value,
+  picking: picking.value,
+  judging: judging.value,
+  practicePreview: toolPreview.value,
+  holdBeat: holdBeat.value,
+  countdown: countdown.value,
+  instrument: instrument.value,
+  tonicOctave: tonicOctave.value,
+  shift: shift.value,
+  freeOctave: freeOctave.value,
+  breaths: breaths.value,
+  flags: flags.value,
+  feedback: paperMarks.value?.feedback,
+  errors: paperMarks.value?.errors,
+  canReplay,
+  replayingIndex: noteClip.value ? recording.replayIndex : null,
+}))
 watch(noteClip, take.stopNote)
 const replayHint = ref('')
 watch([() => judge.value?.reviewing, picking, recordArmed, () => recording.seconds], () => {
   replayHint.value = ''
 })
-const first = ref<number>()
 const tempoBase = ref(80)
 const full = computed(() => left.value === 0 && right.value === steps.value.length - 1)
 const guidedRange = computed(() =>
@@ -2370,71 +2407,30 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <ScorePaper
-            :tonic-octave="tonicOctave"
-            v-model:mini-piano="miniPiano"
-            :practice-preview="toolPreview"
-            :can-replay="canReplay"
-            :replaying-index="noteClip ? recording.replayIndex : null"
-            :instrument="instrument"
-            :shift="shift"
-            :free-octave="freeOctave"
-            :breaths="breaths"
-            :flags="flags"
-            :feedback="paperMarks?.feedback ?? {}"
-            @range="paperRange"
             v-if="!singleLine"
             ref="paper"
             :key="sheet?.id"
-            :anchor="first"
-            :picking="picking"
+            v-bind="readerProps"
+            v-model:mini-piano="miniPiano"
             :running="playing || preview || judging"
-            :judging="judging"
+            @range="paperRange"
             @legacy="singleLine = true"
-            :errors="paperMarks?.errors ?? {}"
-            :steps="steps"
-            :current="current"
-            :hold-beat="holdBeat"
-            :countdown="countdown"
-            :left="picking ? 0 : left"
-            :right="picking ? steps.length - 1 : right"
             @seek="point"
           />
-
-          <template v-else>
-            <div class="single-reader">
-              <StaffView
-                :tonic-octave="tonicOctave"
-                single-reader
-                v-model:mini-piano="miniPiano"
-                :practice-preview="toolPreview"
-                :can-replay="canReplay"
-                :replaying-index="noteClip ? recording.replayIndex : null"
-                @multi="singleLine = false"
-                :instrument="instrument"
-                :shift="shift"
-                :free-octave="freeOctave"
-                :breaths="breaths"
-                :flags="flags"
-                :feedback="paperMarks?.feedback ?? {}"
-                @range="paperRange"
-                :anchor="first"
-                :judging="judging"
-                :picking="picking"
-                :errors="paperMarks?.errors ?? {}"
-                :steps="steps"
-                :current="current"
-                :hold-beat="holdBeat"
-                :countdown="countdown"
-                :left="picking ? 0 : left"
-                :right="picking ? steps.length - 1 : right"
-                @seek="point"
-              />
-            </div>
-          </template>
+          <div v-else class="single-reader">
+            <StaffView
+              single-reader
+              v-bind="readerProps"
+              v-model:mini-piano="miniPiano"
+              @multi="singleLine = false"
+              @range="paperRange"
+              @seek="point"
+            />
+          </div>
           <progress
+            ref="progress"
             style="width: 100%"
             :max="to - from"
-            :value="beat - from"
             aria-label="跟谱进度"
           ></progress>
           <MiniPiano
@@ -2496,7 +2492,7 @@ onBeforeUnmount(() => {
             :part="part"
             :other-scores="otherScores"
             :steps="steps"
-            :beat="beat"
+            :read-beat="readBeat"
             :bpm="bpm"
             :instrument="instrument"
             :can-sync="canMix"
@@ -2567,7 +2563,7 @@ onBeforeUnmount(() => {
                 <small
                   class="beat-label"
                   :data-phase="
-                    beforeFirstTick ? 'ready' : starting ? 'lead' : timing?.silent ? 'quiet' : 'normal'
+                    beforeFirstTick ? 'ready' : starting ? 'lead' : silent ? 'quiet' : 'normal'
                   "
                 >
                   <template v-if="resting">休息 {{ resting }} 秒 · 第 {{ lap + 1 }} 遍</template>
@@ -2579,7 +2575,7 @@ onBeforeUnmount(() => {
                 <div
                   class="pulses"
                   :aria-label="pulse.beats + '/' + 4 / pulse.unit + ' 拍'"
-                  :class="{ quiet: timing?.silent }"
+                  :class="{ quiet: silent }"
                 >
                   <template v-if="pulse.beats <= 12">
                     <i
@@ -2614,11 +2610,11 @@ onBeforeUnmount(() => {
               <span v-else-if="guide(current)" class="finger-guide" :title="guide(current)">{{
                 guide(current)
               }}</span>
-              <span v-if="challenge" class="challenge" :class="{ silent: timing?.silent }">{{
-                playing && !starting && timing
+              <span v-if="challenge" class="challenge" :class="{ silent: silent }">{{
+                playing && !starting && clockReady
                   ? (!rhythm.audible || rhythm.volume === 0
                       ? '已静音 · '
-                      : timing.silent
+                      : silent
                         ? '静默 '
                         : '有声 ') +
                     (((pulse.bar - firstBar) % 2) + 1) +
@@ -2899,7 +2895,7 @@ onBeforeUnmount(() => {
                 judgeState.pending ||
                 guided?.stage === 'practice' ||
                 resumePlay ||
-                !!timing)
+                clockReady)
             "
             :settings-locked="!!guided && !preparingDrill && (playing || preview || !!drill?.joined)"
             :start-disabled="startDisabled"
@@ -2916,7 +2912,7 @@ onBeforeUnmount(() => {
             :locked="picking"
             :preview="preview"
             :loading="loadingAudio"
-            :silent="!!timing?.silent"
+            :silent="silent"
             :scoring="useJudge && !preparingDrill"
             v-model:headphones="headphones"
             :can-mix="canMix && !preparingDrill"
