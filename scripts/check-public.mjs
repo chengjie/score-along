@@ -1,6 +1,6 @@
 // Check the publishable source tree. No access to ignored credentials, recordings or weights.
 import { execFileSync } from 'node:child_process'
-import { createPublicKey } from 'node:crypto'
+import { createHash, createPublicKey } from 'node:crypto'
 import { lstatSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
@@ -36,6 +36,14 @@ for (const file of [
 ]) {
   assert(files.includes(file), 'Missing ' + file)
 }
+// Only the reviewed Ode to Joy clips may ship. See website/README.md for provenance.
+const siteVideos = new Map([
+  ['website/assets/ode.mp4', '51f8f7bb686ee427fe4136c5cf14ef78e664c8b64db8d2e59b5567dece45c9d8'],
+  [
+    'website/assets/walkthrough.mp4',
+    '18625ae9410f99389dd9fada9b882e291b90ddd4c5dc52e559c030380b59deae',
+  ],
+])
 const forbidden = [
   /(?:^|\/)(?:\.release-keys|\.ssh|\.aws|node_modules|test-results|dist|target|\.npmrc|\.env(?:\..*)?)(?:\/|$)/i,
   /\.(?:key|p12|p8|pfx|pem|mobileprovision|onnx|db|sqlite3?|msvault|app|dmg|zip|sig|aiff|wav|mp3|flac|m4a|ogg|mid|midi|musicxml|mxl|heic)(?:\.|$)/i,
@@ -51,6 +59,14 @@ for (const file of files) {
   }
   if (!['src-tauri/models/README.md', 'src-tauri/update-public.pem', '.env.example'].includes(file))
     assert(!forbidden.some((rule) => rule.test(file)), 'Check private or generated file: ' + file)
+  if (siteVideos.has(file)) {
+    assert.equal(
+      createHash('sha256').update(readFileSync(file)).digest('hex'),
+      siteVideos.get(file),
+      file,
+    )
+    continue
+  }
   if (/\.(?:png|icns|webp|jpg)$/i.test(file)) continue
   const text = read(file)
   assert(!text.includes('\0'), 'Review unexpected binary: ' + file)
