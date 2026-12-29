@@ -50,7 +50,7 @@ import { reference, harp, reedText, fingerings, scoreFingerings, type Reed } fro
 import { practiceSounds } from './tones'
 import { level, toneChoice } from './tonePreference'
 import { autoBackup } from './learning/vault'
-import { feed, checking, installing, autoInstall, checkUpdates } from './updates'
+import { feed, installing, checkUpdates, updateMessage } from './updates'
 import LeaveDialog from './components/LeaveDialog.vue'
 import CommandCenter from './components/CommandCenter.vue'
 import TonePicker from './components/TonePicker.vue'
@@ -274,8 +274,7 @@ const metronomeBlocked = computed(() =>
     vocals.value?.audioBusy ||
     recorder.value?.audioBusy ||
     capture.value?.audioBusy ||
-    installing.value ||
-    (checking.value && autoInstall.value),
+    installing.value,
   ),
 )
 function showMetronome() {
@@ -458,7 +457,7 @@ function contextMenu(e: MouseEvent) {
   e.preventDefault()
 }
 function keyboard(e: KeyboardEvent) {
-  if (installing.value || (checking.value && autoInstall.value)) return
+  if (installing.value) return
   if (e.defaultPrevented || e.isComposing || overlay.value || document.querySelector('dialog[open]'))
     return
   // macOS may omit keyup for other keys while Command is held.
@@ -543,7 +542,7 @@ onMounted(async () => {
         void invoke('mounted', { stage: name })
       })
     } else if (isTauri()) {
-      void checkUpdates(true)
+      void checkUpdates()
       scheduledCopy()
       copyTimer = window.setInterval(scheduledCopy, 900000)
       document.addEventListener('visibilitychange', scheduledCopy)
@@ -565,7 +564,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="installing" role="status" class="updating">
-    {{ tr('app.verifyingAndInstallingTheLocalUpdate') }}
+    {{ updateMessage }}
   </div>
   <LeaveDialog
     v-if="pendingLeave"
@@ -590,7 +589,7 @@ onBeforeUnmount(() => {
       composing: page === 'compose',
       'score-focus': scoreFocus && page === 'score',
     }"
-    :inert="installing || (checking && autoInstall)"
+    :inert="installing"
   >
     <aside>
       <div class="mast" data-tauri-drag-region="deep">

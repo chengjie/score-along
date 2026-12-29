@@ -12,10 +12,30 @@ export async function platformSmoke(page, click, shot) {
   await page.setViewportSize({ width: 1220, height: 806 })
   await page.evaluate(() => {
     window.isTauri = true
+    window.installs = []
+    const releases = [
+      { version: null, published: false, manual: false },
+      { version: '2.0.0', published: true, manual: false },
+      { version: '2.0.1', published: true, manual: true },
+      { version: null, published: true, manual: false },
+    ]
     window.__TAURI_INTERNALS__ = {
+      transformCallback: () => 1,
       invoke: async (cmd, args) => {
-        if (cmd === 'check_update') return { version: '1.0.1', folder: 'Releases' }
-        if (cmd === 'install_update') throw Error('签名无效')
+        if (cmd === 'check_github_update') return releases.shift()
+        if (cmd === 'open_github_releases') {
+          window.releasePageArgs = args
+          return
+        }
+        if (cmd === 'install_github_update') {
+          window.installs.push(args.version)
+          args.progress.onmessage(42)
+          await new Promise((resolve) => {
+            window.finishDownload = resolve
+          })
+          args.progress.onmessage(100)
+          throw Error('签名无效')
+        }
         if (cmd === 'history') return []
         if (cmd === 'save_document') {
           window.archive = args.source
@@ -27,10 +47,44 @@ export async function platformSmoke(page, click, shot) {
     }
   })
   await click('偏好设置')
-  await click('检查本地更新')
-  await click('安装 1.0.1')
+  const panel = page.locator('.release')
+  const installs = () => page.evaluate(() => window.installs)
+  await panel.getByText(/GitHub 暂无正式发布的版本/).waitFor()
+  assert.equal(await panel.getByRole('combobox').count(), 0)
+  assert.equal(await panel.getByRole('checkbox').count(), 0)
+  assert.equal(await panel.getByRole('button', { name: /安装/ }).count(), 0)
+  await click('检查 GitHub 更新')
+  await panel.getByText(/发现 GitHub 更新 2\.0\.0/).waitFor()
+  await click('下载并安装 2.0.0')
+  for (const [width, height] of [
+    [940, 660],
+    [1220, 806],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await panel.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    assert(await page.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await shot('github-update-' + width)
+  }
+  await panel.getByRole('button', { name: '取消' }).click()
+  assert.deepEqual(await installs(), [])
+  await click('下载并安装 2.0.0')
   await click('确认安装并重启')
-  await page.getByText(/更新未完成/).waitFor()
+  await page.locator('.updating').filter({ hasText: '正在下载更新… 42%' }).waitFor()
+  await page.evaluate(() => window.finishDownload())
+  await panel.getByText(/更新未完成.*签名无效/).waitFor()
+  assert.equal(await panel.getByRole('button', { name: /安装/ }).count(), 0)
+  assert.deepEqual(await installs(), ['2.0.0'])
+  await click('检查 GitHub 更新')
+  await panel.getByText(/发现新版 2\.0\.1，缺少配套的更新包或签名/).waitFor()
+  await page.locator('aside').getByText('有更新').waitFor()
+  assert.equal(await panel.getByRole('button', { name: /安装/ }).count(), 0)
+  await click('查看发布页')
+  assert.deepEqual(await page.evaluate(() => window.releasePageArgs), {})
+  await click('检查 GitHub 更新')
+  await panel.getByText(/当前已是最新版本/).waitFor()
+  assert.equal(await panel.getByRole('button', { name: /安装/ }).count(), 0)
+
   await page.evaluate(() =>
     localStorage.setItem('studio.languages.v1', JSON.stringify({ active: 'zh-Hans', packs: [] })),
   )

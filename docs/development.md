@@ -47,7 +47,7 @@ npm run mac:dev
 | [VocalStudio.vue](../src/components/VocalStudio.vue) 和 [vocal](../src-tauri/src/vocal) | 歌唱、轻量分析与可选模型 |
 | [audio.ts](../src/audio.ts) 和 [samples.ts](../src/samples.ts) | 麦克风生命周期、单音检测和采样播放 |
 | [shelf.ts](../src/learning/shelf.ts)、[archive.ts](../src/learning/archive.ts) 和 [storage.rs](../src-tauri/src/storage.rs) | 曲库、完整备份、SQLite 存储和旧数据兼容 |
-| [main.rs](../src-tauri/src/main.rs) 和 [update.rs](../src-tauri/src/update.rs) | 桌面应用入口、本地更新与签名验证 |
+| [main.rs](../src-tauri/src/main.rs)、[update.rs](../src-tauri/src/update.rs)、[github.rs](../src-tauri/src/update/github.rs)、[updates.ts](../src/updates.ts) 和 [UpdatePanel.vue](../src/components/UpdatePanel.vue) | 桌面应用启动时在后台检查 GitHub Releases。用户确认后下载更新，显示进度、验证签名并安装。更新包要求和回退方法见[发布说明](../RELEASE.md#软件更新) |
 
 读取旧版 `studio.score.rhythm.v1` 偏好时，`readRhythm` 将 `mode: 'demo'` 映射到 `mode: 'beat'` 和 `demoEnabled: true`。示范音与节拍声分别由 `demoEnabled` 和 `audible` 控制。
 
@@ -67,6 +67,7 @@ npm run mac:dev
 | `npm run check:public` | 在 Git 仓库中检查版本、许可文件、采样清单与常见敏感文件，不读取已忽略的文件 |
 | `npm run test:ui` | 构建前端后，在隔离页面检查主要操作和旧数据兼容 |
 | `npm run test:features` | 在最近一次前端构建上运行全部专项界面检查 |
+| `SCOREALONG_SLICE=platform node scripts/smoke.mjs` | 模拟 GitHub 更新，检查安装确认、下载进度、缺包与验签失败提示，以及完整备份和恢复 |
 | `SCOREALONG_SLICE=earTraining node scripts/smoke.mjs` | 验证采样、同起音对比、切页停音、分轮存储与重试、薄弱专项、自选范围、两种窗口和无开麦 |
 | `SCOREALONG_SLICE=steadyControls node scripts/smoke.mjs` | 检查演奏页切换状态后控件是否对齐，连续点击「下一句」是否仍命中同一按钮 |
 | `SCOREALONG_SLICE=editorLibrary node scripts/smoke.mjs` | 验收草稿检索与续写、原谱状态、重命名、另存、导出、删除与版本冲突 |

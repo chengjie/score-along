@@ -1,6 +1,6 @@
 [package]
 name = "score-along"
-version = "1.0.6"
+version = "1.0.7"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -19,6 +19,7 @@ ndarray = "0.16"
 ort = { version = "=2.0.0-rc.10", features = ["coreml"] }
 realfft = "3.5"
 sha2 = "0.10"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
