@@ -19,6 +19,7 @@ ndarray = "0.16"
 ort = { version = "=2.0.0-rc.10", features = ["coreml"] }
 realfft = "3.5"
 sha2 = "0.10"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

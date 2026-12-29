@@ -1,4 +1,6 @@
-// Only inspect this application's local release directory. Never accept a path from JavaScript.
+// Neither a filesystem path nor a download URL may come from JavaScript.
+mod github;
+
 use std::{
     ffi::CString,
     fs,
@@ -9,13 +11,14 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::Manager;
+use tauri::ipc::Channel;
 
 const APP: &str = "ScoreAlong.app";
-const ARCHIVE_PREFIX: &str = "ScoreAlong-";
 const BINARY: &str = "Contents/MacOS/score-along";
 const PUBLIC: &[u8] = include_bytes!("../update-public.pem");
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
+const MAX_ARCHIVE: u64 = 512 << 20;
+const MAX_SIGNATURE: u64 = 4096;
 static INSTALL: Mutex<()> = Mutex::new(());
 type Result<T> = std::result::Result<T, String>;
 fn version(s: &str) -> Option<[u32; 3]> {
@@ -28,61 +31,31 @@ fn version(s: &str) -> Option<[u32; 3]> {
     (format!("{}.{}.{}", nums[0], nums[1], nums[2]) == s).then_some(nums)
 }
 fn archive(v: &str) -> String {
-    format!("{ARCHIVE_PREFIX}{v}-arm64.zip")
-}
-fn regular(file: &Path, max: u64) -> bool {
-    file.symlink_metadata()
-        .is_ok_and(|m| m.is_file() && m.len() > 0 && m.len() <= max)
-}
-fn newest(folder: &Path, current: &str) -> Result<Option<String>> {
-    let base = version(current).ok_or("版本号无效")?;
-    let mut found = None;
-    for file in fs::read_dir(folder).map_err(err)?.flatten() {
-        let name = file.file_name();
-        let Some(s) = name
-            .to_str()
-            .and_then(|v| v.strip_prefix(ARCHIVE_PREFIX))
-            .and_then(|v| v.strip_suffix("-arm64.zip"))
-        else {
-            continue;
-        };
-        let Some(v) = version(s) else { continue };
-        if v > base
-            && regular(&file.path(), 512 << 20)
-            && regular(&folder.join(format!("{}.sig", archive(s))), 4096)
-            && found.as_ref().is_none_or(|(n, _)| v > *n)
-        {
-            found = Some((v, s.to_owned()))
-        }
-    }
-    Ok(found.map(|(_, s)| s))
+    format!("ScoreAlong-{v}-arm64.zip")
 }
 fn err(e: io::Error) -> String {
     format!("无法访问更新文件，请检查磁盘空间及目录权限。{e}")
 }
-fn folder(app: &tauri::AppHandle) -> Result<PathBuf> {
-    let path = app
-        .path()
-        .app_data_dir()
+#[tauri::command]
+pub async fn check_github_update() -> Result<github::Info> {
+    if crate::verifying() {
+        return Err("自检模式禁止更新".into());
+    }
+    tauri::async_runtime::spawn_blocking(|| github::check(&github::client()))
+        .await
         .map_err(|e| e.to_string())?
-        .join("Releases");
-    fs::create_dir_all(&path).map_err(err)?;
-    Ok(path)
-}
-#[derive(serde::Serialize)]
-pub struct Info {
-    version: Option<String>,
-    folder: PathBuf,
-    https: Option<&'static str>,
 }
 #[tauri::command]
-pub fn check_update(app: tauri::AppHandle) -> Result<Info> {
-    let dir = folder(&app)?;
-    Ok(Info {
-        version: newest(&dir, CURRENT)?,
-        folder: dir,
-        https: option_env!("SCOREALONG_UPDATE_HTTPS").filter(|s| s.starts_with("https://")),
-    })
+pub fn open_github_releases() -> Result<()> {
+    if crate::verifying() {
+        return Err("自检模式禁止更新".into());
+    }
+    run(
+        Command::new("/usr/bin/open")
+            .arg("https://github.com/chengjie/score-along/releases/latest"),
+        "无法打开 GitHub 发布页。",
+    )?;
+    Ok(())
 }
 fn run(cmd: &mut Command, failure: &str) -> Result<String> {
     let output = cmd.output().map_err(err)?;
@@ -143,14 +116,18 @@ fn launch_check(binary: &Path, version: &str) -> Result<()> {
     let _ = child.wait();
     Err("新版自检超时，保留当前版本".into())
 }
-fn prepare(dir: &Path, tmp: &Path, identifier: &str, v: &str) -> Result<PathBuf> {
-    let file = archive(v);
+
+fn prepare(
+    tmp: &Path,
+    identifier: &str,
+    v: &str,
+    download: impl FnOnce(&Path, &Path) -> Result<()>,
+) -> Result<PathBuf> {
     let zip = tmp.join("app.zip");
     let sig = tmp.join("app.sig");
     let key = tmp.join("public.pem");
     fs::write(&key, PUBLIC).map_err(err)?;
-    fs::copy(dir.join(&file), &zip).map_err(err)?;
-    fs::copy(dir.join(format!("{file}.sig")), &sig).map_err(err)?;
+    download(&zip, &sig)?;
     run(
         Command::new("/usr/bin/openssl")
             .args(["dgst", "-sha256", "-verify"])
@@ -201,17 +178,17 @@ fn swap(old: &Path, new: &Path) -> Result<()> {
     Ok(())
 }
 fn install(
-    dir: &Path,
     old: &Path,
     identifier: &str,
     current: &str,
     v: &str,
+    download: impl FnOnce(&Path, &Path) -> Result<()>,
     launch: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<PathBuf> {
-    let _guard = INSTALL.try_lock().map_err(|_| "正在更新")?;
-    if newest(dir, current)?.as_deref() != Some(v) {
+    if !matches!((version(v), version(current)), (Some(next), Some(base)) if next > base) {
         return Err("更新已变化，请重新检查".into());
     }
+    let _guard = INSTALL.try_lock().map_err(|_| "正在更新")?;
     verify_identity(old, identifier, current)?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -225,7 +202,7 @@ fn install(
         .mode(0o700)
         .create(&tmp)
         .map_err(err)?;
-    let previous = match prepare(dir, &tmp, identifier, v).and_then(|app| {
+    let previous = match prepare(&tmp, identifier, v, download).and_then(|app| {
         verify_identity(old, identifier, current)?;
         swap(old, &app)?;
         Ok(app)
@@ -244,11 +221,14 @@ fn install(
     Ok(previous)
 }
 #[tauri::command]
-pub async fn install_update(app: tauri::AppHandle, version: String) -> Result<()> {
+pub async fn install_github_update(
+    app: tauri::AppHandle,
+    version: String,
+    progress: Channel<u8>,
+) -> Result<()> {
     if crate::verifying() {
         return Err("自检模式禁止更新".into());
     }
-    let dir = folder(&app)?;
     // Never take the expected bundle identifier from the downloaded archive.
     let identifier = app.config().identifier.clone();
     let exe = std::env::current_exe().map_err(err)?;
@@ -259,13 +239,24 @@ pub async fn install_update(app: tauri::AppHandle, version: String) -> Result<()
         .ok_or("请从可写目录启动 ScoreAlong.app")?
         .to_owned();
     tauri::async_runtime::spawn_blocking(move || {
-        install(&dir, &old, &identifier, CURRENT, &version, |target| {
-            run(
-                Command::new("/usr/bin/open").arg("-n").arg(target),
-                "无法启动新版，已回退",
-            )?;
-            Ok(())
-        })
+        install(
+            &old,
+            &identifier,
+            CURRENT,
+            &version,
+            |zip, sig| {
+                github::download(&github::client(), &version, zip, sig, |percent| {
+                    let _ = progress.send(percent);
+                })
+            },
+            |target| {
+                run(
+                    Command::new("/usr/bin/open").arg("-n").arg(target),
+                    "无法启动新版，已回退",
+                )?;
+                Ok(())
+            },
+        )
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -282,38 +273,24 @@ mod tests {
         }
         assert!(version("2.10.0") > version("2.9.9"))
     }
+
     #[test]
-    fn legacy_update_pairs_are_ignored_even_with_a_higher_version() {
-        let dir =
-            std::env::temp_dir().join(format!("score-along-legacy-update-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        let old = "Music-Studio-6.2.0-arm64.zip";
-        for name in [old, "ScoreAlong-1.0.1-arm64.zip"] {
-            fs::write(dir.join(name), b"pkg").unwrap();
-            fs::write(dir.join(format!("{name}.sig")), b"sig").unwrap();
+    fn reject_old_or_invalid_versions_before_downloading() {
+        for v in ["2.9.9", "2.10.0", "3.0", "../3.0.0"] {
+            let result = install(
+                Path::new(APP),
+                "test.scorealong",
+                "2.10.0",
+                v,
+                |_, _| panic!("must not download"),
+                |_| panic!("must not launch"),
+            );
+            assert_eq!(result.unwrap_err(), "更新已变化，请重新检查");
         }
-        assert_eq!(newest(&dir, "1.0.0").unwrap().as_deref(), Some("1.0.1"));
-        assert!(newest(&dir, "1.0.1").unwrap().is_none());
-        fs::remove_dir_all(dir).unwrap();
-    }
-    #[test]
-    fn signed_pair_required_and_downgrades_skipped() {
-        let dir =
-            std::env::temp_dir().join(format!("score-along-update-test-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        for v in ["2.9.1", "2.10.0", "3.0.0"] {
-            fs::write(dir.join(archive(v)), b"pkg").unwrap();
-            if v != "3.0.0" {
-                fs::write(dir.join(format!("{}.sig", archive(v))), b"sig").unwrap();
-            }
-        }
-        assert_eq!(newest(&dir, "2.0.0").unwrap().as_deref(), Some("2.10.0"));
-        assert!(newest(&dir, "2.10.0").unwrap().is_none());
-        fs::remove_dir_all(dir).unwrap()
     }
     #[test]
     #[ignore = "run through scripts/verify-update.sh against a disposable install"]
-    fn local_upgrade() {
+    fn signed_upgrade() {
         let dir = PathBuf::from(std::env::var("SCOREALONG_TEST_RELEASE").unwrap());
         assert!(
             dir.starts_with("/private/tmp")
@@ -334,25 +311,33 @@ mod tests {
         let file = dir.join(archive(CURRENT));
         let saved = fs::read(&file).unwrap();
         fs::write(&file, b"truncated").unwrap();
-        assert!(install(&dir, &old, identifier, &from, CURRENT, |_| Ok(()))
-            .unwrap_err()
-            .contains("签名无效"));
+        // Only the isolated release test supplies fixtures in place of GitHub downloads.
+        let fixture = |zip: &Path, sig: &Path| {
+            fs::copy(&file, zip).map_err(err)?;
+            fs::copy(dir.join(format!("{}.sig", archive(CURRENT))), sig).map_err(err)?;
+            Ok(())
+        };
+        assert!(
+            install(&old, identifier, &from, CURRENT, fixture, |_| Ok(()))
+                .unwrap_err()
+                .contains("签名无效")
+        );
         verify_identity(&old, identifier, &from).unwrap();
-        fs::write(file, saved).unwrap();
+        fs::write(&file, saved).unwrap();
         assert_eq!(
-            install(&dir, &old, identifier, &from, CURRENT, |_| Err(
+            install(&old, identifier, &from, CURRENT, fixture, |_| Err(
                 "simulate launch failure".into()
             ))
             .unwrap_err(),
             "simulate launch failure"
         );
         verify_identity(&old, identifier, &from).unwrap();
-        let previous = install(&dir, &old, identifier, &from, CURRENT, |target| {
+        let previous = install(&old, identifier, &from, CURRENT, fixture, |target| {
             verify_identity(target, identifier, CURRENT)
         })
         .unwrap();
         verify_identity(&previous, identifier, &from).unwrap();
         verify_identity(&old, identifier, CURRENT).unwrap();
-        assert!(newest(&dir, CURRENT).unwrap().is_none())
+        assert!(install(&old, identifier, CURRENT, CURRENT, fixture, |_| Ok(())).is_err());
     }
 }

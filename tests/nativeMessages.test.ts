@@ -7,7 +7,7 @@ import { validatePack } from '../src/i18n/pack'
 import { analyzeVocal, vocalCapabilities } from '../src/learning/vocalNative'
 
 const invoke = vi.hoisted(() => vi.fn<(command: string) => Promise<unknown>>())
-vi.mock('@tauri-apps/api/core', () => ({ invoke, isTauri: () => true }))
+vi.mock('@tauri-apps/api/core', () => ({ invoke, Channel: class {}, isTauri: () => true }))
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', { setItem: vi.fn(), getItem: () => null })
@@ -88,7 +88,9 @@ it('localizes missing models, progress and each warning in the analysis report',
 
 it('refreshes an existing update status on language change without checking or installing again', async () => {
   const updates = await import('../src/updates')
-  invoke.mockResolvedValueOnce({ version: '2.0.0' }).mockRejectedValueOnce(Error('签名无效'))
+  invoke
+    .mockResolvedValueOnce({ version: '2.0.0', published: true, manual: false })
+    .mockRejectedValueOnce(Error('签名无效'))
   await updates.checkUpdates()
   expect(updates.updateMessage.value).toContain('2.0.0')
   await updates.install()
@@ -96,4 +98,19 @@ it('refreshes an existing update status on language change without checking or i
   installLanguage(validatePack(traditional))
   expect(updates.updateMessage.value).toBe('更新未完成 · 簽名無效')
   expect(invoke).toHaveBeenCalledTimes(2)
+})
+
+it('translates GitHub connection, release and download failures', () => {
+  const errors = [
+    ['无法连接 GitHub，请检查网络后重试。', 'githubNetwork'],
+    ['GitHub 暂时限制了请求，请稍后重试。', 'githubRateLimit'],
+    ['GitHub 发布信息无效，请稍后重试。', 'githubInvalid'],
+    ['新版缺少配套的更新包或签名，请前往发布页手动下载。', 'githubMissingFiles'],
+    ['更新文件下载不完整，请重新检查。', 'githubIncomplete'],
+    ['无法打开 GitHub 发布页。', 'githubOpenFailed'],
+  ] as const
+  for (const pack of [en, traditional]) {
+    switchLanguage(pack.locale)
+    for (const [message, key] of errors) expect(nativeMessage(message)).toBe(pack.messages.update[key])
+  }
 })

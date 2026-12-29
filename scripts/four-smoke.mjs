@@ -507,7 +507,7 @@ export async function toolsSmoke(page, click, shot) {
       window.isTauri = true
       window.__TAURI_INTERNALS__ = {
         invoke: async (cmd, args) => {
-          if (cmd === 'check_update') return { folder: 'Releases', version: null }
+          if (cmd === 'check_github_update') return { version: null, published: true, manual: false }
           if (cmd === 'history') return []
           if (cmd === 'restore_backup') return [0, JSON.parse(args.source).preferences]
           if (cmd === 'save_vault') {
@@ -675,16 +675,21 @@ export async function toolsSmoke(page, click, shot) {
     await page.locator('h2').filter({ hasText: '平安夜' }).first().waitFor()
     await page.addInitScript(() => {
       window.isTauri = true
+      window.githubChecks = 0
       window.__TAURI_INTERNALS__ = {
         invoke: async (cmd) => {
           if (cmd === 'verifying') return false
-          if (cmd === 'check_update') return { version: null, folder: 'Releases' }
+          if (cmd === 'check_github_update') {
+            window.githubChecks++
+            return { version: null, published: true, manual: false }
+          }
           throw Error(cmd)
         },
       }
     })
     await page.reload()
     await page.locator('.desktop .score-library').waitFor()
+    await page.waitForFunction(() => window.githubChecks === 1)
     for (const [width, height] of [
       [940, 660],
       [1220, 781],
@@ -733,6 +738,7 @@ export async function toolsSmoke(page, click, shot) {
       assert.equal(await page.locator('header').evaluate((el) => el.getBoundingClientRect().top), 0)
       await click('我的曲谱')
     }
+    assert.equal(await page.evaluate(() => window.githubChecks), 1)
   }
 
   await printAndRestore()

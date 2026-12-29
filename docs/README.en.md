@@ -37,6 +37,8 @@ Use **Import language pack** to add another language or customize an existing on
 
 The app also includes lyric-synced vocal practice, octave options, a metronome and virtual instruments for piano, guitar and 12-hole chromatic harmonica. The default build uses lightweight local analysis. Optional voice model weights are excluded. See [model setup](development.md#可选的歌唱分析模型).
 
+At startup, ScoreAlong checks GitHub Releases for the latest stable version in the background. You can still practice offline. Once you confirm in **Preferences → Software Updates**, ScoreAlong downloads the update, verifies its signature, installs it and restarts.
+
 Public releases start at 1.0.0 with a separate application identifier. To transfer an earlier local library, export and restore a full backup. See [migration](../RELEASE.md#首次使用与数据迁移).
 
 Original project code is MIT licensed. Third-party code, fonts, samples and other assets retain their respective licenses. See [sources and credits](../licenses/SOURCES.md) for the original repositories, CC0 recordings and historical scores, including the simplified theme from Mozart’s K.265 shown above.

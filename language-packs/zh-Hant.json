@@ -42,7 +42,6 @@
     },
     "app": {
       "startupCheckFailedReopenTheApp": "無法完成啟動檢查，請重新開啟應用程式。",
-      "verifyingAndInstallingTheLocalUpdate": "正在驗證並安裝本機更新，請稍候…",
       "collapseSidebar": "收起側欄",
       "brand": "ScoreAlong · 循譜",
       "scorealong": "循譜",
@@ -2688,12 +2687,13 @@
       "auto": "自動 · {v0}"
     },
     "updatePanel": {
-      "localUpdates": "本機更新",
-      "thisFolderIsCheckedAtStartup": "啟動時檢查以下資料夾。請放入配套的 arm64.zip 和 .zip.sig，安裝時會驗證簽名、版本和啟動狀態。",
-      "reservedHttpsAddressOffline": "預留 HTTPS 地址（未連網） · {v0}",
-      "automaticallyInstallVerifiedUpdatesAtStartup": "啟動時自動安裝通過驗證的新版並重新啟動",
-      "checkLocalUpdates": "檢查本機更新",
-      "install": "安裝 {v0}",
+      "heading": "軟體更新",
+      "current": "目前版本 {version}",
+      "githubHint": "啟動時在 GitHub 上檢查 {repo} 的最新正式版。確認後才會下載更新檔並驗證簽章。",
+      "checkGithub": "檢查 GitHub 更新",
+      "download": "下載並安裝 {v0}",
+      "saveFirst": "請先儲存目前的工作。安裝 {version} 後，循譜會自動重新啟動。",
+      "viewReleases": "查看發佈頁面",
       "installRestart": "確認安裝並重新啟動"
     },
     "vocalImport": {
@@ -2945,6 +2945,12 @@
       "label4And5": "4 和 5"
     },
     "update": {
+      "githubNetwork": "無法連線到 GitHub，請檢查網路後重試。",
+      "githubRateLimit": "GitHub 暫時限制了請求，請稍後重試。",
+      "githubInvalid": "GitHub 發佈資訊無效，請稍後重試。",
+      "githubMissingFiles": "新版缺少配套的更新檔或簽章，請前往發佈頁面手動下載。",
+      "githubIncomplete": "更新檔下載不完整，請重新檢查。",
+      "githubOpenFailed": "無法開啟 GitHub 發佈頁面。",
       "invalidVersionNumber": "版本號無效",
       "canTAccessTheUpdateCheck": "無法訪問更新檔案，請檢查磁碟空間及目錄權限。{e}",
       "incompleteAppInformation": "應用資訊不完整",
@@ -4233,9 +4239,12 @@
       "nylonStringGuitar": "尼龍吉他"
     },
     "updates": {
-      "localUpdateAvailable": "發現本機更新 ",
-      "noNewerVersionInThisFolder": "當前資料夾沒有更高版本。",
-      "canTCheckForLocalUpdates": "無法檢查本機更新，請確認發佈目錄可用。",
+      "checking": "正在檢查更新…",
+      "githubAvailable": "發現 GitHub 更新 {version}",
+      "githubManual": "發現新版 {version}，缺少配套的更新檔或簽章。請前往發佈頁面手動下載。",
+      "upToDate": "目前已是最新版本。",
+      "noRelease": "GitHub 目前沒有正式發佈的版本。",
+      "downloading": "正在下載更新… {percent}%",
       "verifyingTheSignatureAndCheckingThat": "正在驗證簽名和新版啟動狀態…",
       "updateInstalledRestarting": "更新已安裝，正在重新啟動…",
       "updateIncomplete": "更新未完成 · "

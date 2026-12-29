@@ -42,7 +42,6 @@
     },
     "app": {
       "startupCheckFailedReopenTheApp": "Startup check failed. Reopen the app to try again.",
-      "verifyingAndInstallingTheLocalUpdate": "Verifying and installing the local update. Please wait…",
       "collapseSidebar": "Collapse sidebar",
       "brand": "ScoreAlong",
       "scorealong": "ScoreAlong",
@@ -2688,12 +2687,13 @@
       "auto": "Auto · {v0}"
     },
     "updatePanel": {
-      "localUpdates": "Local updates",
-      "thisFolderIsCheckedAtStartup": "This folder is checked at startup. Put the matching arm64.zip and .zip.sig files here. Installation checks the signature, version, and launch status.",
-      "reservedHttpsAddressOffline": "Reserved HTTPS address (offline) · {v0}",
-      "automaticallyInstallVerifiedUpdatesAtStartup": "Automatically install verified updates at startup and restart",
-      "checkLocalUpdates": "Check local updates",
-      "install": "Install {v0}",
+      "heading": "Software Updates",
+      "current": "Current version {version}",
+      "githubHint": "At startup, ScoreAlong checks {repo} on GitHub for the latest stable release. It downloads the update and verifies its signature only after you confirm.",
+      "checkGithub": "Check GitHub for updates",
+      "download": "Download and install {v0}",
+      "saveFirst": "Save your work first. ScoreAlong will restart after installing {version}.",
+      "viewReleases": "View releases",
       "installRestart": "Install & restart"
     },
     "vocalImport": {
@@ -2945,6 +2945,12 @@
       "label4And5": "4 and 5"
     },
     "update": {
+      "githubNetwork": "Can’t connect to GitHub. Check your connection and try again.",
+      "githubRateLimit": "GitHub’s request limit has been reached. Try again later.",
+      "githubInvalid": "The GitHub release information is invalid. Try again later.",
+      "githubMissingFiles": "The new release is missing the update package or its signature. Visit the releases page to download the app manually.",
+      "githubIncomplete": "The update download is incomplete. Check for updates again.",
+      "githubOpenFailed": "Couldn’t open the GitHub releases page.",
       "invalidVersionNumber": "Invalid version number",
       "canTAccessTheUpdateCheck": "Can’t access the update. Check disk space and folder permissions. {e}",
       "incompleteAppInformation": "Incomplete app information",
@@ -4233,9 +4239,12 @@
       "nylonStringGuitar": "Nylon-string guitar"
     },
     "updates": {
-      "localUpdateAvailable": "Local update available · ",
-      "noNewerVersionInThisFolder": "No newer version in this folder.",
-      "canTCheckForLocalUpdates": "Can’t check for local updates. Make sure the release folder is available.",
+      "checking": "Checking for updates…",
+      "githubAvailable": "Version {version} is available on GitHub.",
+      "githubManual": "Version {version} is missing the update package or its signature. Visit the release page to download the app manually.",
+      "upToDate": "ScoreAlong is up to date.",
+      "noRelease": "No stable releases are available on GitHub yet.",
+      "downloading": "Downloading update… {percent}%",
       "verifyingTheSignatureAndCheckingThat": "Verifying the signature and checking that the new version starts…",
       "updateInstalledRestarting": "Update installed. Restarting…",
       "updateIncomplete": "Update incomplete · "

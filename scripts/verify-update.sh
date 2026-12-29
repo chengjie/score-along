@@ -31,7 +31,7 @@ ditto "$origin" "$app"
 plutil -replace CFBundleShortVersionString -string 0.0.0 "$app/Contents/Info.plist"
 codesign --force --sign - --entitlements src-tauri/Entitlements.plist "$app"
 echo "Testing isolated update from simulated 0.0.0 to $version ($identifier)"
-cargo test --locked --manifest-path src-tauri/Cargo.toml update::tests::local_upgrade -- --ignored --exact
+cargo test --locked --manifest-path src-tauri/Cargo.toml update::tests::signed_upgrade -- --ignored --exact
 codesign --verify --deep --strict "$app"
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$identifier"
