@@ -13,6 +13,7 @@ node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort --outDi
 ## 展示素材
 
 - 图标来自 `src-tauri/icons/icon.png`。四个乐器视图、谱面封面和实操视频均使用本项目的隔离浏览器会话和内置《欢乐颂》主题。
+- `ear-training.png` 来自循谱 1.0.5 的隔离浏览器会话，展示「听唱名」中把 3（Mi）选成 5（Sol）的模拟答题结果。正式版发布时同步更新中英文预览文案。
 - [曲谱](../src/learning/repertoire.ts)为贝多芬第九交响曲终乐章的 D 大调单声部教学节选，依据 Schott 1826 年版。首屏 `ode.mp4` 用项目中的 CC0 钢琴单音按 96 BPM 渲染前四小节，将逐音定位的画面与音频对齐。详见[来源与许可](../licenses/SOURCES.md)。
 - `walkthrough.mp4` 为无声操作录屏，分段时间来自片内的六步标题。更新录屏时同步调整 `index.html` 的 `data-seek` 秒数和海报。使用模拟数据，检查所有画面、音轨和元数据，不使用个人曲谱、录音或账户资料。
 - [公开文件检查](../scripts/check-public.mjs)按文件名和 SHA-256 校验这两段视频。审阅更换后的素材，再用 `shasum -a 256 website/assets/*.mp4` 核对并更新对应的校验值。

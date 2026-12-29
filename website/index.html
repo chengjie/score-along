@@ -13,13 +13,16 @@
     <meta name="page-type" content="software" />
     <meta name="site-kind" content="software" />
     <meta name="theme-color" content="#080b12" />
-    <title>循谱 ScoreAlong · Mac 上的离线曲谱练习工具</title>
+    <title>循谱 ScoreAlong · Mac 上的离线练谱与练耳工具</title>
     <meta
       name="description"
-      content="在 Mac 上对照五线谱和简谱，跟着钢琴、吉他、口琴或人声提示慢练。《欢乐颂》实谱演示带你设置选段、降速和循环。"
+      content="在 Mac 上对照五线谱和简谱，跟着《欢乐颂》演示选段、降速和循环。预览循谱 1.0.5 的练耳功能，试着听高低、听唱名、辨音程。"
     />
     <meta property="og:title" content="循谱 ScoreAlong · 跟着曲谱，练好每一句。" />
-    <meta property="og:description" content="听《欢乐颂》的前四小节，试试在 Mac 上逐句慢练。" />
+    <meta
+      property="og:description"
+      content="跟着《欢乐颂》逐句慢练，看看循谱 1.0.5 怎样帮你听辨唱名、对比错题。"
+    />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="https://chengjie.github.io/score-along/assets/share.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -58,6 +61,7 @@
           <a href="#top" aria-current="location" data-en="Overview">概览</a>
           <a href="#guide" data-en="Walkthrough">上手教程</a>
           <a href="#instruments" data-en="Instruments">乐器与人声</a>
+          <a href="#ear-training" data-en="Ear training">练耳</a>
           <a href="#faq" data-en="FAQ">常见问题</a>
           <a
             data-dmg
@@ -433,9 +437,64 @@
         </div>
       </section>
 
+      <section class="section" id="ear-training" aria-labelledby="ear-title">
+        <div class="wrap">
+          <h2 id="ear-title" data-en="Ear training with Do, Mi and Sol">练耳，从 1、3、5 开始</h2>
+          <p class="intro">
+            <strong data-en="1.0.5 preview">1.0.5 功能预览</strong>
+            <span
+              data-en="Press ⌘7 to open 音乐工具 → 练耳. Pick piano or harmonica. No score or microphone needed."
+              >按 ⌘7 打开「音乐工具 → 练耳」。选钢琴或口琴音色，无需曲谱和麦克风。</span
+            >
+          </p>
+          <div class="tour grid">
+            <div class="ear-modes">
+              <h3 data-en="Compare pitches">听高低</h3>
+              <p
+                data-en="Is the second note higher, lower or the same? Start four semitones apart and work down to one."
+              >
+                听两个音，判断第二个音更高、更低，还是一样高。从相差四个半音练到只差一个半音。
+              </p>
+              <h3 data-en="Name the note">听唱名</h3>
+              <p
+                data-en="Listen to Do, then identify the next note. Picked Sol instead of Mi? Click 对比听 to hear Do–Sol, then Do–Mi."
+              >
+                先听主音 1，再选第二个音。把 3（Mi）听成了 5（Sol）？点「对比听」，先听 1 到 5，再听 1
+                到 3。
+              </p>
+              <h3 data-en="Identify the interval">辨音程</h3>
+              <p
+                data-en="Start with minor thirds, major thirds and perfect fifths. Practise ascending and descending intervals separately."
+              >
+                两个音隔了多远？先分清小三度、大三度和纯五度，再分别练习上行和下行。
+              </p>
+            </div>
+            <button
+              class="screen"
+              data-expand="ear-example"
+              aria-label="放大查看听唱名错题"
+              data-label="Enlarge the ear training example"
+            >
+              <img
+                id="ear-example"
+                src="assets/ear-training.png"
+                width="1802"
+                height="1139"
+                loading="lazy"
+                alt="听唱名错题，键盘上标出正确的 3（Mi）和误选的 5（Sol）"
+                data-alt="The keyboard marks Mi (3) as correct and Sol (5) as the mistaken choice"
+              />
+              <span class="expand"
+                ><svg aria-hidden="true"><use href="#expand" /></svg
+              ></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       <section class="section" id="faq" aria-labelledby="faq-title">
         <div class="wrap">
-          <h2 id="faq-title" data-en="Practice questions">练谱常见问题</h2>
+          <h2 id="faq-title" data-en="Practice questions">练习常见问题</h2>
           <div class="faq-list">
             <details open>
               <summary data-en="How do I check my pitch and timing?">怎么知道哪个音没弹准？</summary>
@@ -462,6 +521,23 @@
               >
                 选段后点「存书签」，下次从「我的曲谱」继续慢练。在点评中点「保存本次评分」，用相同条件再练并保存一次。打开「工具
                 → 回顾」，就能逐音比较两次表现，点反复出错的位置回到谱面。
+              </p>
+            </details>
+            <details>
+              <summary data-en="How does ear training pick my next questions?">
+                练耳题是怎么出的？总听混的两个音怎么练？
+              </summary>
+              <p
+                data-en="Free practice gives you five questions from your chosen range. Each daily set has ten. The mix starts out balanced, then shifts towards notes and intervals you often miss. Only your first answers to the last 100 questions for that exercise, level and range count."
+              >
+                「自由练习」按你选的范围出 5 题。「每日练耳」每轮 10
+                题，刚开始均衡出题，之后多练容易出错的音和音程。循谱只参考当前题型、级别和范围内最近 100
+                道题的首次作答。
+              </p>
+              <p
+                data-en="Your answers stay on your Mac. Open 历史统计 to see how many days you’ve practised and how many questions you’ve answered. Use 薄弱专项 to practise a pair you often mix up."
+              >
+                答题记录保存在本机。打开「历史统计」查看练习天数和题量，或在「薄弱专项」挑一对常听混的音加练。
               </p>
             </details>
             <details>

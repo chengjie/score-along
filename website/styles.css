@@ -286,7 +286,7 @@ button:active,
   letter-spacing: 0.015em;
 }
 .nav__links {
-  gap: clamp(22px, 3vw, 46px);
+  gap: clamp(22px, 2.5vw, 46px);
   font-weight: 500;
   font-size: 15px;
 }
@@ -653,6 +653,11 @@ h2 {
 .intro {
   margin-top: 16px;
 }
+.intro strong {
+  color: var(--active);
+  font-weight: 560;
+  margin-right: 0.5em;
+}
 .tour {
   margin-top: clamp(28px, 5vh, 58px);
 }
@@ -766,6 +771,18 @@ h3 {
 }
 [role='tabpanel'] {
   min-height: 12em;
+}
+.ear-modes h3 {
+  font-size: 20px;
+}
+.ear-modes p {
+  color: var(--body);
+  margin-top: 6px;
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+.ear-modes p + h3 {
+  margin-top: 20px;
 }
 [role='tabpanel'] p,
 .get-app p,
@@ -973,7 +990,7 @@ summary:after {
     gap: 24px;
   }
   .nav__links {
-    gap: 22px;
+    gap: 14px;
     font-size: 14px;
   }
   .nav__bar {
@@ -1253,6 +1270,9 @@ summary:after {
   h2 {
     font-size: clamp(26px, 7.5vw, 34px);
   }
+  .intro strong {
+    display: block;
+  }
   .intro,
   .get-app p,
   .faq-list p,
@@ -1412,6 +1432,7 @@ summary:after {
 }
 @media (min-width: 901px) {
   .hero__text,
+  .ear-modes,
   .instruments {
     padding-right: 14px;
   }

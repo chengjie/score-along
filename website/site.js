@@ -23,6 +23,7 @@ const translations = all('[data-en]').map((el) => {
   return [text, text.textContent, el.dataset.en]
 })
 const labels = all('[data-label]').map((el) => [el, el.getAttribute('aria-label'), el.dataset.label])
+const imageAlts = all('[data-alt]').map((el) => [el, el.alt, el.dataset.alt])
 const title = document.title
 const description = $('meta[name=description]')
 const originalDescription = description.content
@@ -40,13 +41,14 @@ function preference(key, value) {
 function setLanguage(useEnglish) {
   english = useEnglish
   html.lang = words('zh-CN', 'en')
-  document.title = words(title, 'ScoreAlong · Offline sheet music practice for Mac')
+  document.title = words(title, 'ScoreAlong · Offline sheet music practice and ear training for Mac')
   description.content = words(
     originalDescription,
-    'Play along with Beethoven’s Ode to Joy. Follow staff and numbered notation, slow down a passage and listen back to each note.',
+    'Slow down and loop a passage of Ode to Joy with staff and numbered notation. Preview ear training in ScoreAlong 1.0.5 with pitch, solfège and interval exercises.',
   )
   for (const [el, zh, en] of translations) el.textContent = words(zh, en)
   for (const [el, zh, en] of labels) el.setAttribute('aria-label', words(zh, en))
+  for (const [el, zh, en] of imageAlts) el.alt = words(zh, en)
   $('span', lang).textContent = words('EN', '中')
   lang.title = words('English', '简体中文')
   lang.setAttribute('aria-label', words('Switch to English', '切换为简体中文'))
