@@ -1,4 +1,5 @@
-import { catalog, edition, stages } from './repertoire'
+import { tr, locale, uiLabel } from '../i18n'
+import { catalog, categoryLabel, edition, editionWork, scoreTitle, stages, study } from './repertoire'
 import type { Composition } from './composition'
 import type { Sheet } from './scoreFiles'
 import { signature } from './notation'
@@ -11,10 +12,10 @@ export type LibraryFilters = ReturnType<typeof initialFilters>
 
 export function rangeError(f: LibraryFilters) {
   if (![f.low, f.high].every((n) => Number.isInteger(n) && n >= 0 && n <= 127))
-    return 'MIDI 音高请填写 0 到 127 的整数。'
-  if (f.low > f.high) return '最低音不能高于最高音。'
+    return tr('scoreLibrary.enterAWholeNumberFrom0')
+  if (f.low > f.high) return tr('scoreLibrary.theLowestPitchCanTExceed')
   if (!Number.isInteger(f.speed) || f.speed < 30 || f.speed > 200)
-    return '速度上限请填写 30 到 200 的整数。'
+    return tr('scoreLibrary.enterAWholeNumberFrom30')
   return ''
 }
 
@@ -55,6 +56,24 @@ export function meter(s: Pick<Sheet, 'steps'>) {
   return step?.beats && step.unit ? step.beats + '/' + 4 / step.unit : ''
 }
 
+// Search both the stored values and the labels currently shown. Keep the same
+// metadata available in the library, Favorites and the command palette.
+export function scoreSearchText(s: Sheet) {
+  const category = s.category || '未分类'
+  const fields = [s.name, category, ...(s.tags ?? []), keyName(s), meter(s), s.introduction]
+  const title = scoreTitle(s)
+  if (title !== s.name) fields.push(title)
+  const translated = categoryLabel(category)
+  if (translated !== category) fields.push(translated)
+  const work = editionWork(s.id)
+  if (work) {
+    const metadata = [work.key, work.author, work.style, work.skill, work.grade]
+    if (!s.introduction) metadata.push(study[work.id][3], work.guide, work.harmony)
+    fields.push(...metadata, ...metadata.map(uiLabel))
+  }
+  return fields.join(' ')
+}
+
 export function filterEntries(
   entries: LibraryEntry[],
   f: LibraryFilters,
@@ -67,11 +86,7 @@ export function filterEntries(
     if (!graded && !s.star) return false
     if (f.category && f.category !== (s.category || '未分类') && f.category !== work?.grade)
       return false
-    if (term) {
-      const fields = [s.name, s.category, ...(s.tags ?? []), keyName(s), meter(s), s.introduction]
-      if (work) fields.push(work.key, work.author, work.style, work.skill, work.grade)
-      if (!fields.join(' ').toLowerCase().includes(term)) return false
-    }
+    if (term && !scoreSearchText(s).toLowerCase().includes(term)) return false
     if (!graded) return true
     if (s.bpm > f.speed) return false
     const offset = f.instrument === '口琴' ? harmonicaKey(s, tunings?.get(s.id)).shift : 0
@@ -101,13 +116,13 @@ export function libraryDrafts(drafts: Composition[], sheets: Sheet[]) {
           (draft.music.tonicOctave ?? 4) !== (sheet.tonicOctave ?? 4))
       const label = stale
         ? sheet
-          ? '原谱已更新'
-          : '原谱已移除'
+          ? tr('scoreLibrary.originalUpdated')
+          : tr('scoreLibrary.originalRemoved')
         : draft.legacy
-          ? '旧版编辑草稿'
+          ? tr('scoreLibrary.legacyDraft')
           : linked
-            ? '未保存的修改'
-            : '新曲谱'
+            ? tr('scoreLibrary.unsavedChanges')
+            : tr('scoreLibrary.newScore')
       return { draft, sheet, stale, label }
     })
 }
@@ -117,7 +132,17 @@ export function filterDrafts(drafts: LibraryDraft[], query: string) {
   const term = query.trim().toLowerCase()
   if (!term) return drafts
   return drafts.filter(({ draft, sheet, label }) =>
-    [draft.name, draft.category, draft.introduction, label, sheet?.name, ...(sheet?.tags ?? [])]
+    [
+      draft.name,
+      draftTitle(draft),
+      draft.category,
+      categoryLabel(draft.category),
+      draft.introduction,
+      label,
+      sheet?.name,
+      sheet && scoreTitle(sheet),
+      ...(sheet?.tags ?? []),
+    ]
       .join(' ')
       .toLowerCase()
       .includes(term),
@@ -125,13 +150,16 @@ export function filterDrafts(drafts: LibraryDraft[], query: string) {
 }
 
 export function draftTitle(draft: Composition) {
-  return draft.name.trim() || '未命名曲谱'
+  return (
+    scoreTitle({ id: draft.sheetId ?? draft.id, name: draft.name }).trim() ||
+    tr('scoreLibrary.untitledScore')
+  )
 }
 
 export function draftTime(time: number) {
   const d = new Date(time)
-  if (!Number.isFinite(d.getTime()) || time < 1) return '本机草稿'
-  return d.toLocaleString('zh-CN', {
+  if (!Number.isFinite(d.getTime()) || time < 1) return tr('scoreLibrary.localDraft')
+  return d.toLocaleString(locale.value, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

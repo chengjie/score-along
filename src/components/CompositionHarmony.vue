@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Trash2, Volume2, Square } from '@lucide/vue'
 import { harmonyCandidate, harmonyKinds, harmonyRoots } from '../learning/compositionHarmony'
@@ -74,20 +75,22 @@ onBeforeUnmount(() => {
   >
     <form @submit.prevent="supported && emit('confirm', chord.name, enabled)">
       <div class="head">
-        <h2 id="harmony-title">{{ original ? '编辑和弦' : '添加和弦' }}</h2>
+        <h2 id="harmony-title">{{ original ? tr('composer.editChord') : tr('composer.addChord') }}</h2>
         <span>{{ position }}</span>
       </div>
       <template v-if="supported">
         <div class="choices">
           <label
-            >根音<select v-model="root" aria-label="和弦根音" autofocus>
+            >{{ tr('compositionHarmony.root')
+            }}<select v-model="root" :aria-label="tr('compositionHarmony.chordRoot')" autofocus>
               <option v-for="r in roots" :key="r" :value="r">{{ r }}</option>
             </select></label
           >
           <label
-            >类型<select v-model="suffix" aria-label="和弦类型">
+            >{{ tr('compositionHarmony.type')
+            }}<select v-model="suffix" :aria-label="tr('compositionHarmony.chordType')">
               <option v-for="k in harmonyKinds" :key="k.suffix" :value="k.suffix">
-                {{ k.label }}和弦
+                {{ tr('compositionHarmony.chord', { v0: uiLabel(k.label) }) }}
               </option>
             </select></label
           >
@@ -103,7 +106,7 @@ onBeforeUnmount(() => {
             @click="previewing ? emit('stop') : emit('listen', chord.midis)"
           >
             <component :is="previewing ? Square : Volume2" :size="16" />{{
-              previewing ? '停止试听' : '试听和弦'
+              previewing ? tr('composer.stopPreview') : tr('compositionHarmony.previewChord')
             }}
           </button>
         </div>
@@ -114,11 +117,14 @@ onBeforeUnmount(() => {
           :aria-checked="enabled"
           @click="enabled = !enabled"
         >
-          <i aria-hidden="true"></i>随谱试听和声
+          <i aria-hidden="true"></i>{{ tr('composer.playHarmonyWithTheScore') }}
         </button>
-        <p v-if="step.chord?.length">这里已有附加音，随谱试听时只播放谱中写出的音。</p>
+        <p v-if="step.chord?.length">{{ tr('compositionHarmony.thisNoteAlreadyHasExtraTones') }}</p>
       </template>
-      <p v-else class="preserve"><strong>{{ original }}</strong> 可保留，暂不支持试配。</p>
+      <p v-else class="preserve">
+        <strong>{{ original }}</strong>
+        {{ tr('compositionHarmony.keepThisChordAuditioningIsUnavailable') }}
+      </p>
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="actions">
         <button
@@ -127,11 +133,11 @@ onBeforeUnmount(() => {
           type="button"
           @click="emit('confirm', undefined, props.enabled)"
         >
-          <Trash2 :size="14" />移除和弦
+          <Trash2 :size="14" />{{ tr('compositionHarmony.removeChord') }}
         </button>
-        <button type="button" class="cancel" @click="emit('close')">取消</button>
+        <button type="button" class="cancel" @click="emit('close')">{{ tr('common.cancel') }}</button>
         <button v-if="supported" class="confirm" type="submit">
-          {{ original ? '替换和弦' : '标到谱上' }}
+          {{ original ? tr('compositionHarmony.replaceChord') : tr('compositionHarmony.addToScore') }}
         </button>
       </div>
     </form>

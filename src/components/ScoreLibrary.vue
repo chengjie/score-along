@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import {
   ArrowRight,
@@ -35,7 +36,7 @@ import Repertoire from './Repertoire.vue'
 import RepertoireCard from './RepertoireCard.vue'
 import ScoreGrade from './ScoreGrade.vue'
 import ScoreQuickLook from './ScoreQuickLook.vue'
-import { stages } from '../learning/repertoire'
+import { categoryLabel, editionWork, scoreTitle, stages } from '../learning/repertoire'
 import { libraryKeys } from '../learning/libraryKeys'
 import {
   filterEntries,
@@ -126,7 +127,7 @@ function loadDrafts() {
   try {
     localDrafts.value = compositionDrafts()
   } catch {
-    batchStatus.value = '无法读取本机草稿，请检查存储权限。'
+    batchStatus.value = tr('scoreLibrary.couldnTReadLocalDraftsCheck')
   }
 }
 loadDrafts()
@@ -153,9 +154,9 @@ async function importGroup(e: Event) {
   if (!files.length || batchBusy.value) return
   switchCollection('all')
   endSelection()
-  batchStatus.value = '正在导入 ' + files.length + ' 份曲谱…'
+  batchStatus.value = tr('scoreLibrary.importing') + files.length + tr('scoreLibrary.scores')
   if (files.length > 50) {
-    batchStatus.value = '每批最多 50 份'
+    batchStatus.value = tr('scoreLibrary.upTo50ScoresPerBatch')
     return
   }
   const add: Sheet[] = [],
@@ -179,9 +180,12 @@ async function importGroup(e: Event) {
       resetFilters()
     }
     batchStatus.value =
-      '已入库 ' + add.length + ' 份' + (fail.length ? ' · 未识别 ' + fail.join('、') : '')
+      tr('scoreLibrary.saved') +
+      add.length +
+      tr('scoreLibrary.scores2') +
+      (fail.length ? tr('scoreLibrary.unrecognized') + fail.join('、') : '')
   } catch {
-    batchStatus.value = '未能写入曲谱库'
+    batchStatus.value = tr('scoreLibrary.couldnTSaveToMyScores')
   } finally {
     batchBusy.value = false
   }
@@ -268,9 +272,9 @@ function openFile(e: Event) {
   if (!file) return
   // Some file pickers let users override the file type filter.
   if (/\.(pdf|png|jpe?g)$/i.test(file.name)) {
-    batchStatus.value = '请从「导入曲谱」选择「识别五线谱图片或 PDF」。数字简谱请选「输入简谱」。'
+    batchStatus.value = tr('scoreLibrary.chooseImportScoreScanStaffImage')
   } else if (file.type.startsWith('audio/') && !/\.midi?$/i.test(file.name)) {
-    batchStatus.value = '请从「导入曲谱」选择「从音频提取旋律」。'
+    batchStatus.value = tr('scoreLibrary.chooseImportScoreExtractMelodyFrom')
   } else {
     showingDrafts.value = false
     batchStatus.value = ''
@@ -304,7 +308,7 @@ async function saveMelody(sheet: Sheet) {
   try {
     await props.saveSheets([sheet])
   } catch {
-    audioError.value = '未能保存旋律，请检查本机可用空间后重试。'
+    audioError.value = tr('scoreLibrary.couldnTSaveTheMelodyCheck')
     return
   } finally {
     batchBusy.value = false
@@ -325,7 +329,7 @@ async function favorite(s: Sheet) {
   try {
     await props.saveSheets([{ ...s, star: !s.star }])
   } catch {
-    batchStatus.value = '收藏状态未能保存，请重试。'
+    batchStatus.value = tr('scoreLibrary.couldnTSaveFavoriteStatusTry')
   } finally {
     batchBusy.value = false
   }
@@ -347,21 +351,22 @@ async function tagGroup(remove = false) {
   batchBusy.value = true
   try {
     await props.saveSheets(changes)
-    batchStatus.value = '标签已更新 · ' + changes.length + ' 份'
+    batchStatus.value = tr('scoreLibrary.tagsUpdated') + changes.length + tr('scoreLibrary.scores2')
     endSelection()
   } catch {
-    batchStatus.value = '标签保存失败'
+    batchStatus.value = tr('scoreLibrary.couldnTSaveTags')
   } finally {
     batchBusy.value = false
   }
 }
-function title(name: string) {
+function title(source: Sheet | string) {
+  const name = typeof source === 'string' ? source : scoreTitle(source)
   return name.replace(/\.(musicxml|xml|mxl|midi?)$/i, '') || name
 }
 function source(s: Sheet) {
-  if (s.id.startsWith('edition-')) return '内置谱例'
+  if (editionWork(s.id)) return tr('scoreLibrary.builtInExample')
   const ext = s.name.match(/\.(musicxml|xml|mxl|midi?)$/i)?.[1].toLowerCase()
-  if (!ext) return '本地曲谱'
+  if (!ext) return tr('scoreLibrary.localScore')
   if (ext.startsWith('mid')) return 'MIDI'
   return ext === 'mxl' ? 'MXL' : 'MusicXML'
 }
@@ -379,47 +384,59 @@ function source(s: Sheet) {
             menu = !menu
           "
         >
-          <FileUp :size="16" />导入曲谱<ChevronDown :size="15" />
+          <FileUp :size="16" />{{ tr('compositionActions.importScore') }}<ChevronDown :size="15" />
         </button>
-        <div class="file-menu" v-if="menu" role="group" aria-label="选择导入方式">
-          <strong>选择导入方式</strong>
+        <div
+          class="file-menu"
+          v-if="menu"
+          role="group"
+          :aria-label="tr('scoreLibrary.chooseHowToImport')"
+        >
+          <strong>{{ tr('scoreLibrary.chooseHowToImport') }}</strong>
           <button @click="chooseFiles(false)">
-            <FileUp :size="18" /><span>打开曲谱文件<small>MusicXML、MXL、MIDI，预览后保存</small></span>
+            <FileUp :size="18" /><span
+              >{{ tr('scoreLibrary.openScoreFile')
+              }}<small>{{ tr('scoreLibrary.previewMusicxmlMxlOrMidiBefore') }}</small></span
+            >
           </button>
           <button @click="emit('create', 'scan')">
             <ScanLine :size="18" /><span
-              >识别五线谱图片或 PDF<small>单声部印刷谱，支持 PNG、JPG 和 PDF（Mac 版）</small></span
+              >{{ tr('scoreLibrary.scanStaffImageOrPdf')
+              }}<small>{{ tr('scoreLibrary.printedSingleVoiceScorePngJpg') }}</small></span
             >
           </button>
           <button @click="emit('create', 'numbers')">
             <NumberScore :size="18" /><span
-              >输入简谱<small>手动输入或粘贴数字简谱，不支持简谱照片</small></span
+              >{{ tr('composer.enterNumberedNotation')
+              }}<small>{{ tr('scoreLibrary.typeOrPasteNumberedNotationPhotos') }}</small></span
             >
           </button>
           <button @click="openAudio">
             <AudioLines :size="18" /><span
-              >从音频提取旋律<small>提取歌曲或清唱录音中的主唱声部</small></span
+              >{{ tr('scoreLibrary.extractMelodyFromAudio')
+              }}<small>{{ tr('scoreLibrary.extractLeadVocalsFromASong') }}</small></span
             >
           </button>
           <div class="batch">
             <button @click="chooseFiles(true)">
               <Files :size="18" /><span
-                >批量导入曲谱文件<small>MusicXML、MXL、MIDI，最多 50 份直接入库</small></span
+                >{{ tr('scoreLibrary.batchImportScores')
+                }}<small>{{ tr('scoreLibrary.saveUpTo50MusicxmlMxl') }}</small></span
               >
             </button>
           </div>
-          <small>请只导入有权使用的材料。</small>
+          <small>{{ tr('scoreLibrary.onlyImportMaterialYouHavePermission') }}</small>
         </div>
       </div>
       <button class="new-score" :disabled="batchBusy" @click="emit('compose')">
-        <Plus :size="16" />新建曲谱
+        <Plus :size="16" />{{ tr('common.newScore') }}
       </button>
       <input
         hidden
         ref="single"
         type="file"
         accept=".musicxml,.xml,.mxl,.mid,.midi"
-        aria-label="选择 MusicXML"
+        :aria-label="tr('scoreLibrary.chooseMusicxml')"
         @change="openFile"
       />
       <input
@@ -428,12 +445,17 @@ function source(s: Sheet) {
         type="file"
         accept=".musicxml,.xml,.mxl,.mid,.midi"
         multiple
-        aria-label="批量选择曲谱"
+        :aria-label="tr('scoreLibrary.selectMultipleScores')"
         @change="importGroup"
       />
     </div>
   </Teleport>
-  <dialog ref="audioDialog" class="audio-import" aria-label="本地歌曲分析" @cancel.prevent="closeAudio">
+  <dialog
+    ref="audioDialog"
+    class="audio-import"
+    :aria-label="tr('scoreLibrary.localAudioAnalysis')"
+    @cancel.prevent="closeAudio"
+  >
     <p v-if="audioError" role="alert">{{ audioError }}</p>
     <VocalImport v-if="analyzing" :a4="a4" :inert="batchBusy" @close="closeAudio" @save="saveMelody" />
   </dialog>
@@ -456,27 +478,34 @@ function source(s: Sheet) {
       @copy="emit('compose', $event)"
       @message="batchStatus = $event"
     />
-    <div class="collections" role="group" aria-label="曲谱来源">
+    <div class="collections" role="group" :aria-label="tr('scoreLibrary.scoreSource')">
       <button :aria-pressed="!showingDrafts && graded" @click="switchCollection('all')">
-        <ScoreBooks :size="18" />全部曲谱 <span aria-hidden="true">{{ entries.length }}</span>
+        <ScoreBooks :size="18" />{{ tr('common.allScores') }}
+        <span aria-hidden="true">{{ entries.length }}</span>
       </button>
       <button
         class="my-scores"
         :aria-pressed="!showingDrafts && !graded"
         @click="switchCollection('favorites')"
       >
-        <Star :size="16" />我的收藏 <span aria-hidden="true">{{ favorites.length }}</span>
+        <Star :size="16" />{{ tr('common.favorites') }}
+        <span aria-hidden="true">{{ favorites.length }}</span>
       </button>
       <button :aria-pressed="showingDrafts" @click="switchCollection('drafts')">
-        <PencilLine :size="16" />草稿 <span aria-hidden="true">{{ drafts.length }}</span>
+        <PencilLine :size="16" />{{ tr('common.drafts') }}
+        <span aria-hidden="true">{{ drafts.length }}</span>
       </button>
       <small v-if="!showingDrafts && !managing && results.length"
-        ><kbd>方向键</kbd>选曲 <kbd>空格</kbd>预览 <kbd>回车</kbd>打开</small
+        ><kbd>{{ tr('scoreLibrary.arrows') }}</kbd>{{ tr('scoreLibrary.select') }}
+        <kbd>{{ tr('metronomeTool.space') }}</kbd>{{ tr('scoreLibrary.preview') }}
+        <kbd>{{ tr('commandCenter.enter') }}</kbd>{{ tr('commandCenter.open') }}</small
       >
     </div>
     <div v-if="batchStatus" class="message" role="status">
       <span>{{ batchStatus }}</span>
-      <button aria-label="关闭曲库提示" @click="batchStatus = ''"><X :size="15" /></button>
+      <button :aria-label="tr('scoreLibrary.dismissLibraryTips')" @click="batchStatus = ''">
+        <X :size="15" />
+      </button>
     </div>
     <LibraryDrafts
       v-if="showingDrafts"
@@ -488,7 +517,7 @@ function source(s: Sheet) {
     />
     <template v-else>
       <section
-        aria-label="最近使用"
+        :aria-label="tr('scoreLibrary.recent')"
         v-if="!managing && !filters.query.trim() && (graded || featured.star || recent)"
         class="recent"
         :class="{ paired: recent && (graded || featured.star) }"
@@ -548,18 +577,25 @@ function source(s: Sheet) {
               :disabled="batchBusy"
               @click="emit('openFull')"
             >
-              <BookOpen :size="16" />打开全曲
+              <BookOpen :size="16" />{{ tr('scoreLibrary.openFullScore') }}
             </button>
           </div>
         </div>
         <div class="recent-edit" v-if="recent">
           <div class="last">
-            <span class="eyebrow"><PencilLine :size="15" />最近编辑</span>
+            <span class="eyebrow"
+              ><PencilLine :size="15" />{{ tr('scoreLibrary.recentlyEdited') }}</span
+            >
             <h2 :title="draftTitle(recent)">{{ draftTitle(recent) }}</h2>
-            <span>{{ draftTime(recent.modified) }} · {{ recent.music.notes.length }} 个音符</span>
+            <span>{{
+              tr('scoreLibrary.notes', {
+                v0: draftTime(recent.modified),
+                v1: recent.music.notes.length,
+              })
+            }}</span>
           </div>
           <button :disabled="batchBusy" @click="emit('resumeDraft', recent.id)">
-            <PencilLine :size="15" />继续编辑
+            <PencilLine :size="15" />{{ tr('libraryDrafts.continueEditing2') }}
           </button>
         </div>
       </section>
@@ -571,11 +607,26 @@ function source(s: Sheet) {
           :categories="categories"
           v-model="filters"
         >
-          <div v-if="!graded" class="view-mode" role="group" aria-label="收藏展示方式">
-            <button :aria-pressed="!grid" aria-label="紧凑列表" title="紧凑列表" @click="grid = false">
+          <div
+            v-if="!graded"
+            class="view-mode"
+            role="group"
+            :aria-label="tr('scoreLibrary.favoritesView')"
+          >
+            <button
+              :aria-pressed="!grid"
+              :aria-label="tr('scoreLibrary.compactList')"
+              :title="tr('scoreLibrary.compactList')"
+              @click="grid = false"
+            >
               <List :size="17" />
             </button>
-            <button :aria-pressed="grid" aria-label="网格视图" title="网格视图" @click="grid = true">
+            <button
+              :aria-pressed="grid"
+              :aria-label="tr('scoreLibrary.grid')"
+              :title="tr('scoreLibrary.grid')"
+              @click="grid = true"
+            >
               <LayoutGrid :size="16" />
             </button>
           </div>
@@ -585,7 +636,9 @@ function source(s: Sheet) {
             :aria-pressed="managing"
             @click="managing ? endSelection() : (managing = true)"
           >
-            <ListChecks :size="17" />{{ managing ? '完成' : '批量管理' }}
+            <ListChecks :size="17" />{{
+              managing ? tr('compositionFiles.done') : tr('scoreLibrary.manage')
+            }}
           </button>
         </Repertoire>
         <div v-if="managing" class="tag-tools" @keydown.esc="endSelection">
@@ -593,21 +646,23 @@ function source(s: Sheet) {
             :disabled="!results.length"
             @click="selected = new Set(allSelected ? [] : results.map((e) => e.sheet.id))"
           >
-            {{ allSelected ? '取消全选' : '全选筛选结果' }}
+            {{
+              allSelected ? tr('scoreLibrary.deselectAll') : tr('scoreLibrary.selectFilteredResults')
+            }}
           </button>
-          <span>已选 {{ checked.length }} 份</span>
+          <span>{{ tr('scoreLibrary.selected', { v0: checked.length }) }}</span>
           <input
             v-model="tags"
-            aria-label="批量标签"
-            placeholder="标签用逗号隔开"
+            :aria-label="tr('scoreLibrary.editTagsInBulk')"
+            :placeholder="tr('scoreLibrary.separateTagsWithCommas')"
             maxlength="100"
             @keydown.enter.prevent="!$event.isComposing && tagGroup()"
           />
           <button :disabled="!checked.length || !labels.length || batchBusy" @click="tagGroup()">
-            添加标签
+            {{ tr('scoreLibrary.addTags') }}
           </button>
           <button :disabled="!checked.length || !labels.length || batchBusy" @click="tagGroup(true)">
-            移除标签
+            {{ tr('scoreLibrary.removeTags') }}
           </button>
         </div>
         <ul
@@ -615,7 +670,7 @@ function source(s: Sheet) {
           class="score-list"
           data-score-collection
           :class="{ grid: showGrid }"
-          :aria-label="graded ? '全部曲谱列表' : '收藏的曲谱'"
+          :aria-label="graded ? tr('scoreLibrary.allScoresList') : tr('scoreLibrary.favoriteScores')"
         >
           <li
             v-for="entry in results"
@@ -627,8 +682,8 @@ function source(s: Sheet) {
               class="book"
               data-score-entry
               :class="{ tile: showGrid }"
-              :title="entry.sheet.name"
-              :aria-description="managing ? undefined : '打开曲谱，开始练习'"
+              :title="scoreTitle(entry.sheet)"
+              :aria-description="managing ? undefined : tr('scoreLibrary.openAScoreToPractice')"
               :aria-pressed="managing ? selected.has(entry.sheet.id) : undefined"
               :aria-keyshortcuts="managing ? undefined : 'Space'"
               :disabled="batchBusy"
@@ -641,7 +696,7 @@ function source(s: Sheet) {
               <RepertoireCard
                 v-if="showGrid"
                 :entry="entry"
-                :title="title(entry.sheet.name)"
+                :title="title(entry.sheet)"
                 :source="source(entry.sheet)"
                 :draft="activeDrafts.has(entry.sheet.id)"
               />
@@ -652,15 +707,19 @@ function source(s: Sheet) {
                 </span>
                 <span class="work">
                   <b
-                    ><span v-if="activeDrafts.has(entry.sheet.id)" class="draft-label">有草稿</span
-                    >{{ title(entry.sheet.name) }}</b
+                    ><span v-if="activeDrafts.has(entry.sheet.id)" class="draft-label">{{
+                      tr('repertoireCard.draft')
+                    }}</span
+                    >{{ title(entry.sheet) }}</b
                   >
                   <span :title="entry.sheet.tags?.join(' · ')">
                     {{
                       [
                         source(entry.sheet),
                         meter(entry.sheet),
-                        entry.work && entry.sheet.category !== entry.work.grade && entry.sheet.category,
+                        entry.work &&
+                          entry.sheet.category !== entry.work.grade &&
+                          categoryLabel(entry.sheet.category),
                         entry.sheet.introduction?.split('\n', 1)[0],
                         ...(entry.sheet.tags ?? []),
                       ]
@@ -679,23 +738,29 @@ function source(s: Sheet) {
                   v-if="entry.sheet.marks.length"
                   class="marks"
                   :disabled="batchBusy"
-                  :title="'恢复「' + title(entry.sheet.name) + '」的选段、速度和循环设置'"
+                  :title="
+                    tr('scoreLibrary.restore') +
+                    title(entry.sheet) +
+                    tr('scoreLibrary.selectionTempoAndLoopSettings')
+                  "
                   :aria-label="
-                    '恢复练习 · ' +
-                    title(entry.sheet.name) +
+                    tr('scoreLibrary.resumePractice') +
+                    title(entry.sheet) +
                     ' · ' +
                     entry.sheet.marks.length +
-                    ' 个书签'
+                    tr('scoreLibrary.bookmarks')
                   "
                   @click="emit('bookmarks', entry.sheet)"
                 >
-                  <Bookmark :size="14" />{{ entry.sheet.marks.length }} 个书签
+                  <Bookmark :size="14" />{{
+                    tr('scoreLibrary.bookmarks2', { v0: entry.sheet.marks.length })
+                  }}
                 </button>
               </div>
               <button
                 class="edit"
-                :aria-label="'编辑曲谱 · ' + title(entry.sheet.name)"
-                :title="entry.local ? '编辑曲谱' : '编辑曲谱副本'"
+                :aria-label="tr('scoreLibrary.editScore') + title(entry.sheet)"
+                :title="entry.local ? tr('scoreLibrary.editScore2') : tr('scoreLibrary.editACopy')"
                 :disabled="batchBusy"
                 @click="entry.local ? emit('edit', entry.sheet) : emit('compose', entry.sheet)"
               >
@@ -704,8 +769,8 @@ function source(s: Sheet) {
               <button
                 class="quick-look"
                 aria-haspopup="dialog"
-                :aria-label="'快速预览 · ' + title(entry.sheet.name)"
-                title="快速预览（空格）"
+                :aria-label="tr('scoreLibrary.quickLook') + title(entry.sheet)"
+                :title="tr('scoreLibrary.quickLookSpace')"
                 :disabled="batchBusy"
                 @click="peek(entry, $event)"
               >
@@ -714,8 +779,11 @@ function source(s: Sheet) {
               <button
                 class="star"
                 :disabled="batchBusy"
-                :aria-label="(entry.sheet.star ? '取消收藏 ' : '收藏 ') + entry.sheet.name"
-                :title="entry.sheet.star ? '取消收藏' : '收藏'"
+                :aria-label="
+                  (entry.sheet.star ? tr('scoreLibrary.unfavorite') : tr('scoreLibrary.favorite')) +
+                  scoreTitle(entry.sheet)
+                "
+                :title="entry.sheet.star ? tr('scoreLibrary.unfavorite2') : tr('recorder.favorite')"
                 :aria-pressed="entry.sheet.star"
                 @click="favorite(entry.sheet)"
               >
@@ -724,8 +792,8 @@ function source(s: Sheet) {
               <button
                 class="more"
                 :disabled="batchBusy"
-                :aria-label="'更多操作 · ' + title(entry.sheet.name)"
-                title="更多操作"
+                :aria-label="tr('scoreLibrary.moreActions') + title(entry.sheet)"
+                :title="tr('common.moreActions')"
                 aria-haspopup="dialog"
                 @click="actions?.show(entry, activeDrafts.has(entry.sheet.id))"
               >
@@ -735,21 +803,25 @@ function source(s: Sheet) {
           </li>
         </ul>
         <div v-else class="empty" role="status">
-          <Search :size="22" /><b>{{ (graded && rangeError(filters)) || '没有匹配的曲谱' }}</b>
-          <button @click="resetFilters">清除筛选</button>
+          <Search :size="22" /><b>{{
+            (graded && rangeError(filters)) || tr('scoreLibrary.noMatchingScores')
+          }}</b>
+          <button @click="resetFilters">{{ tr('libraryDrafts.clearFilters') }}</button>
         </div>
         <p v-if="graded" class="catalog-note">
           {{
             managing
-              ? '批量管理只显示已入库的曲谱。'
-              : '点击曲名开始练习。点铅笔编辑曲谱，点星标加入「我的收藏」。'
+              ? tr('scoreLibrary.onlySavedScoresAreAvailableFor')
+              : tr('scoreLibrary.clickATitleToPracticeThe')
           }}
         </p>
       </template>
       <div v-else class="empty">
-        <Star :size="24" /><b>还没有收藏的曲谱</b>
-        <span>在全部曲谱点星标，即可在这里快速找到常练的曲子。</span>
-        <button @click="graded = true">浏览全部曲谱 <ArrowRight :size="14" /></button>
+        <Star :size="24" /><b>{{ tr('scoreLibrary.noFavoritesYet') }}</b>
+        <span>{{ tr('scoreLibrary.clickAStarInAllScores') }}</span>
+        <button @click="graded = true">
+          {{ tr('commandCenter.browseAllScores') }} <ArrowRight :size="14" />
+        </button>
       </div>
     </template>
   </div>

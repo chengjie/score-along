@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { createSampleEvents, prepareSampleVoice } from './demo'
 
 // One audio context per open page. Each play owns a separate output so a new
@@ -25,16 +26,17 @@ export function createEarPlayback() {
     if (disposed || document.hidden) return Promise.resolve(false)
     return new Promise<boolean>((resolve, reject) => {
       if (!groups.length || !Number.isFinite(a4) || a4 < 400 || a4 > 480)
-        throw Error('练耳题目或标准音无效。')
+        throw Error(tr('earPlayback.invalidEarTrainingQuestionOrReference'))
       const { events, add } = createSampleEvents(a4)
       const starts: number[] = []
       let duration = 0
       for (const group of groups) {
-        if (!group.length) throw Error('练耳题目缺少音符。')
+        if (!group.length) throw Error(tr('earPlayback.thisQuestionHasNoNotes'))
         if (starts.length) duration += 0.45
         starts.push(duration)
         for (const [i, midi] of group.entries()) {
-          if (!Number.isInteger(midi) || midi < 0 || midi > 127) throw Error('练耳音高无效。')
+          if (!Number.isInteger(midi) || midi < 0 || midi > 127)
+            throw Error(tr('earPlayback.invalidEarTrainingPitch'))
           if (i) duration += slow ? 0.44 : 0.12
           add(duration, duration + 0.56, midi, 1)
           duration += 0.56
@@ -47,7 +49,7 @@ export function createEarPlayback() {
       let frame = 0
       const interrupt = () => finish(false)
       const live = () => cancel === interrupt
-      const timeout = setTimeout(() => fail(Error('练耳音频加载超时。')), 5000)
+      const timeout = setTimeout(() => fail(Error(tr('earPlayback.earTrainingAudioTookTooLong'))), 5000)
       cancel = interrupt
       function finish(completed: boolean, error?: Error) {
         if (!live()) return
@@ -59,7 +61,10 @@ export function createEarPlayback() {
         else resolve(completed)
       }
       function fail(error: unknown) {
-        finish(false, error instanceof Error ? error : Error('练耳播放失败。'))
+        finish(
+          false,
+          error instanceof Error ? error : Error(tr('earPlayback.couldnTPlayEarTrainingAudio')),
+        )
       }
 
       async function start() {
@@ -77,7 +82,8 @@ export function createEarPlayback() {
         function update() {
           if (!live()) return
           try {
-            if (ctx.state !== 'running') throw Error('练耳播放中断，请检查音频输出设备。')
+            if (ctx.state !== 'running')
+              throw Error(tr('earPlayback.playbackStoppedCheckYourAudioOutput'))
             while (next < starts.length && ctx.currentTime >= origin + starts[next]) {
               onGroup?.(next)
               next++

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import { Metronome } from './musicIcons'
 import { VolumeX, ChevronDown, X, Headphones } from '@lucide/vue'
@@ -83,56 +84,59 @@ onBeforeUnmount(remove)
       class="sound"
       :class="{ on: audible && !silent && !preview }"
       :disabled="disabled || free || preview"
-      aria-label="节拍器"
+      :aria-label="tr('common.metronome')"
       :title="
         stepwise
-          ? '逐音练习由音高决定进度'
+          ? tr('scoreMetronome.pitchControlsProgressInNoteBy')
           : scoring
             ? audible
-              ? '关闭耳机节拍'
-              : '开启耳机节拍，评分时请戴耳机'
+              ? tr('scoreMetronome.muteHeadphoneClick')
+              : tr('scoreMetronome.enableHeadphoneClickWearHeadphonesWhen')
             : preview
-              ? '单独示范不打拍'
+              ? tr('scoreMetronome.previewPlaysWithoutAClick')
               : free
-                ? '自由读谱由你控制进度'
+                ? tr('scoreMetronome.setYourOwnPaceInFree')
                 : audible
-                  ? '关闭节拍声'
-                  : '开启节拍声'
+                  ? tr('scoreMetronome.muteClick')
+                  : tr('scoreMetronome.enableClick')
       "
       :aria-pressed="audible"
       @click="toggle"
     >
       <Headphones v-if="scoring" :size="16" />
       <Metronome v-else-if="audible && !silent && !preview" :size="17" /><VolumeX v-else :size="16" />
-      <span class="metro-label">节拍器</span><span class="meter">{{ meter }}</span>
+      <span class="metro-label">{{ tr('common.metronome') }}</span
+      ><span class="meter">{{ meter }}</span>
     </button>
     <button
       ref="opener"
       class="options"
       :disabled="disabled || (free && !preview)"
-      aria-label="节拍器设置"
-      title="预备拍、细分和音量"
+      :aria-label="tr('scoreMetronome.metronomeSettings')"
+      :title="tr('scoreMetronome.countInSubdivisionsVolume')"
       :aria-expanded="open"
       @click="open = !open"
     >
       <ChevronDown :size="14" />
     </button>
-    <section v-if="open" class="beat-settings" aria-label="节拍与示范">
+    <section v-if="open" class="beat-settings" :aria-label="tr('scoreMetronome.clickGuide')">
       <div class="heading">
-        <strong>节拍与示范</strong><small>♩ = {{ bpm }} BPM</small
-        ><button aria-label="关闭节拍设置" @click="open = false"><X :size="16" /></button>
+        <strong>{{ tr('scoreMetronome.clickGuide') }}</strong><small>♩ = {{ bpm }} BPM</small
+        ><button :aria-label="tr('scoreMetronome.closeMetronomeSettings')" @click="open = false">
+          <X :size="16" />
+        </button>
       </div>
       <p>
         {{
           scoring
-            ? '评分只练一遍。请先戴好耳机，再点底栏「节拍器」开启耳机节拍。'
+            ? tr('scoreMetronome.scoringRunsOncePutOnHeadphones')
             : guided
-              ? '跟练前固定预备一小节，按谱面拍号打拍。'
+              ? tr('scoreMetronome.practiceStartsWithAOneBar')
               : rhythm.mode === 'challenge'
-                ? '两小节有声、两小节静默，循环时继续计数。'
+                ? tr('scoreMetronome.twoBarsOnTwoBarsSilent')
                 : rhythm.demoEnabled && canMix
-                  ? '播放所选声部，节拍与示范共用速度。'
-                  : '跟随曲谱的拍号，在每小节第一拍加重。'
+                  ? tr('scoreMetronome.playTheSelectedPartTheClick')
+                  : tr('scoreMetronome.followTheScoreSMeterAnd')
         }}
       </p>
       <label
@@ -141,54 +145,61 @@ onBeforeUnmount(remove)
       >
         <input
           type="checkbox"
-          aria-label="静默挑战"
+          :aria-label="tr('scoreMetronome.silentChallenge')"
           :checked="rhythm.mode === 'challenge'"
           :disabled="running || preview"
           @change="rhythm.mode = ($event.target as HTMLInputElement).checked ? 'challenge' : 'beat'"
         />
-        静默挑战 · 两小节响拍，两小节静默
+        {{ tr('scoreMetronome.silentChallengeTwoBarsOnTwo') }}
       </label>
       <div class="choices">
         <label
-          >预备拍<select
-            aria-label="预备拍"
+          >{{ tr('scoreMetronome.countIn')
+          }}<select
+            :aria-label="tr('scoreMetronome.countIn')"
             :value="guided ? 'bar' : rhythm.lead"
             :disabled="guided || running || loading"
             @change="rhythm.lead = ($event.target as HTMLSelectElement).value as Rhythm['lead']"
           >
-            <option value="bar">一小节</option>
-            <option value="two">两拍</option>
-            <option value="off">不预备</option>
+            <option value="bar">{{ tr('scoreMetronome.oneBar') }}</option>
+            <option value="two">{{ tr('scoreMetronome.twoBeats') }}</option>
+            <option value="off">{{ tr('scoreMetronome.none') }}</option>
           </select></label
         >
         <label
-          >每拍细分<select aria-label="每拍细分" v-model.number="rhythm.division">
-            <option v-for="(v, i) in divisions" :key="v" :value="i + 1">{{ v }}</option>
+          >{{ tr('metronomeTool.subdivision')
+          }}<select :aria-label="tr('metronomeTool.subdivision')" v-model.number="rhythm.division">
+            <option v-for="(v, i) in divisions" :key="v" :value="i + 1">{{ uiLabel(v) }}</option>
           </select></label
         >
         <label
-          >节拍音色<select aria-label="节拍音色" v-model="rhythm.click">
-            <option v-for="(label, id) in clicks" :key="id" :value="id">{{ label }}</option>
+          >{{ tr('metronomeTool.clickSound')
+          }}<select :aria-label="tr('metronomeTool.clickSound')" v-model="rhythm.click">
+            <option v-for="(label, id) in clicks" :key="id" :value="id">{{ uiLabel(label) }}</option>
           </select></label
         >
         <label
-          >示范音色<select
-            aria-label="示范音色"
+          >{{ tr('scoreMetronome.guideSound')
+          }}<select
+            :aria-label="tr('scoreMetronome.guideSound')"
             v-model="rhythm.voice"
             :disabled="running || loading || preview"
           >
-            <option value="auto" title="人声练习使用钢琴">跟随练习对象</option>
-            <option value="harmonica">口琴</option>
-            <option value="guitar">钢弦吉他</option>
-            <option value="piano">钢琴</option>
-            <option value="violin">小提琴</option>
-            <option value="flute">长笛</option>
+            <option value="auto" :title="tr('scoreMetronome.vocalPracticeUsesPiano')">
+              {{ tr('scoreMetronome.matchInstrument') }}
+            </option>
+            <option value="harmonica">{{ tr('common.harmonica') }}</option>
+            <option value="guitar">{{ tr('scoreMetronome.steelStringGuitar') }}</option>
+            <option value="piano">{{ tr('common.piano') }}</option>
+            <option value="violin">{{ tr('scoreMetronome.violin') }}</option>
+            <option value="flute">{{ tr('scoreMetronome.flute') }}</option>
           </select></label
         >
       </div>
       <label class="volume"
-        >节拍音量<input
-          aria-label="节拍音量"
+        >{{ tr('metronomeTool.clickVolume')
+        }}<input
+          :aria-label="tr('metronomeTool.clickVolume')"
           :value="rhythm.volume"
           @input="changeVolume"
           type="range"
@@ -197,8 +208,9 @@ onBeforeUnmount(remove)
         /><output>{{ rhythm.volume }}%</output></label
       >
       <label class="volume"
-        >示范音量<input
-          aria-label="示范音量"
+        >{{ tr('scoreMetronome.guideVolume')
+        }}<input
+          :aria-label="tr('scoreMetronome.guideVolume')"
           :value="rhythm.demoVolume"
           @input="changeDemoVolume"
           type="range"
@@ -206,7 +218,7 @@ onBeforeUnmount(remove)
           max="100"
         /><output>{{ rhythm.demoVolume }}%</output></label
       >
-      <small>四分音符为一拍时，二等分为八分音符，四等分为十六分音符。</small>
+      <small>{{ tr('scoreMetronome.whenTheQuarterNoteGetsOne') }}</small>
     </section>
   </div>
 </template>

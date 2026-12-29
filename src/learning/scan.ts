@@ -1,9 +1,11 @@
+import { tr } from '../i18n'
 import type { Draft } from './editor'
 export type Head = Draft & { x: number; y: number; staff: number }
 // Horizontal printed staff extractor. Use the 5-line projection to define the
 // local scale, then look for elliptical filled heads between narrow stems.
 export function detectStaff(pixels: Uint8ClampedArray, w: number, h: number, bass = false) {
-  if (w * h > 8_000_000 || w < 60 || pixels.length !== w * h * 4) throw Error('图像尺寸不合适')
+  if (w * h > 8_000_000 || w < 60 || pixels.length !== w * h * 4)
+    throw Error(tr('scan.unsupportedImageDimensions'))
   const black = new Uint8Array(w * h),
     lines: number[] = []
   for (let y = 0; y < h; y++) {

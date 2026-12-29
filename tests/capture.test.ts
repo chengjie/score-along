@@ -110,6 +110,7 @@ test('all 48 positions can be acquired and restored at 48 kHz, including D7', as
 import { cycle } from '../src/capture/library'
 import { groupReeds, parseSlot, readReed } from '../src/capture/batch'
 test('batch mappings, physical slot checks and variation export', async () => {
+  expect(parseSlot('01-吹-松-輕柔.wav')).toEqual(parseSlot('01-blow-out-soft.wav'))
   for (const layer of layers)
     for (let i = 0; i < 48; i++) {
       const r = position(i)

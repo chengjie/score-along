@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import FFT from 'fft.js'
 import { rumbleFilter } from './rumble'
 import { PitchDetector } from 'pitchy'
@@ -39,11 +40,11 @@ export function calibrate(data: Float32Array, rate: number) {
   const contrast = db(level / Math.max(0.00001, room))
   const error =
     peak >= 0.995
-      ? '输入削波，请调低设备音量后重新校准。'
+      ? tr('monitor.inputClippingLowerDeviceVolumeAnd')
       : level < 0.0008
-        ? '没有收到持续声音，请再试一次。'
+        ? tr('monitor.noSustainedSoundDetectedTryAgain')
         : contrast < 12
-          ? '琴声与底噪太接近，请移近麦克风并避开风口。'
+          ? tr('monitor.instrumentTooCloseToTheNoise')
           : ''
   return {
     noise: db(room),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref, computed, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { atBeat, type Step } from '../learning/score'
 import type { VocalFrame } from '../learning/vocal'
@@ -142,7 +143,7 @@ function point(e: MouseEvent) {
       v-if="guide === 'lane'"
       :viewBox="'0 0 ' + width + ' ' + height"
       preserveAspectRatio="none"
-      aria-label="目标与实唱音高"
+      :aria-label="tr('vocalLane.targetAndSungPitch')"
       role="img"
       @click="point"
     >

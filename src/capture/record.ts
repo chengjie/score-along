@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { maxLength, type Monitor } from './monitor'
 import { length, minimumFrames, quiet } from './process'
 import { scriptInputClock } from '../inputClock'
@@ -5,7 +6,8 @@ export type Progress = (seconds: number, peak: number, device: string) => void
 type Processor = AudioWorkletNode | ScriptProcessorNode
 
 function microphone(deviceId: string) {
-  if (!navigator.mediaDevices?.getUserMedia) throw Error('当前环境无法使用麦克风。')
+  if (!navigator.mediaDevices?.getUserMedia)
+    throw Error(tr('record.microphoneUnavailableInThisEnvironment'))
   return navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
@@ -74,18 +76,19 @@ async function collect(
       let finished = false
       abort = () => {
         finished = true
-        reject(new DOMException('取消录制', 'AbortError'))
+        reject(new DOMException(tr('captureStudio.cancelRecording'), 'AbortError'))
       }
       signal.addEventListener('abort', abort, { once: true })
       function finish(reason = '') {
         if (finished) return
         finished = true
-        if (reason && offset < minimumFrames(rate)) reject(Error(reason + '，有效录音不足，请重录。'))
+        if (reason && offset < minimumFrames(rate))
+          reject(Error(reason + tr('record.notEnoughUsableAudioRecordAgain')))
         else resolve(reason)
       }
       function waiting() {
-        if (track.muted) return '麦克风暂时静音'
-        if (ctx.state !== 'running') return '系统暂停了音频输入'
+        if (track.muted) return tr('record.micTemporarilyMuted')
+        if (ctx.state !== 'running') return tr('record.audioInputPausedByTheSystem')
         return ''
       }
       // Once the play cue is visible, restarting the lead-in would measure an
@@ -97,13 +100,13 @@ async function collect(
           monitor?.reset()
           offset = 0
           nextFrame = undefined
-          progress(0, 0, reason + '，请保持安静，等待重新开始。')
+          progress(0, 0, reason + tr('record.stayQuietAndWaitForRecording'))
           arm()
         }
       }
       function fallback() {
         if (finished || !('port' in node)) return
-        interrupted('录音组件已切换')
+        interrupted(tr('record.recorderChanged'))
         if (finished) return
         try {
           source.disconnect()
@@ -111,7 +114,7 @@ async function collect(
           node = ctx.createScriptProcessor(2048, 1, 1)
           connect()
         } catch {
-          finish('录音组件启动失败')
+          finish(tr('record.recorderFailedToStart'))
         }
       }
       function arm() {
@@ -119,22 +122,26 @@ async function collect(
         const switching = 'port' in node && offset === 0
         idle = window.setTimeout(
           () => {
-            if (track.readyState === 'ended') finish('输入设备已断开')
+            if (track.readyState === 'ended') finish(tr('record.inputDeviceDisconnected'))
             else if (switching) fallback()
-            else finish(waiting() || (offset ? '麦克风停止传送音频' : '未收到麦克风数据'))
+            else
+              finish(
+                waiting() ||
+                  (offset ? tr('record.micStoppedSendingAudio') : tr('record.noMicDataReceived')),
+              )
           },
           switching ? 1200 : offset ? 2200 : 4500,
         )
       }
       function receive(block: Float32Array, frame?: number) {
         if (finished || signal.aborted) return
-        if (track.readyState === 'ended') return finish('输入设备已断开')
+        if (track.readyState === 'ended') return finish(tr('record.inputDeviceDisconnected'))
         const reason = waiting()
         if (reason) return interrupted(reason)
         // Compare audio frame positions. WebView message delivery may be batched
         // or delayed without any loss on the audio thread.
         if (frame !== undefined && nextFrame !== undefined && Math.abs(frame - nextFrame) > 1) {
-          interrupted('音频帧不连续')
+          interrupted(tr('native.gapInAudioFrames'))
           if (finished) return
         }
         nextFrame = frame === undefined ? undefined : frame + block.length
@@ -145,7 +152,7 @@ async function collect(
         let peak = 0
         for (const x of part) peak = Math.max(peak, Math.abs(x))
         const complete = monitor?.inspect(data.subarray(0, offset), rate)
-        progress(offset / rate, peak, track.label || '系统默认')
+        progress(offset / rate, peak, track.label || tr('inputDevice.systemDefault'))
         if (complete || offset === data.length) finish()
         else arm()
       }
@@ -163,14 +170,14 @@ async function collect(
         source.connect(node).connect(ctx.destination)
         arm()
       }
-      track.onended = () => finish('输入设备已断开')
-      track.onmute = () => interrupted('麦克风暂时静音')
+      track.onended = () => finish(tr('record.inputDeviceDisconnected'))
+      track.onmute = () => interrupted(tr('record.micTemporarilyMuted'))
       ctx.onstatechange = () => {
         if (finished || signal.aborted || ctx.state === 'running') return
-        interrupted('系统暂停了音频输入')
+        interrupted(tr('record.audioInputPausedByTheSystem'))
         if (!finished && ctx.state !== 'closed') void ctx.resume().catch(() => {})
       }
-      limit = window.setTimeout(() => finish('录制时间过长'), 12000)
+      limit = window.setTimeout(() => finish(tr('record.recordingTooLong')), 12000)
       connect()
       if (ctx.state !== 'running') void ctx.resume().catch(() => {})
     })
@@ -209,9 +216,9 @@ export async function capture(
     stream = await input(deviceId)
     signal.throwIfAborted()
     const track = stream.getAudioTracks()[0]
-    if (!track || track.readyState === 'ended') throw Error('输入设备已断开。')
+    if (!track || track.readyState === 'ended') throw Error(tr('record.inputDeviceDisconnected2'))
     if (deviceId && track.getSettings?.().deviceId && track.getSettings().deviceId !== deviceId)
-      throw Error('所选设备不可用，请在采集页重新选择麦克风。')
+      throw Error(tr('record.selectedDeviceUnavailableChooseAMic'))
     raw = await collect(ctx, stream, track, signal, progress, monitor)
   } finally {
     signal.removeEventListener('abort', close)

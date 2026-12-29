@@ -21,7 +21,7 @@
     "check": "npm test && node --test scripts/*.test.mjs && npm run build && ./scripts/mac.sh test",
     "format": "oxfmt --write src tests scripts vite.config.ts",
     "test:ui": "npm run build && node scripts/smoke.mjs",
-    "test:features": "for s in flow platform library editorLibrary import scoreSession revision creation harmonicaNotation registerMigration composition harmony compositionReturn compositionAcceptance staff notationImport notationDisplay reading rhythm metronome earTraining steadyControls practiceSound practiceTools practiceHistory phrase phraseRecording register encyclopedia keys colors tools input sample tone capture vocalImport vocal; do SCOREALONG_SLICE=$s node scripts/smoke.mjs || exit 1; done"
+    "test:features": "for s in languages flow platform library editorLibrary import scoreSession revision creation harmonicaNotation registerMigration composition harmony compositionReturn compositionAcceptance staff notationImport notationDisplay reading rhythm metronome earTraining steadyControls practiceSound practiceTools practiceHistory phrase phraseRecording register encyclopedia keys colors tools input sample tone capture vocalImport vocal; do SCOREALONG_SLICE=$s node scripts/smoke.mjs || exit 1; done"
   },
   "dependencies": {
     "@lucide/vue": "^1.0.0",
@@ -30,7 +30,8 @@
     "fft.js": "4.0.4",
     "pitchy": "4.1.0",
     "vexflow": "4.2.5",
-    "vue": "3.5.47"
+    "vue": "3.5.47",
+    "vue-i18n": "^11.7.2"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.10.0",

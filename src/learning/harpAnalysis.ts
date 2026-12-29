@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { vibrato as detectVibrato } from './musicianship'
 import { pitchError, reference } from '../music'
 import type { Reading } from '../detector'
@@ -179,7 +180,7 @@ export function guidance(p: Plan, r: Analysis, i: number) {
 }
 export function makeRecord(p: Plan, r: Analysis | null, rating: number | null): TrainingRecord {
   if ((!r && rating === null) || (rating !== null && ![0, 50, 75, 100].includes(rating)))
-    throw Error('缺少有效自评')
+    throw Error(tr('harpAnalysis.noValidSelfAssessment'))
   const score = r?.score ?? rating!
   return {
     kind: 'exercise',

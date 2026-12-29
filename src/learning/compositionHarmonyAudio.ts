@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { HarmonySpan } from './compositionHarmony'
 import { createSampleEvents, prepareSampleVoice, type DemoVoice } from './demo'
 
@@ -32,7 +33,7 @@ export function harmonyTrack(
       voice = await prepareSampleVoice(ctx, events, 'piano', live)
       if (live() && level()) join({ schedule })
     } catch {
-      if (live() && level()) reportError('和声音色加载失败，可重新开启和声重试。')
+      if (live() && level()) reportError(tr('compositionHarmonyAudio.harmonySoundFailedToLoadTurn'))
     } finally {
       pending = undefined
     }

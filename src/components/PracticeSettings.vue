@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ChevronDown, Minus, Plus, Repeat2 } from '@lucide/vue'
 import { loopCounts, restTimes, type SessionMode } from '../learning/scoreModes'
@@ -55,9 +56,9 @@ onBeforeUnmount(remove)
     <input
       :disabled="disabled"
       class="speed-slider"
-      title="拖动调整练习速度"
+      :title="tr('practiceSettings.dragToAdjustPracticeTempo')"
       type="range"
-      aria-label="跟谱速度"
+      :aria-label="tr('practiceSettings.playAlongTempo')"
       min="30"
       max="200"
       v-model.number="bpm"
@@ -65,8 +66,8 @@ onBeforeUnmount(remove)
     <div class="adjust speed">
       <button
         class="step"
-        title="减慢 1 BPM"
-        aria-label="减速"
+        :title="tr('metronomeTempo.decreaseBy1Bpm')"
+        :aria-label="tr('practiceSettings.slower')"
         @click="bpm = practiceTempo(bpm - 1)"
         :disabled="disabled || bpm <= 30"
       >
@@ -74,30 +75,40 @@ onBeforeUnmount(remove)
       </button>
       <button
         class="value"
-        aria-label="速度设置"
+        :aria-label="tr('practiceSettings.tempoSettings')"
         :aria-expanded="panel === 'tempo'"
         :disabled="disabled"
-        :title="bpm + ' BPM，点击调整慢练与原速'"
+        :title="bpm + tr('practiceSettings.bpmClickToAdjustSlowPractice')"
         @click="panel = panel === 'tempo' ? undefined : 'tempo'"
       >
         {{ bpm }} <small>BPM</small>
       </button>
       <button
         class="step"
-        title="加快 1 BPM"
-        aria-label="加速"
+        :title="tr('metronomeTempo.increaseBy1Bpm')"
+        :aria-label="tr('practiceSettings.faster')"
         @click="bpm = practiceTempo(bpm + 1)"
         :disabled="disabled || bpm >= 200"
       >
         <Plus :size="15" />
       </button>
       <div v-if="panel === 'tempo'" class="controls-pop tempo-pop">
-        <div class="split"><strong>练习速度</strong> <span>原速 {{ base }} BPM</span></div>
-        <input type="range" aria-label="拖动调速" min="30" max="200" v-model.number="bpm" />
+        <div class="split">
+          <strong>{{ tr('practiceSettings.practiceTempo') }}</strong> <span>{{
+            tr('practiceSettings.originalBpm', { v0: base })
+          }}</span>
+        </div>
+        <input
+          type="range"
+          :aria-label="tr('practiceSettings.dragToChangeTempo')"
+          min="30"
+          max="200"
+          v-model.number="bpm"
+        />
         <label class="split">
-          精确速度
+          {{ tr('practiceSettings.exactTempo') }}
           <input
-            aria-label="精确速度"
+            :aria-label="tr('practiceSettings.exactTempo')"
             type="number"
             min="30"
             max="200"
@@ -117,7 +128,7 @@ onBeforeUnmount(remove)
               panel = undefined
             "
           >
-            75% 慢练
+            {{ tr('practiceSettings.label75Speed') }}
           </button>
           <button
             :aria-pressed="bpm === base"
@@ -126,7 +137,7 @@ onBeforeUnmount(remove)
               panel = undefined
             "
           >
-            原速
+            {{ tr('practiceBacking.originalTempo') }}
           </button>
         </div>
       </div>
@@ -137,42 +148,64 @@ onBeforeUnmount(remove)
         <label
           class="repeat"
           :class="{ on: loop && !scoring }"
-          :title="scoring ? '评分只练一遍' : free ? '读到结尾后回到选段开头' : '重复当前选段'"
+          :title="
+            scoring
+              ? tr('practiceSettings.onePassWhenScoring')
+              : free
+                ? tr('practiceSettings.returnToTheStartOfThe')
+                : tr('practiceSettings.repeatSelection')
+          "
           ><input
             :checked="loop && !scoring"
             :disabled="disabled || scoring"
             type="checkbox"
-            aria-label="循环"
+            :aria-label="tr('composer.loop')"
             @change="loop = !loop"
           /><Repeat2 :size="16" /><span>{{
             loop && !free && !scoring && count
               ? playing
                 ? lap + 1 + '/' + count
-                : count + ' 遍'
-              : '循环'
+                : count + tr('phrasePractice.passes')
+              : tr('composer.loop')
           }}</span></label
         >
         <button
           :disabled="disabled || scoring || free"
           :aria-expanded="panel === 'repeat'"
-          aria-label="循环设置"
-          title="循环遍数与每遍间隔"
+          :aria-label="tr('practiceSettings.loopSettings')"
+          :title="tr('practiceSettings.passesAndRestBetweenPasses')"
           class="repeat-config"
           @click="panel = panel === 'repeat' ? undefined : 'repeat'"
         >
           <ChevronDown :size="14" />
         </button>
         <div v-if="panel === 'repeat'" class="controls-pop repeat-pop">
-          <strong>循环练习</strong>
+          <strong>{{ tr('practiceSettings.loopPractice') }}</strong>
           <label
-            >总遍数<select v-model.number="count" @change="loop = true" aria-label="循环遍数">
-              <option v-for="n in loopCounts" :value="n" :key="n">{{ n ? n + ' 遍' : '不限' }}</option>
+            >{{ tr('practiceSettings.totalPasses')
+            }}<select
+              v-model.number="count"
+              @change="loop = true"
+              :aria-label="tr('practiceSettings.loopCount')"
+            >
+              <option v-for="n in loopCounts" :value="n" :key="n">
+                {{ n ? n + tr('phrasePractice.passes') : tr('practiceSettings.unlimited') }}
+              </option>
             </select></label
           >
           <label
-            >每遍间隔<select v-model.number="rest" @change="loop = true" aria-label="每遍间隔">
+            >{{ tr('practiceSettings.restBetweenPasses')
+            }}<select
+              v-model.number="rest"
+              @change="loop = true"
+              :aria-label="tr('practiceSettings.restBetweenPasses')"
+            >
               <option v-for="n in restTimes" :value="n" :key="n">
-                {{ n ? '休息 ' + n + ' 秒' : '连续练习' }}
+                {{
+                  n
+                    ? tr('practiceSettings.rest') + n + tr('captureStudio.s')
+                    : tr('practiceSettings.continuous')
+                }}
               </option>
             </select></label
           >

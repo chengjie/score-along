@@ -9,6 +9,7 @@ export type PracticePreview = {
 }
 </script>
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ChevronLeft, ChevronRight, Rows3 } from '@lucide/vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
@@ -236,7 +237,7 @@ function marks(s: Step, i: number) {
     s.expression,
     s.ornament,
     s.tempo ? '♩' + s.tempo : '',
-    s.grace === undefined ? '' : '倚' + label(s.grace),
+    s.grace === undefined ? '' : tr('staffView.grace') + label(s.grace),
   ]
     .filter(Boolean)
     .join(' ')
@@ -254,50 +255,59 @@ const details = computed(() =>
       props.instrument === 'voice' ? singingGuide(step.midi, props.shift, props.freeOctave) : undefined,
   })),
 )
-const gradeNames = { good: '准确', pitch: '音准偏差', timing: '节奏偏差', miss: '错音或漏音' }
+const gradeNames = {
+  good: tr('staffView.onTarget'),
+  pitch: tr('staffView.pitchError'),
+  timing: tr('staffView.rhythmError'),
+  miss: tr('staffView.wrongOrMissedNote'),
+}
 const selectable = computed(() => !!props.instrument && !props.secondary)
 const outside = (i: number) => i < props.left || i > props.right
 function noteLabel(i: number) {
   const step = props.steps[i]
   const local = i - pageStart.value
   const title =
-    '定位第 ' +
+    tr('staffView.locateNote') +
     (globalIndex(i) + 1) +
-    ' 个音符 ' +
-    step.name +
-    (lines.value[1] ? '，简谱 ' + describeFigure(figures.value[local]) : '') +
-    (step.tuplet === 3 ? '，三连音' : '')
+    tr('staffView.symbol') +
+    uiLabel(step.name) +
+    (lines.value[1] ? tr('staffView.numberedNotation') + describeFigure(figures.value[local]) : '') +
+    (step.tuplet === 3 ? tr('staffView.triplet') : '')
   if (!props.instrument) return title
   const grade = props.feedback?.[globalIndex(i)]
   const role = practiceRole(i)
   return [
     title,
-    '第 ' + step.bar + ' 小节',
+    tr('staffView.barNumber', { bar: step.bar }),
     beatLabel(props.staffSteps ?? props.steps, props.staffSteps ? globalIndex(i) : i),
     writtenLength(step.length) + ' ♩',
-    role === 'target' ? '专项练习目标' : role === 'context' ? '练习前后文' : '',
-    step.tieIn ? '保持延音' : step.tieOut ? '延音开始' : '',
-    step.slur ? '圆滑线（' + step.slur + '）' : '',
-    upperMarks.value[local] === '换气' ? '此音前换气' : '',
+    role === 'target'
+      ? tr('staffView.drillTarget')
+      : role === 'context'
+        ? tr('staffView.practiceContext')
+        : '',
+    step.tieIn ? tr('scorePractice.holdNote') : step.tieOut ? tr('scorePractice.startTie') : '',
+    step.slur ? tr('staffView.slur') + uiLabel(step.slur) + '）' : '',
+    upperMarks.value[local] === uiLabel('换气') ? tr('staffView.breatheBeforeThisNote') : '',
     step.midi === null && !upperMarks.value[local]
       ? ''
       : noteGuide(step, props.instrument, props.shift, props.freeOctave, details.value[local].reed),
     captions.value[local],
     props.flags?.[globalIndex(i)]?.text,
     previewNote.value !== undefined
-      ? '点击选择练习位置'
+      ? tr('staffView.clickToChooseAPracticePosition')
       : outside(i) && selectable.value
-        ? '当前选段外，双击可切换至本小节'
+        ? tr('staffView.outsideSelectionDoubleClickToSwitch')
         : '',
     props.errors?.[globalIndex(i)] || (grade ? gradeNames[grade] : ''),
     props.replayingIndex === globalIndex(i)
-      ? '正在回听本次演奏，点击重新播放'
+      ? tr('staffView.playingYourTakeClickToReplay')
       : previewNote.value === undefined && props.canReplay?.(globalIndex(i))
-        ? '点击回听本次演奏'
+        ? tr('staffView.clickToHearYourTake')
         : '',
   ]
     .filter(Boolean)
-    .join('，')
+    .join(tr('staffView.separator'))
 }
 const warning = ref('')
 const figures = computed(() =>
@@ -563,7 +573,7 @@ function paint() {
                 ? { base: 1, dots: 0, quantized: false }
                 : duration(step)
             if (quantized && !isBlank(i))
-              warning.value = '标有 ♩ 时长的音符使用近似符值，按所标时长跟奏。'
+              warning.value = tr('staffView.noteValuesMarkedWithAreApproximate')
             const rest = step.midi === null
             const { heads } = spelling(i)
             // VexFlow positions R on line four for a whole rest and on
@@ -798,7 +808,7 @@ function paint() {
       svg.style.removeProperty('height')
     }
   } catch {
-    warning.value = '此页含无法排版的符号，可关闭五线谱查看简谱。'
+    warning.value = tr('staffView.someSymbolsCanTBeDisplayed')
   }
   positions.value = found
   measures.value = boxes
@@ -913,23 +923,28 @@ onBeforeUnmount(() => observer.disconnect())
       <button
         v-if="singleReader"
         class="mode"
-        aria-label="多行看谱"
-        title="多行看谱"
+        :aria-label="tr('staffView.multiLine')"
+        :title="tr('staffView.multiLine')"
         @click="emit('multi')"
       >
-        <Rows3 :size="15" />多行看谱
+        <Rows3 :size="15" />{{ tr('staffView.multiLine') }}
       </button>
       <button class="paging" @click="pageMode = !pageMode">
-        {{ pageMode ? '横向滚动' : '自动翻页' }}
+        {{ pageMode ? tr('staffView.horizontalScroll') : tr('staffView.autoPageTurn') }}
       </button>
-      <div class="page-group" role="group" aria-label="翻谱">
-        <button aria-label="上一页" title="上一页" :disabled="!page" @click="page--">
+      <div class="page-group" role="group" :aria-label="tr('scorePaper.turnPage')">
+        <button
+          :aria-label="tr('staffView.prevPage')"
+          :title="tr('staffView.prevPage')"
+          :disabled="!page"
+          @click="page--"
+        >
           <ChevronLeft :size="17" />
         </button>
         <span>{{ page + 1 }} / {{ pages.length }}</span>
         <button
-          aria-label="下一页"
-          title="下一页"
+          :aria-label="tr('staffView.nextPage')"
+          :title="tr('staffView.nextPage')"
           :disabled="page === pages.length - 1"
           @click="page++"
         >
@@ -1047,27 +1062,36 @@ onBeforeUnmount(() => observer.disconnect())
             :style="{ top: (details[local].fret!.string - 1) * 12 + 'px' }"
             >{{ details[local].fret!.fret }}</b
           >
-          <b v-else class="rest">{{ steps[i].midi === null ? '休' : '越界' }}</b>
+          <b v-else class="rest">{{
+            steps[i].midi === null ? tr('staffView.rest') : tr('staffView.out')
+          }}</b>
         </span>
         <span class="key-guide harmonica-guide" v-else-if="lines[2] && instrument === 'harmonica'">
           <template v-if="details[local].reed">
-            <b>{{ details[local].reed!.hole }}<span>孔</span></b>
+            <b class="hole-number"
+              >{{ details[local].reed!.hole }}<span>{{ tr('staffView.hole') }}</span></b
+            >
             <small :class="details[local].reed!.draw ? 'draw' : 'blow'"
-              >{{ details[local].reed!.draw ? '吸' : '吹'
-              }}<span v-if="details[local].reed!.slide">推</span></small
+              >{{
+                details[local].reed!.draw
+                  ? tr('compositionHarmonica.draw')
+                  : tr('compositionHarmonica.blow')
+              }}<span v-if="details[local].reed!.slide">{{ tr('staffView.symbol2') }}</span></small
             >
           </template>
-          <small v-else class="rest">{{ steps[i].midi === null ? '休' : '越界' }}</small>
+          <small v-else class="rest">{{
+            steps[i].midi === null ? tr('staffView.rest') : tr('staffView.out')
+          }}</small>
         </span>
         <span class="key-guide" v-else-if="lines[2] && instrument === 'piano'">
-          <b>{{ steps[i].name }}</b>
-          <small v-if="details[local].key" :class="{ black: details[local].key!.black }"
-            >{{ details[local].key!.number }} 键</small
-          >
-          <small v-else-if="steps[i].midi !== null">越界</small>
+          <b>{{ uiLabel(steps[i].name) }}</b>
+          <small v-if="details[local].key" :class="{ black: details[local].key!.black }">{{
+            tr('staffView.key', { v0: details[local].key!.number })
+          }}</small>
+          <small v-else-if="steps[i].midi !== null">{{ tr('staffView.out') }}</small>
         </span>
         <span class="key-guide" v-else-if="lines[2] && instrument === 'voice'">
-          <b>{{ details[local].voice?.syllable ?? '休' }}</b>
+          <b>{{ details[local].voice?.syllable ?? tr('staffView.rest') }}</b>
           <small>{{ details[local].voice?.target }}</small>
         </span>
       </button>

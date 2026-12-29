@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import FFT from 'fft.js'
 import { prepare, type Take } from './process'
 export type Cut = { start: number; end: number; loop: number }
@@ -20,7 +21,7 @@ export function edit(source: Source, cut: Cut) {
     loop - start < 0.2 * rate ||
     end - loop < 0.5 * rate
   )
-    throw Error('裁剪范围或循环点无效')
+    throw Error(tr('editor.invalidTrimRangeOrLoopPoint'))
   return prepare(samples, rate, hz, start, end, start, loop)
 }
 // Estimate broadband noise from the quiet lead-in. Overlap/add Hann windows

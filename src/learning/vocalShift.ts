@@ -1,3 +1,4 @@
+import { tr, uiLabel } from '../i18n'
 export const registers = {
   original: '原谱八度',
   lower: '低八度',
@@ -31,8 +32,10 @@ export function vocalShift(register: VocalRegister, transpose: number) {
 }
 
 export function vocalLabel({ register = 'original', transpose = 0 }: VocalSettings) {
-  const shift = transpose ? ' · ' + (transpose > 0 ? '+' : '') + transpose + ' 半音' : ''
-  return registers[register] + shift
+  const shift = transpose
+    ? ' · ' + (transpose > 0 ? '+' : '') + transpose + tr('scoreJudge.semitones')
+    : ''
+  return uiLabel(registers[register]) + shift
 }
 
 export function sameVocalSettings(a: VocalSettings, b: VocalSettings) {

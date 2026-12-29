@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
   AudioLines,
@@ -43,17 +44,18 @@ const checking = vocalCapabilities()
     full: false,
     game: false,
     tiny: false,
-    reason: '无法检查本机模型',
+    reason: tr('vocalImport.couldnTCheckLocalModels'),
   }))
   .then((value) => (caps.value = value))
 const unavailable = computed(() => {
   const c = caps.value
   if (!c) return ''
+  if (c.preview) return tr('vocalNative.browserPreviewUsesBasicAnalysis')
   if (!c.game && !c.full) {
-    const reason = c.reason || '缺少旋律模型'
-    return reason.includes('轻量') ? reason : reason + '，使用轻量分析。'
+    const reason = c.reason || tr('vocalImport.melodyModelMissing')
+    return reason + tr('vocalImport.usingBasicAnalysis')
   }
-  if (type.value === 'mix' && !c.mdx) return '缺少人声分离模型，使用轻量分析。'
+  if (type.value === 'mix' && !c.mdx) return tr('vocalImport.vocalSeparationModelMissingUsingBasic')
   return ''
 })
 const detail = ref(''),
@@ -182,8 +184,8 @@ function checkDuration(file: File, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const probe = new Audio()
     const url = URL.createObjectURL(file)
-    const timeout = setTimeout(() => finish('读取音频超时，请尝试 WAV 格式。'), 15000)
-    const cancel = () => finish('已取消')
+    const timeout = setTimeout(() => finish(tr('vocalImport.audioReadTimedOutTryWav')), 15000)
+    const cancel = () => finish(tr('vocalImport.canceled'))
     function finish(error?: string) {
       clearTimeout(timeout)
       signal.removeEventListener('abort', cancel)
@@ -200,9 +202,9 @@ function checkDuration(file: File, signal: AbortSignal) {
       finish(
         probe.duration > 0 && probe.duration <= vocalSeconds
           ? undefined
-          : '请选择 10 分钟以内的非空音频。',
+          : tr('vocalImport.chooseANonemptyAudioFileUp'),
       )
-    probe.onerror = () => finish('无法读取此文件，请检查格式或尝试 WAV。')
+    probe.onerror = () => finish(tr('vocalImport.couldnTReadThisFileCheck'))
     probe.src = url
   })
 }
@@ -227,7 +229,7 @@ async function lightweight(original: AudioBuffer, mode: Mode, a4: number, signal
   let mono = left
   let isolated: AudioBuffer | undefined
   if (separating) {
-    loading.value = '正在分离人声'
+    loading.value = tr('vocalImport.separatingVocals')
     mono = await isolateLead(left, right, signal, (p) => (progress.value = p * 0.6))
     signal.throwIfAborted()
     isolated = new AudioBuffer({ length: mono.length, sampleRate: vocalRate, numberOfChannels: 1 })
@@ -235,7 +237,7 @@ async function lightweight(original: AudioBuffer, mode: Mode, a4: number, signal
   } else if (right) {
     mono = left.map((v, i) => (v + right[i]) / 2)
   }
-  loading.value = '正在提取旋律'
+  loading.value = tr('vocalImport.extractingMelody')
   const found = await trackMelody(
     mono,
     a4,
@@ -248,7 +250,9 @@ async function lightweight(original: AudioBuffer, mode: Mode, a4: number, signal
   return {
     notes: found,
     lead: isolated,
-    detail: separating ? '轻量分析 · 频谱分离' : '轻量分析 · 独唱',
+    detail: separating
+      ? tr('vocalImport.basicAnalysisSpectralSeparation')
+      : tr('vocalImport.basicAnalysisSoloVoice'),
   }
 }
 watch([type, method, () => props.a4], () => void analyze())
@@ -265,11 +269,11 @@ async function analyze(selected = file) {
     previews.clear()
     source.value = undefined
     name.value = selected.name
-    title.value = (selected.name.replace(/\.[^.]+$/, '') || '人声旋律').slice(0, 100)
+    title.value = (selected.name.replace(/\.[^.]+$/, '') || tr('vocalImport.vocalMelody')).slice(0, 100)
   } else suspend()
   problem.value = detail.value = fallback.value = ''
   reused.value = false
-  loading.value = '正在读取音频'
+  loading.value = tr('vocalImport.readingAudio')
   progress.value = position.value = index.value = 0
   notes.value = []
   undo.value = []
@@ -282,7 +286,7 @@ async function analyze(selected = file) {
     signal.throwIfAborted()
     if (!source.value) {
       if (!selected.size || selected.size > 64 * 1024 * 1024)
-        throw Error('请选择不超过 64 MiB 的非空音频文件。')
+        throw Error(tr('vocalImport.chooseANonemptyAudioFileUp2'))
       await checkDuration(selected, signal)
       signal.throwIfAborted()
       const bytes = await selected.arrayBuffer()
@@ -292,7 +296,7 @@ async function analyze(selected = file) {
       const decoded = await ctx.decodeAudioData(bytes)
       signal.throwIfAborted()
       if (decoded.duration > vocalSeconds || decoded.numberOfChannels > 2)
-        throw Error('请选择 10 分钟以内的单声道或立体声音频。')
+        throw Error(tr('vocalImport.chooseMonoOrStereoAudioUp'))
       source.value = decoded
     }
     const original = source.value
@@ -300,7 +304,7 @@ async function analyze(selected = file) {
     if (resume(key(engine), engine)) return
     let result: Awaited<ReturnType<typeof analyzeVocal>> | undefined
     if (engine === 'native') {
-      loading.value = '正在准备增强分析'
+      loading.value = tr('vocalImport.preparingEnhancedAnalysis')
       try {
         result = await analyzeVocal(original, mode, tuning, signal, (fraction, stage) => {
           if (signal.aborted) return
@@ -311,14 +315,16 @@ async function analyze(selected = file) {
         signal.throwIfAborted()
         engine = 'lite'
         const reason = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
-        fallback.value = (reason || '增强分析失败').replace(/[。，]$/, '') + '，已切换为轻量分析。'
+        fallback.value =
+          (reason || tr('vocalImport.enhancedAnalysisFailed')).replace(/[。，.,]$/, '') +
+          tr('vocalImport.switchedToBasicAnalysis')
         if (resume(key(engine), engine)) return
         progress.value = 0
       }
     }
     result ??= await lightweight(original, mode, tuning, signal)
     signal.throwIfAborted()
-    if (result.notes.length > 5000) throw Error('已超过 5000 个音，请缩短音频后再试。')
+    if (result.notes.length > 5000) throw Error(tr('vocalImport.moreThan5000NotesShorten'))
     notes.value = result.notes
     detail.value = result.detail
     lead.value = result.lead
@@ -328,11 +334,13 @@ async function analyze(selected = file) {
   } catch (e) {
     if (!signal.aborted)
       problem.value =
-        e instanceof Error && !(e instanceof DOMException) ? e.message : '解码失败，请尝试 WAV 文件。'
+        e instanceof Error && !(e instanceof DOMException)
+          ? e.message
+          : tr('vocalImport.couldnTDecodeAudioTryA')
   } finally {
     if (task === job) {
       if (activeKey && !notes.value.length && !undo.value.length)
-        problem.value = '没有找到清晰的持续单音，可切换音频类型，或改用清晰的独唱录音。'
+        problem.value = tr('vocalImport.noClearSustainedNotesFoundSwitch')
       loading.value = ''
       task = undefined
     }
@@ -378,7 +386,7 @@ function restore() {
 function correct() {
   if (!dirty.value) return true
   if (!validCorrection(notes.value, index.value, draft.value, duration.value)) {
-    problem.value = '起止时间需在音频内，至少相隔 0.02 秒，并避开相邻音符。'
+    problem.value = tr('vocalImport.keepStartAndEndTimesWithin')
     return false
   }
   change({ ...draft.value, reviewed: true })
@@ -468,7 +476,7 @@ async function listen(target: 'song' | 'voice' | 'phrase') {
   } catch {
     if (ticket === id) {
       stop()
-      problem.value = '无法试听，请检查声音输出设备。'
+      problem.value = tr('vocalImport.couldnTPreviewCheckTheAudio')
     }
   }
 }
@@ -498,73 +506,89 @@ function time(sec: number) {
 <template>
   <div class="vocal-import">
     <header>
-      <h2><AudioLines :size="18" />本地歌曲分析</h2>
-      <small>请选择你有权分析和试听的音频。只保存校正后的曲谱。</small>
-      <button class="icon" aria-label="关闭歌曲分析" @click="emit('close')"><X :size="17" /></button>
+      <h2><AudioLines :size="18" />{{ tr('scoreLibrary.localAudioAnalysis') }}</h2>
+      <small>{{ tr('vocalImport.chooseAudioYouHavePermissionTo') }}</small>
+      <button class="icon" :aria-label="tr('vocalImport.closeSongAnalysis')" @click="emit('close')">
+        <X :size="17" />
+      </button>
     </header>
     <div class="sources" :class="{ initial: !source && !loading }">
       <label class="choose">
-        <FileAudio :size="!source && !loading ? 24 : 16" /><b>{{ name || '选择本地音频' }}</b>
-        <small v-if="!source && !loading"
-          >WAV、MP3、M4A 等本机可解码音频 · 最长 10 分钟 · 最大 64 MiB</small
-        >
+        <FileAudio :size="!source && !loading ? 24 : 16" /><b>{{
+          name || tr('vocalImport.chooseLocalAudio')
+        }}</b>
+        <small v-if="!source && !loading">{{ tr('vocalImport.wavMp3M4aOrOtherLocally') }}</small>
         <input
           type="file"
           accept="audio/*,.wav,.m4a,.mp3,.flac"
-          aria-label="本地歌曲音频"
+          :aria-label="tr('vocalImport.localSongFile')"
           @change="choose"
         />
       </label>
-      <select aria-label="音频类型" v-model="type" :disabled="!!loading">
-        <option value="mix">歌曲混音 · 分离主唱</option>
-        <option value="dry">独唱干声 · 直接识别</option>
+      <select :aria-label="tr('vocalImport.audioType')" v-model="type" :disabled="!!loading">
+        <option value="mix">{{ tr('vocalImport.songMixIsolateLeadVocals') }}</option>
+        <option value="dry">{{ tr('vocalImport.soloVoiceDetectDirectly') }}</option>
       </select>
-      <select aria-label="分析方法" v-model="method" :disabled="!!loading">
+      <select :aria-label="tr('vocalImport.analysisMethod')" v-model="method" :disabled="!!loading">
         <option value="auto">
-          自动 · {{ !caps ? '检测中' : unavailable || fallback ? '轻量' : '增强' }}
+          {{
+            tr('tonePicker.auto', {
+              v0: !caps
+                ? tr('vocalImport.checking')
+                : unavailable || fallback
+                  ? tr('vocalImport.basic')
+                  : tr('vocalImport.enhanced'),
+            })
+          }}
         </option>
-        <option value="lite">仅用轻量</option>
+        <option value="lite">{{ tr('vocalImport.basicOnly') }}</option>
       </select>
     </div>
     <div class="method" aria-live="polite">
       <small v-if="method === 'auto' && (fallback || unavailable)" class="alert">
         {{ fallback || unavailable }}
       </small>
-      <small v-if="detail">{{ detail }}{{ reused ? ' · 已恢复上次结果' : '' }}</small>
-      <small v-else-if="!loading && type === 'dry'">清唱录音将直接识别旋律，跳过人声分离。</small>
-      <small v-else-if="!loading && (method === 'lite' || unavailable)"
-        >适合主唱居中的混音，和声及乐器仍可能混入。</small
+      <small v-if="detail"
+        >{{ detail }}{{ reused ? tr('vocalImport.previousResultRestored') : '' }}</small
       >
-      <small v-else-if="!loading && caps">在本机提取主唱后识别旋律。清唱录音请选择独唱干声。</small>
+      <small v-else-if="!loading && type === 'dry'">{{
+        tr('vocalImport.soloVocalsGoStraightToMelody')
+      }}</small>
+      <small v-else-if="!loading && (method === 'lite' || unavailable)">{{
+        tr('vocalImport.bestForMixesWithCenteredLead')
+      }}</small>
+      <small v-else-if="!loading && caps">{{ tr('vocalImport.isolateTheLeadVocalLocallyThen') }}</small>
       <template v-if="suggestComparison">
-        <small>多数音符待核对，可对比两种结果。切回增强会恢复校正。</small>
-        <button @click="method = 'lite'">用轻量对照</button>
+        <small>{{ tr('vocalImport.mostNotesNeedReviewCompareBoth') }}</small>
+        <button @click="method = 'lite'">{{ tr('vocalImport.compareWithBasic') }}</button>
       </template>
-      <button v-if="fallback && !loading" @click="analyze()">重试增强</button>
+      <button v-if="fallback && !loading" @click="analyze()">
+        {{ tr('vocalImport.retryEnhanced') }}
+      </button>
     </div>
 
     <div v-if="loading" class="loading" role="status">
       <span>{{ loading }} · {{ Math.round(progress * 100) }}%</span>
       <progress :value="progress" max="1"></progress>
-      <button @click="emit('close')">取消分析</button>
+      <button @click="emit('close')">{{ tr('vocalImport.cancelAnalysis') }}</button>
     </div>
     <template v-else-if="source">
       <div class="transport">
         <button :aria-pressed="playing === 'song'" @click="listen('song')">
           <Pause v-if="playing === 'song'" :size="14" /><Play v-else :size="14" />{{
-            playing === 'song' ? '暂停原曲' : '试听原曲'
+            playing === 'song' ? tr('vocalImport.pauseOriginal') : tr('vocalImport.previewOriginal')
           }}
         </button>
         <button v-if="lead" :aria-pressed="playing === 'voice'" @click="listen('voice')">
           <Pause v-if="playing === 'voice'" :size="14" /><Play v-else :size="14" />{{
-            playing === 'voice' ? '暂停人声' : '试听人声'
+            playing === 'voice' ? tr('vocalImport.pauseVocals') : tr('vocalImport.previewVocals')
           }}
         </button>
         <button v-if="current" :aria-pressed="playing === 'phrase'" @click="listen('phrase')">
-          {{ playing === 'phrase' ? '暂停这句' : '试听这句' }}
+          {{ playing === 'phrase' ? tr('vocalImport.pausePhrase') : tr('vocalImport.previewPhrase') }}
         </button>
         <input
-          aria-label="试听位置"
+          :aria-label="tr('vocalImport.previewPosition')"
           type="range"
           min="0"
           :max="duration"
@@ -575,7 +599,11 @@ function time(sec: number) {
         <span>{{ time(position) }} / {{ time(duration) }}</span>
       </div>
       <template v-if="notes.length || undo.length">
-        <svg class="lane" viewBox="0 0 760 120" aria-label="识别旋律，点按音符校正">
+        <svg
+          class="lane"
+          viewBox="0 0 760 120"
+          :aria-label="tr('vocalImport.detectedMelodyClickANoteTo')"
+        >
           <line
             v-for="y in [20, 40, 60, 80, 100]"
             :key="y"
@@ -594,7 +622,14 @@ function time(sec: number) {
             @click="!dirty && select(n.i)"
           >
             <title>
-              {{ label(n.midi) }}{{ needsReview(n) ? ' · 待核对' : n.reviewed ? ' · 已核对' : '' }}
+              {{ label(n.midi)
+              }}{{
+                needsReview(n)
+                  ? tr('vocalImport.checkNeeded')
+                  : n.reviewed
+                    ? tr('vocalImport.checked')
+                    : ''
+              }}
             </title>
             <rect
               :x="grid.x(n.start)"
@@ -633,39 +668,44 @@ function time(sec: number) {
           v-if="current && (pending.length || current.confidence != null || current.reviewed)"
           class="note-review"
         >
-          <span v-if="current.reviewed" class="checked"><Check :size="15" />已核对</span>
+          <span v-if="current.reviewed" class="checked"
+            ><Check :size="15" />{{ tr('vocalImport.checked2') }}</span
+          >
           <span v-else-if="current.confidence != null" :class="{ alert: needsReview(current) }">
-            <CircleAlert v-if="needsReview(current)" :size="15" />当前音置信度
-            {{ Math.round(current.confidence * 100) }}%
+            <CircleAlert v-if="needsReview(current)" :size="15" />{{
+              tr('vocalImport.noteConfidence', { v0: Math.round(current.confidence * 100) })
+            }}
           </span>
-          <span v-if="pending.length" class="alert" role="status">待核对 {{ pending.length }} 音</span>
+          <span v-if="pending.length" class="alert" role="status">{{
+            tr('vocalImport.toCheckNotes', { v0: pending.length })
+          }}</span>
           <button
             v-if="pending.length"
             class="right"
             :disabled="dirty || nextPending === index"
             @click="select(nextPending)"
           >
-            下一个待核对
+            {{ tr('vocalImport.nextUnchecked') }}
           </button>
           <button
             v-if="needsReview(current)"
             :disabled="dirty"
             @click="change({ ...current, reviewed: true })"
           >
-            标为已核对
+            {{ tr('vocalImport.markChecked') }}
           </button>
         </div>
         <div class="toolbar">
           <button
-            aria-label="上一个识别音"
+            :aria-label="tr('vocalImport.previousDetectedNote')"
             @click="select(index - 1)"
             :disabled="dirty || !index || !current"
           >
             <ChevronLeft :size="16" />
           </button>
-          <b>{{ current ? index + 1 : 0 }} / {{ notes.length }} 音</b>
+          <b>{{ tr('vocalImport.note', { v0: current ? index + 1 : 0, v1: notes.length }) }}</b>
           <button
-            aria-label="下一个识别音"
+            :aria-label="tr('vocalImport.nextDetectedNote')"
             @click="select(index + 1)"
             :disabled="dirty || index + 1 >= notes.length"
           >
@@ -675,30 +715,32 @@ function time(sec: number) {
             v-if="current"
             :disabled="dirty || current.end - current.start < 0.05"
             @click="split"
-            title="在播放位置切分，若不在音符内则从中间切分"
+            :title="tr('vocalImport.splitAtThePlayheadOrAt')"
           >
-            <Scissors :size="15" />切分此音
+            <Scissors :size="15" />{{ tr('vocalImport.splitNote') }}
           </button>
           <button v-if="current" :disabled="dirty" @click="change()">
-            <Trash2 :size="15" />删除此音
+            <Trash2 :size="15" />{{ tr('scoreEditor.deleteNote') }}
           </button>
           <button
             class="right"
             :disabled="!undo.length && !dirty"
             @click="dirty ? select(index) : restore()"
           >
-            <Undo2 :size="14" />撤销校正
+            <Undo2 :size="14" />{{ tr('vocalImport.undoCorrection') }}
           </button>
         </div>
         <div v-if="current" class="editor">
           <label
-            >音高<select aria-label="校正音高" v-model.number="draft.midi">
+            >{{ tr('practiceHistory.pitch')
+            }}<select :aria-label="tr('vocalImport.correctPitch')" v-model.number="draft.midi">
               <option v-for="n in 128" :key="n" :value="n - 1">{{ label(n - 1) }}</option>
             </select></label
           >
           <label
-            >起始秒<input
-              aria-label="起始秒"
+            >{{ tr('vocalImport.startS')
+            }}<input
+              :aria-label="tr('vocalImport.startS')"
               v-model.number="draft.start"
               type="number"
               step=".01"
@@ -706,32 +748,37 @@ function time(sec: number) {
               :max="duration"
           /></label>
           <label
-            >结束秒<input
-              aria-label="结束秒"
+            >{{ tr('vocalImport.endS')
+            }}<input
+              :aria-label="tr('vocalImport.endS')"
               v-model.number="draft.end"
               type="number"
               step=".01"
               min="0"
               :max="duration"
           /></label>
-          <button :disabled="!dirty" @click="correct">应用校正</button>
+          <button :disabled="!dirty" @click="correct">{{ tr('vocalImport.applyCorrection') }}</button>
         </div>
         <div class="save">
-          <label>曲名<input v-model="title" aria-label="分析曲名" maxlength="100" /></label>
           <label
-            >速度<input
+            >{{ tr('compositionFiles.title')
+            }}<input v-model="title" :aria-label="tr('vocalImport.songTitle')" maxlength="100"
+          /></label>
+          <label
+            >{{ tr('recorder.tempo')
+            }}<input
               type="number"
               min="30"
               max="200"
               v-model.number="bpm"
-              aria-label="分析速度"
+              :aria-label="tr('vocalImport.analysisTempo')"
             />BPM</label
           >
           <button class="primary" :disabled="!title.trim() || !current" @click="save">
-            <Save :size="16" />保存到曲谱库
+            <Save :size="16" />{{ tr('vocalImport.saveToMyScores') }}
           </button>
         </div>
-        <small>按 4/4 划分小节，速度不影响原始时间。切换模式可保留本次校正，换文件或关闭后清除。</small>
+        <small>{{ tr('vocalImport.barsUse44TempoDoesn') }}</small>
       </template>
     </template>
     <p v-if="problem" role="alert">{{ problem }}</p>

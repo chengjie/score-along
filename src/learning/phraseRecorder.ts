@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { copyInput, limit, rate, tapInput, waitForUnmute } from './tape'
 import { latency } from './studio'
 
@@ -53,24 +54,24 @@ export class PhraseRecorder {
       const track = stream.getAudioTracks()[0]
       const actual = track?.getSettings?.().deviceId
       if (!track || track.readyState === 'ended' || (this.device && actual && this.device !== actual))
-        return fail('录音设备不可用，请检查麦克风。')
+        return fail(tr('phraseRecorder.recordingDeviceUnavailableCheckYourMic'))
       track.onended = () => {
-        if (current()) fail('录音设备已断开。')
+        if (current()) fail(tr('phraseRecorder.recordingDeviceDisconnected'))
       }
       if (track.muted) {
         const warmup = waitForUnmute(track)
         this.detach = warmup.cancel
         await warmup.ready
         if (!current()) return
-        if (track.muted) return fail('麦克风已静音，请取消静音后重试。')
+        if (track.muted) return fail(tr('recorder.theMicIsMutedUnmuteIt'))
       }
       track.onmute = () => {
-        if (current()) fail('麦克风已静音，录音已停止。')
+        if (current()) fail(tr('phraseRecorder.micMutedRecordingStopped'))
       }
       let expected = 0,
         last = performance.now()
       const interrupted = () => {
-        if (current()) fail('麦克风输入中断，录音已停止。')
+        if (current()) fail(tr('phraseRecorder.micInputInterruptedRecordingStopped'))
       }
       const consume = (block: Float32Array, time: number) => {
         if (!current() || this.origin === undefined || !this.data) return
@@ -101,11 +102,12 @@ export class PhraseRecorder {
       this.detach = detach
       last = performance.now()
       this.timer = window.setInterval(() => {
-        if (current() && performance.now() - last > 1700) fail('没有收到声音数据，请检查麦克风。')
+        if (current() && performance.now() - last > 1700)
+          fail(tr('phraseRecorder.noAudioReceivedCheckYourMic'))
       }, 300)
       return true
     } catch {
-      if (current()) fail('无法录音，请检查麦克风权限和输入设备。')
+      if (current()) fail(tr('recorder.couldnTRecordCheckMicrophoneAccess'))
     }
   }
   align(origin: number, offset: number, duration: number, mode: 'start' | 'running' | 'join') {

@@ -1,11 +1,18 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { vReference } from '../referencePress'
 import { holes } from '../music'
 defineProps<{ selected: number; slide: boolean; fixed?: boolean }>()
 defineEmits<{ pick: [hole: number]; toggle: [] }>()
 </script>
 <template>
-  <svg class="harp" :class="{ fixed }" viewBox="0 0 960 190" role="group" aria-label="十二孔半音阶口琴">
+  <svg
+    class="harp"
+    :class="{ fixed }"
+    viewBox="0 0 960 190"
+    role="group"
+    :aria-label="tr('compositionHarmonica.label12HoleChromaticHarmonica')"
+  >
     <defs>
       <linearGradient id="steel" x2="0" y2="1">
         <stop stop-color="#efeaff" />
@@ -80,13 +87,17 @@ defineEmits<{ pick: [hole: number]; toggle: [] }>()
       class="push"
       :role="fixed ? undefined : 'button'"
       :tabindex="fixed ? undefined : 0"
-      :aria-label="fixed ? undefined : '切换口琴推键'"
+      :aria-label="fixed ? undefined : tr('harmonica.toggleHarmonicaSlide')"
       :aria-pressed="fixed ? undefined : slide"
       @click="!fixed && $emit('toggle')"
       @keydown.enter="!fixed && $emit('toggle')"
       @keydown.space.prevent="!fixed && $emit('toggle')"
     >
-      <title v-if="!fixed">{{ slide ? '松开推键，恢复本孔原音' : '按下推键，切换本孔音高' }}</title>
+      <title v-if="!fixed">
+        {{
+          slide ? tr('harmonica.releaseTheSlideToRestoreThe') : tr('harmonica.pressTheSlideToChangeThe')
+        }}
+      </title>
       <rect x="865" y="99" width="59" height="19" rx="3" fill="url(#steel)" />
       <rect x="913" y="86" width="27" height="46" rx="7" fill="url(#trim)" stroke="#643b15" />
       <rect x="918" y="86" width="19" height="45" rx="6" fill="url(#shine)" />
@@ -120,11 +131,11 @@ defineEmits<{ pick: [hole: number]; toggle: [] }>()
       :tabindex="fixed ? undefined : 0"
       class="hole"
       :role="fixed ? undefined : 'button'"
-      :aria-label="'第 ' + n + ' 孔'"
+      :aria-label="tr('harmonica.holeAt', { n })"
       :aria-pressed="fixed ? undefined : selected === n"
       v-reference="() => !fixed && $emit('pick', n)"
     >
-      <title v-if="!fixed">第 {{ n }} 孔 · 点按选择</title>
+      <title v-if="!fixed">{{ tr('harmonica.holeClickToSelect', { v0: n }) }}</title>
       <rect x="-32" y="51" width="64" height="90" fill="transparent" />
       <text
         class="holeNumber"

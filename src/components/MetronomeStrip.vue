@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { isTauri } from '@tauri-apps/api/core'
 import { GripVertical, Maximize2, Pin, PinOff, Play, Square, Volume2, VolumeX, X } from '@lucide/vue'
 import type { StripState, StripAction } from '../learning/metronomeWindow'
@@ -11,15 +12,25 @@ const desktop = isTauri()
 </script>
 
 <template>
-  <section class="metro-strip" :class="{ pinned }" aria-label="迷你节拍器" @keydown.stop>
-    <div v-if="pinned" class="grip" data-tauri-drag-region="deep" title="拖动迷你条">
+  <section
+    class="metro-strip"
+    :class="{ pinned }"
+    :aria-label="tr('metronomeStrip.miniMetronome')"
+    @keydown.stop
+  >
+    <div
+      v-if="pinned"
+      class="grip"
+      data-tauri-drag-region="deep"
+      :title="tr('metronomeStrip.dragMiniBar')"
+    >
       <GripVertical :size="18" />
     </div>
     <button
       class="toggle"
       :disabled="state.blocked"
-      :aria-label="state.running ? '停止' : '开始'"
-      :title="state.notice || (state.running ? '停止' : '开始')"
+      :aria-label="state.running ? tr('common.stop') : tr('common.start')"
+      :title="state.notice || (state.running ? tr('common.stop') : tr('common.start'))"
       @click="emit('action', 'toggle')"
     >
       <component :is="state.running ? Square : Play" :size="16" fill="currentColor" />
@@ -33,27 +44,37 @@ const desktop = isTauri()
     />
     <div class="time" :title="state.notice || state.clock">
       <span>{{ state.clock }}</span>
-      <small v-if="state.notice || state.silent">{{ state.notice || '静默' }}</small>
+      <small v-if="state.notice || state.silent">{{
+        state.notice || tr('metronomeStrip.silent')
+      }}</small>
     </div>
     <button
-      :aria-label="state.volume ? '静音' : '恢复声音'"
-      :title="state.volume ? '静音' : '恢复声音'"
+      :aria-label="state.volume ? tr('metronomeBeats.mute') : tr('metronomeStrip.unmute')"
+      :title="state.volume ? tr('metronomeBeats.mute') : tr('metronomeStrip.unmute')"
       @click="emit('action', 'mute')"
     >
       <component :is="state.volume ? Volume2 : VolumeX" :size="17" />
     </button>
     <button
       v-if="desktop"
-      :aria-label="pinned ? '取消置顶' : '置顶迷你条'"
-      :title="pinned ? '取消置顶' : '置顶迷你条'"
+      :aria-label="pinned ? tr('metronomeStrip.unpin') : tr('metronomeStrip.pinMiniBar')"
+      :title="pinned ? tr('metronomeStrip.unpin') : tr('metronomeStrip.pinMiniBar')"
       @click="emit('action', 'pin')"
     >
       <component :is="pinned ? PinOff : Pin" :size="16" />
     </button>
-    <button aria-label="展开节拍器" title="展开节拍器" @click="emit('action', 'expand')">
+    <button
+      :aria-label="tr('metronomeStrip.expandMetronome')"
+      :title="tr('metronomeStrip.expandMetronome')"
+      @click="emit('action', 'expand')"
+    >
       <Maximize2 :size="16" />
     </button>
-    <button aria-label="关闭节拍器" title="关闭节拍器" @click="emit('action', 'close')">
+    <button
+      :aria-label="tr('metronomeStrip.closeMetronome')"
+      :title="tr('metronomeStrip.closeMetronome')"
+      @click="emit('action', 'close')"
+    >
       <X :size="17" />
     </button>
   </section>

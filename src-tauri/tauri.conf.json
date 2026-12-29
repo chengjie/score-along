@@ -30,6 +30,7 @@
           "identifier": "practice-windows",
           "windows": ["main", "metronome"],
           "permissions": [
+            "core:window:allow-set-title",
             "core:window:allow-start-dragging",
             "core:window:allow-internal-toggle-maximize",
             "core:event:allow-listen",

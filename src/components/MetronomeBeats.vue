@@ -1,18 +1,36 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { tr } from '../i18n'
 defineProps<{ accents: number[]; beat: number; compact?: boolean }>()
 const emit = defineEmits<{ cycle: [index: number] }>()
-const names = ['静音', '弱', '次强', '强']
+const names = computed(() => [
+  tr('metronomeBeats.mute'),
+  tr('metronomeBeats.weak'),
+  tr('metronomeBeats.medium'),
+  tr('metronomeBeats.strong'),
+])
 </script>
 
 <template>
-  <div class="beats" :class="{ compact, six: accents.length === 6 }" role="group" aria-label="逐拍强弱">
+  <div
+    class="beats"
+    :class="{ compact, six: accents.length === 6 }"
+    role="group"
+    :aria-label="tr('metronomeBeats.beatAccents')"
+  >
     <button
       v-for="(strength, i) in accents"
       :key="i"
       :data-level="strength"
-      :aria-label="'第 ' + (i + 1) + ' 拍，' + names[strength]"
+      :aria-label="tr('metronomeBeats.label', { n: i + 1, accent: names[strength] })"
       :aria-current="beat === i ? 'step' : undefined"
-      :title="'第 ' + (i + 1) + ' 拍 · ' + names[strength] + '，点按切换为' + names[(strength + 3) % 4]"
+      :title="
+        tr('metronomeBeats.change', {
+          n: i + 1,
+          accent: names[strength],
+          next: names[(strength + 3) % 4],
+        })
+      "
       @click="emit('cycle', i)"
     >
       <b>{{ i + 1 }}</b><span v-if="!compact">{{ names[strength] }}</span>

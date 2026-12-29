@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { vReference } from '../referencePress'
 import { AudioLines, Check, Disc3, Repeat2, Volume2 } from '@lucide/vue'
 import { toneLabels, renderTone, type Tone } from '../tones'
@@ -26,8 +27,8 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
 <template>
   <section class="panel lesson tones">
     <div class="row">
-      <h2><AudioLines :size="18" />试听音色</h2>
-      <div class="dynamics" role="group" aria-label="试听力度">
+      <h2><AudioLines :size="18" />{{ tr('tonePanel.previewSound') }}</h2>
+      <div class="dynamics" role="group" :aria-label="tr('tonePanel.previewDynamics')">
         <button
           v-for="(title, key) in levels"
           :key="key"
@@ -37,32 +38,34 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
             emit('audition')
           "
         >
-          {{ title }}
+          {{ uiLabel(title) }}
         </button>
       </div>
     </div>
-    <p>点按试听 A4（{{ a4 }} Hz）并选用音色，按住可延长。人声和练耳默认用钢琴。</p>
+    <p>{{ tr('tonePanel.clickToPreviewA4HzAnd', { v0: a4 }) }}</p>
     <div class="gallery">
       <button
         class="follow"
-        aria-label="自动跟随乐器"
+        :aria-label="tr('tonePanel.followInstrumentAutomatically')"
         :aria-pressed="toneChoice === 'auto'"
         @click="toneChoice = 'auto'"
       >
         <span
-          >自动跟随<Check v-if="toneChoice === 'auto'" :size="16" /><Repeat2 v-else :size="16"
+          >{{ tr('tonePanel.auto') }}<Check v-if="toneChoice === 'auto'" :size="16" /><Repeat2
+            v-else
+            :size="16"
         /></span>
-        <small>按练习乐器切换</small>
+        <small>{{ tr('tonePanel.matchPracticeInstrument') }}</small>
       </button>
       <button
         v-for="{ id, bars } in tones"
         :key="id"
         :aria-pressed="toneChoice === id"
-        :aria-label="'试听并使用' + toneLabels[id]"
+        :aria-label="tr('tonePanel.previewUseName', { name: uiLabel(toneLabels[id]) })"
         v-reference="() => pick(id)"
       >
         <span>
-          {{ toneLabels[id] }}
+          {{ uiLabel(toneLabels[id]) }}
           <Check v-if="toneChoice === id && !playing" :size="16" />
           <Volume2 v-else :size="16" :class="{ live: playing && toneChoice === id }" />
         </span>
@@ -84,10 +87,10 @@ const tones = (Object.keys(toneLabels) as Tone[]).map((id) => ({ id, bars: envel
         playing && playbackInfo
           ? playbackInfo
           : toneChoice === 'harmonica'
-            ? 'Hohner Super 64 · 普通与重音实录，邻近音移调'
+            ? tr('tonePanel.hohnerSuper64RecordedNormalAnd')
             : toneChoice === 'pure'
-              ? '纯音 · 单一频率'
-              : '六种乐器实录 · 音域外或加载失败时使用合成音'
+              ? tr('tonePanel.pureToneSingleFrequency')
+              : tr('tonePanel.sixSampledInstrumentsSynthesizedFallbackOutside')
       }}
     </div>
   </section>

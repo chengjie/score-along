@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { pitchName } from './notation'
 import { startsMeasure } from './paperRows'
 import { fragmentSlur, trimSlur, type Step } from './score'
@@ -15,12 +16,14 @@ const epsilon = 1e-8
 
 function changeStep(step: Step, { midi, length }: ScoreChange): Step {
   if (midi !== null && (!Number.isInteger(midi) || midi < 0 || midi > 127))
-    throw Error('音高超出 MIDI 范围。')
-  if (!Number.isFinite(length) || length <= 0 || length > 256) throw Error('时值无效。')
-  if (step.tuplet === 3 && step.length !== length) throw Error('三连音暂不支持单独修改时值。')
+    throw Error(tr('scoreRevision.pitchOutsideTheMidiRange'))
+  if (!Number.isFinite(length) || length <= 0 || length > 256)
+    throw Error(tr('scoreRevision.invalidNoteValue'))
+  if (step.tuplet === 3 && step.length !== length) throw Error(tr('scoreRevision.youCanTChangeASingle'))
   if (midi === step.midi) return { ...step, length }
-  if (midi === null && step.chord?.length) throw Error('和弦的主音不能单独改成休止符。')
-  if (midi !== null && step.chord?.includes(midi)) throw Error('主音与和弦附加音重复，请选择其他音高。')
+  if (midi === null && step.chord?.length) throw Error(tr('scoreRevision.theMainNoteOfAChord'))
+  if (midi !== null && step.chord?.includes(midi))
+    throw Error(tr('scoreRevision.thisPitchDuplicatesAnotherChordTone'))
   const note = { ...step, length, midi, name: midi === null ? '休止' : pitchName(midi, step.fifths) }
   if (midi === null || step.midi === null || (midi - step.midi) % 12) delete note.fingering
   if (midi === null) {
@@ -41,7 +44,7 @@ function boundaries(source: readonly Step[], end: number) {
   const width = (tail.beats ?? 4) * tail.unit
   const start = Math.max(tail.start + tail.length, tail.start - tail.offset + width)
   for (let i = 1; start + (i - 1) * width < end - epsilon; i++) {
-    if (grid.length >= 5000) throw Error('修改后超过 5000 个音符，请缩短时值。')
+    if (grid.length >= 5000) throw Error(tr('scoreRevision.thisEditWouldExceed5000'))
     const bar = /^\d+$/.test(tail.bar) ? String(Number(tail.bar) + i) : tail.bar + '+' + i
     grid.push({ ...tail, bar, offset: 0, start: start + (i - 1) * width })
   }
@@ -68,7 +71,7 @@ export function reviseScore(
   const notes = source.slice()
   let reflowFrom = notes.length
   for (const [i, change] of changes) {
-    if (!source[i]) throw Error('找不到要修改的音符。')
+    if (!source[i]) throw Error(tr('scoreRevision.couldnTFindTheNoteTo'))
     notes[i] = changeStep(source[i], change)
     if (change.length !== source[i].length) reflowFrom = Math.min(reflowFrom, i)
   }
@@ -87,7 +90,7 @@ export function reviseScore(
       ((source[i].tieIn || source[i - 1]?.tieOut) && notes[i - 1]?.midi !== midi) ||
       ((source[i].tieOut || source[i + 1]?.tieIn) && notes[i + 1]?.midi !== midi)
     )
-      throw Error('延音线两端需同时修改为相同音高。')
+      throw Error(tr('scoreRevision.changeBothEndsOfTheTie'))
   }
 
   // No need to quantize or even re-measure music before the first time edit.
@@ -114,7 +117,7 @@ export function reviseScore(
     result.first.push(result.steps.length)
     if (grid[section + 1] && time >= grid[section + 1].start - epsilon) {
       time = grid[++section].start
-      if (triplet) throw Error('修改后会拆开三连音，请调整时值。')
+      if (triplet) throw Error(tr('scoreRevision.thisEditWouldSplitATriplet'))
     }
     const end = time + note.length
     let continued = false
@@ -122,7 +125,7 @@ export function reviseScore(
       const { bar, start, offset, unit, beats, fifths, clef } = grid[section]
       const next = grid[section + 1]?.start ?? Infinity
       const split = next < end - epsilon
-      if (note.tuplet === 3 && split) throw Error('修改后会拆开三连音，请调整时值。')
+      if (note.tuplet === 3 && split) throw Error(tr('scoreRevision.thisEditWouldSplitATriplet'))
       const fragment: Step = {
         ...note,
         bar,
@@ -144,7 +147,7 @@ export function reviseScore(
         // A previous duration edit may have moved the new pitch into a different key.
         fragment.name = pitchName(note.midi, fifths)
       }
-      if (result.steps.length >= 5000) throw Error('修改后超过 5000 个音符，请缩短时值。')
+      if (result.steps.length >= 5000) throw Error(tr('scoreRevision.thisEditWouldExceed5000'))
       result.steps.push(fragment)
       result.origins.push(i)
       time = split ? next : end

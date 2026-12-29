@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { fretFor, lastFret, noteGuide } from '../learning/scoreGuide'
 import type { Step } from '../learning/score'
@@ -7,8 +8,13 @@ const props = defineProps<{ step: Step; preparing: boolean }>()
 const position = computed(() => fretFor(props.step.midi))
 const description = computed(() => {
   const { step } = props
-  if (step.midi === null) return '吉他指板 · 休止'
-  return (props.preparing ? '准备 · ' : '吉他指板 · ') + step.name + ' · ' + noteGuide(step, 'guitar')
+  if (step.midi === null) return tr('miniGuitar.guitarFretboardRest')
+  return (
+    (props.preparing ? tr('miniGuitar.ready') : tr('miniGuitar.guitarFretboard')) +
+    step.name +
+    ' · ' +
+    noteGuide(step, 'guitar')
+  )
 })
 
 // A fixed nut and the full neck keep the target still during position changes.
@@ -27,7 +33,9 @@ const stringTop = (n: number) => ((n - 1) * 100) / 5 + '%'
     :aria-label="description"
     :title="description"
   >
-    <div class="string-number" aria-hidden="true"><b>{{ position?.string ?? '–' }}</b>弦</div>
+    <div class="string-number" aria-hidden="true">
+      <b>{{ position?.string ?? '–' }}</b>{{ tr('miniGuitar.string') }}
+    </div>
     <div class="board" aria-hidden="true" :style="{ gridTemplateColumns: columns }">
       <div v-for="fret in frets" :key="fret" class="fret" :class="{ target: fret === position?.fret }">
         <i v-if="inlays.includes(fret)" :class="{ double: fret === 12 }"></i>

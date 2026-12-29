@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { scoreTitle } from '../learning/repertoire'
+import { tr } from '../i18n'
 import { ref, computed, shallowRef, watch, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { list } from '../learning/shelf'
 import { catalog, edition } from '../learning/repertoire'
@@ -43,7 +45,7 @@ void list<Sheet>('sheet')
   .then(
     (rows) => (books.value = [...books.value.filter((b) => !rows.some((r) => r.id === b.id)), ...rows]),
   )
-  .catch(() => (status.value = '本机曲谱库读取失败'))
+  .catch(() => (status.value = tr('playAlong.couldNotLoadTheLocalScore')))
 function cancel() {
   cancelAnimationFrame(raf)
   i.value = -1
@@ -63,7 +65,7 @@ function tick(t: number) {
     at = ((t - started) * bpm.value) / 60000
   if (at >= steps.at(-1)!.start + steps.at(-1)!.length) {
     cancel()
-    status.value = '完成六线谱跟练 · ' + bpm.value + ' BPM'
+    status.value = tr('playAlong.tabPracticeComplete') + bpm.value + ' BPM'
     return
   }
   i.value = atBeat(steps, at)
@@ -80,7 +82,7 @@ function play(keys: number[]) {
   if (keys.some((n) => !expected.includes(n))) {
     if (!blocked) errors++
     blocked = true
-    status.value = '多按了音，请松开再试。'
+    status.value = tr('playAlong.extraNotesReleaseTheKeysAnd')
     return
   }
   if (!expected.every((n) => keys.includes(n))) return
@@ -91,10 +93,10 @@ function play(keys: number[]) {
   if (props.keys?.pedal || props.keys?.held.length) pedal++
   release = true
   i.value++
-  status.value = '松键再继续。'
+  status.value = tr('playAlong.releaseTheKeysToContinue')
   if (i.value === events.value.length) {
     const score = Math.round((100 * i.value) / (i.value + errors))
-    status.value = '全谱完成 · ' + score + ' 分 · ' + velocityReport(vel, pedal)
+    status.value = tr('playAlong.pieceComplete') + score + tr('hands.pts') + velocityReport(vel, pedal)
     i.value = -1
   }
 }
@@ -120,36 +122,43 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <details class="panel lab along" @toggle="open = ($event.target as HTMLDetailsElement).open">
-    <summary>{{ keys ? 'MIDI 曲谱跟练与和弦识别' : '六线谱曲目跟练' }}</summary>
+    <summary>
+      {{ keys ? tr('playAlong.midiPlayAlongAndChordRecognition') : tr('playAlong.guitarTabPractice') }}
+    </summary>
     <template v-if="open">
       <div class="tools">
-        <select v-model="id" aria-label="专项曲谱">
-          <option v-for="s in books" :key="s.id" :value="s.id">{{ s.name }}</option>
+        <select v-model="id" :aria-label="tr('playAlong.drillScore')">
+          <option v-for="s in books" :key="s.id" :value="s.id">{{ scoreTitle(s) }}</option>
         </select>
         <template v-if="keys"
-          ><label><input type="checkbox" v-model="all" />合并各声部同时起音</label
+          ><label
+            ><input type="checkbox" v-model="all" />{{
+              tr('playAlong.combineSimultaneousNotesAcrossVoices')
+            }}</label
           ><b>{{ chordName(keys.down) }}</b></template
         >
         <template v-else
-          ><select v-model="shift" aria-label="六线谱八度">
-            <option :value="-12">低八度</option>
-            <option :value="0">原音区</option></select
+          ><select v-model="shift" :aria-label="tr('playAlong.tabOctave')">
+            <option :value="-12">{{ tr('compositionPiano.octaveDown') }}</option>
+            <option :value="0">{{ tr('playAlong.originalRegister') }}</option></select
           ><input type="range" min="30" max="180" v-model="bpm" />{{ bpm }} BPM</template
         >
         <button :disabled="!events.length" @click="i < 0 ? start() : cancel()">
-          {{ i < 0 ? '开始专项跟练' : '停止专项跟练' }}
+          {{ i < 0 ? tr('playAlong.startDrill') : tr('playAlong.stopDrill') }}
         </button>
       </div>
       <template v-if="keys">
-        <p>按实际起音顺序等键，长音按下后松键再弹下一组。未连接 MIDI 时可手动逐组看谱。</p>
+        <p>{{ tr('playAlong.playEachGroupInOnsetOrder') }}</p>
         <template v-if="current">
           <b
             >{{ i + 1 }} / {{ events.length }} · {{ current.notes.map((n) => label(n)).join(' + ') }}
             {{ chordName(current.notes) }}</b
           >
           <div v-if="!keys.device" class="tools">
-            <button :disabled="i === 0" @click="i--">上一组</button>
-            <button :disabled="i === events.length - 1" @click="i++">下一组</button>
+            <button :disabled="i === 0" @click="i--">{{ tr('playAlong.previousGroup') }}</button>
+            <button :disabled="i === events.length - 1" @click="i++">
+              {{ tr('playAlong.nextGroup') }}
+            </button>
           </div>
           <Staff
             instrument="piano"
@@ -162,16 +171,16 @@ onBeforeUnmount(() => {
             @seek="
               (j) => {
                 const k = events.findIndex((e) => e.start >= work.steps[j].start)
-                if (k >= 0) status = '第 ' + (k + 1) + ' 组起音'
+                if (k >= 0) status = tr('playAlong.groupAt', { n: k + 1 })
               }
             "
           />
         </template>
       </template>
       <template v-else>
-        <p>每屏八个事件，第一弦在上。× 表示当前十二品内没有匹配位置，空白拍为休止。</p>
+        <p>{{ tr('playAlong.eightEventsPerScreenString1') }}</p>
         <div v-for="s in 6" :key="s" class="strip3">
-          <b>{{ s }} 弦</b
+          <b>{{ tr('fretSkills.string', { v0: s }) }}</b
           ><span
             v-for="(group, j) in tab.slice(span, span + 8)"
             :key="j"

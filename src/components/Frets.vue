@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { vReference } from '../referencePress'
 import { computed } from 'vue'
 import { GUITAR_TUNINGS } from '../utils/guitarTunings'
@@ -35,7 +36,9 @@ function shortcut(string: number, fret: number) {
         v-for="n in 13"
         :key="n"
         v-reference="() => pick(i + 1, m + n - 1)"
-        :aria-label="i + 1 + ' 弦 ' + (n - 1) + ' 品 ' + label(m + n - 1)"
+        :aria-label="
+          i + 1 + tr('compositionGuitar.str2') + (n - 1) + tr('compositionGuitar.fr') + label(m + n - 1)
+        "
         :aria-keyshortcuts="shortcut(i + 1, n - 1)"
         :class="{
           selected: target === m + n - 1,
@@ -68,7 +71,9 @@ function shortcut(string: number, fret: number) {
       "
       :class="{ on: tuning === k }"
     >
-      {{ k === 'standard' ? '标准调弦' : k === 'dropD' ? 'Drop D' : 'Open G' }}
+      {{
+        k === 'standard' ? tr('compositionPiano.standardTuning') : k === 'dropD' ? 'Drop D' : 'Open G'
+      }}
     </button>
   </div>
 </template>

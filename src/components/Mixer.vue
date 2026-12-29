@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { samples, rate, type Tape } from '../learning/tape'
 import { clamp } from '../learning/studio'
@@ -62,7 +63,7 @@ async function listen() {
     )
   } catch {
     stop()
-    error.value = '回听失败，请检查输出设备。'
+    error.value = tr('mixer.playbackFailedCheckYourOutputDevice')
   }
 }
 onBeforeUnmount(stop)
@@ -70,11 +71,8 @@ defineExpose({ start, stop })
 </script>
 <template>
   <details class="lab">
-    <summary>多轨录音台 · {{ tracks.length }} / 8 轨</summary>
-    <p>
-      选择已有录音，独立调节音量与起点。戴耳机跟录时只收麦克风，新轨单独保存。负偏移跳过开头。导出 WAV
-      只导出主轨。
-    </p>
+    <summary>{{ tr('mixer.multitrackRecorder8Tracks', { v0: tracks.length }) }}</summary>
+    <p>{{ tr('mixer.chooseRecordingsAndAdjustEachVolume') }}</p>
     <div v-for="t in tapes" :key="t.id" class="tools">
       <label
         ><input
@@ -90,11 +88,12 @@ defineExpose({ start, stop })
           min="0"
           max="1"
           step=".01"
-          :aria-label="'音量 ' + t.title"
+          :aria-label="tr('mixer.volume') + t.title"
           v-model="channels[t.id].vol"
           @input="adjust(t.id)" />
         <label
-          >偏移 ms<input
+          >{{ tr('mixer.offsetMs')
+          }}<input
             type="number"
             v-model="channels[t.id].delay"
             min="-5000"
@@ -104,9 +103,11 @@ defineExpose({ start, stop })
     </div>
     <div class="tools">
       <button :disabled="!!busy || !tracks.length" @click="live ? stop() : ($emit('pause'), listen())">
-        {{ live ? '停止多轨' : '同步回听' }}
+        {{ live ? tr('mixer.stopTracks') : tr('mixer.playInSync') }}
       </button>
-      <button :disabled="!!busy || draft || !tracks.length" @click="$emit('record')">跟录新轨</button>
+      <button :disabled="!!busy || draft || !tracks.length" @click="$emit('record')">
+        {{ tr('mixer.overdub') }}
+      </button>
     </div>
     <small>{{ error }}</small>
   </details>

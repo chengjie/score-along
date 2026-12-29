@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import {
   fragmentSlur,
   slurStart,
@@ -10,6 +11,11 @@ import {
 import { harmonyXML, transposeHarmony, validFinger } from './scoreMarks'
 import { keyFor, pitchName, degreeName } from './notation'
 import { label } from '../music'
+
+export function beatLabel(value: number | string) {
+  const singular = Number(value) === 1 || value === '¼' || value === '½' || value === '¾'
+  return tr(singular ? 'composer.beatSingular' : 'composer.beats5', { v0: value })
+}
 export type Draft = Marking & {
   midi: number | null
   length: number
@@ -34,7 +40,9 @@ export class NumberInputError extends Error {
     reason: string,
   ) {
     const lines = source.slice(0, start).split(/\r\n?|\n/)
-    super('第 ' + lines.length + ' 行第 ' + ([...lines.at(-1)!].length + 1) + ' 列，' + reason)
+    super(
+      tr('editor.inputError', { line: lines.length, column: [...lines.at(-1)!].length + 1, reason }),
+    )
   }
 }
 
@@ -69,36 +77,37 @@ export function readNumbers(s: string, root: number) {
     const invalid = (reason: string) =>
       new NumberInputError(s, token.index, token.index + text.length, reason)
     if (text === '~') {
-      if (tie !== undefined || out.at(-1)?.midi == null) throw invalid('延音线前需要一个音符。')
+      if (tie !== undefined || out.at(-1)?.midi == null)
+        throw invalid(tr('editor.aTieNeedsANoteBefore'))
       tie = token.index
       continue
     }
     if (text === '(') {
-      if (open >= 0) throw invalid('暂不支持嵌套圆滑线。')
+      if (open >= 0) throw invalid(tr('editor.nestedSlursArenTSupported'))
       open = out.length
       openAt = token.index
       continue
     }
     if (text === ')') {
       if (open < 0 || out.length - open < 2 || tie !== undefined)
-        throw invalid('圆滑线需用成对括号括住至少两个音符。')
+        throw invalid(tr('editor.useMatchingParenthesesToSlurAt'))
       out[out.length - 1].slur = '连奏止'
       open = -1
       continue
     }
-    if (++count > 2500) throw invalid('一次最多输入 2500 个音符，请分段插入。')
+    if (++count > 2500) throw invalid(tr('editor.insertUpTo2500Notes'))
     if (text === '-') {
       const previous = out.at(-1)
       if (!previous || tie !== undefined || open === out.length)
-        throw invalid('增时线要跟在音符后面，如 1- 表示两拍。')
-      if (previous.length + 1 > 256) throw invalid('单音不能超过 256 拍。')
+        throw invalid(tr('editor.putADurationDashAfterA'))
+      if (previous.length + 1 > 256) throw invalid(tr('scoreEditor.aNoteCanTExceed256'))
       previous.length++
       continue
     }
     const match = /^([#b♯♭]?)([0-7])([',]*)(?::(\d*\.?\d+))?$/.exec(text)
-    if (!match) throw invalid('无法读取 ' + text.slice(0, 16))
+    if (!match) throw invalid(tr('editor.canTRead') + text.slice(0, 16))
     const [, a, v, oct, d] = match
-    if (+v === 0 && (a || oct)) throw invalid('休止符不能带升降或八度记号。')
+    if (+v === 0 && (a || oct)) throw invalid(tr('editor.restsCanTHaveAccidentalsOr'))
     const midi =
       +v === 0
         ? null
@@ -108,20 +117,21 @@ export function readNumbers(s: string, root: number) {
           [...oct].reduce((n, c) => n + (c === "'" ? 12 : -12), 0)
     const length = Number(d ?? 1)
     if ((midi !== null && (midi < 0 || midi > 127)) || length < 0.0625 || length > 32)
-      throw invalid('音域或时值超限')
+      throw invalid(tr('editor.pitchOrDurationOutOfRange'))
     const spelling = midi === null ? undefined : degreeName(midi, keyFor(root), +v)
     if (tie !== undefined && (midi === null || midi !== out.at(-1)?.midi))
-      throw invalid('延音线只能连接相同音高的两个音。')
-    if (open >= 0 && midi === null) throw invalid('圆滑线内不能有休止符。')
+      throw invalid(tr('editor.aTieCanOnlyConnectTwo'))
+    if (open >= 0 && midi === null) throw invalid(tr('editor.aSlurCanTContainRests'))
     const note: Draft = { midi, length, spelling }
     if (tie !== undefined) note.tieIn = true
     if (open >= 0) note.slur = open === out.length ? '连奏起' : '连奏'
     out.push(note)
     tie = undefined
   }
-  if (tie !== undefined) throw new NumberInputError(s, tie, tie + 1, '延音线后需要一个同音。')
-  if (open >= 0) throw new NumberInputError(s, openAt, openAt + 1, '圆滑线缺少右括号。')
-  if (!out.length) throw Error('请输入 1～2500 个音符。')
+  if (tie !== undefined) throw new NumberInputError(s, tie, tie + 1, tr('editor.aTieMustLeadToA'))
+  if (open >= 0)
+    throw new NumberInputError(s, openAt, openAt + 1, tr('editor.missingClosingParenthesisForASlur'))
+  if (!out.length) throw Error(tr('editor.enter12500Notes'))
   return out
 }
 export function pdfNumbers(text: string) {
@@ -241,21 +251,23 @@ export function layout(draft: Draft[], width: number, shift: number, fifths = 0)
     !Number.isInteger(shift) ||
     Math.abs(shift) > 24
   )
-    throw Error('请检查拍号与移调。')
+    throw Error(tr('editor.checkTheTimeSignatureAndTransposition'))
   const result: Step[] = []
   let time = 0
   for (const d of draft) {
     const midi = d.midi === null ? null : d.midi + shift
     if (midi !== null && (!Number.isInteger(midi) || midi < 0 || midi > 127))
-      throw Error('移调后超出 MIDI 范围。')
+      throw Error(tr('editor.transpositionExceedsTheMidiRange'))
     const duration = Math.round(d.length * 960)
     let rest = duration,
       markIndex = 0,
       tieIn = false
-    if (!Number.isFinite(rest) || rest < 1 || rest > 256 * 960) throw Error('无效时值')
+    if (!Number.isFinite(rest) || rest < 1 || rest > 256 * 960)
+      throw Error(tr('editor.invalidDuration'))
     if (d.tieIn) {
       const previous = result.at(-1)
-      if (!previous || !samePitches(previous, d, shift)) throw Error('请检查延音线两端的音高。')
+      if (!previous || !samePitches(previous, d, shift))
+        throw Error(tr('editor.checkThatTheTiedNotesHave'))
       previous.tieOut = tieIn = true
     }
     while (rest > 0) {
@@ -272,7 +284,7 @@ export function layout(draft: Draft[], width: number, shift: number, fifths = 0)
         tieOut = midi !== null && ticks < rest
       const move = (v: number) => {
         if (!Number.isInteger(v) || v + shift < 0 || v + shift > 127)
-          throw Error('附加音超出 MIDI 范围')
+          throw Error(tr('editor.extraNoteOutsideTheMidiRange'))
         return v + shift
       }
       result.push({
@@ -314,8 +326,7 @@ export function layout(draft: Draft[], width: number, shift: number, fifths = 0)
         tieOut,
         slur: fragmentSlur(d.slur ?? '', elapsed > 0, ticks < rest),
       })
-      if (result.length > 5000)
-        throw Error('第 ' + result.at(-1)!.bar + ' 小节已超出 5000 个排谱事件，请拆成两份。')
+      if (result.length > 5000) throw Error(tr('editor.eventLimit', { v0: result.at(-1)!.bar }))
       time += ticks
       rest -= ticks
       tieIn = tieOut
@@ -324,10 +335,10 @@ export function layout(draft: Draft[], width: number, shift: number, fifths = 0)
   let triplet = 0
   for (const s of result) {
     if (triplet && (!s.offset || s.tuplet !== 3))
-      throw Error('请检查第 ' + s.bar + ' 小节的三连音分组，避免在组内换小节。')
+      throw Error(tr('editor.tripletAcrossBar', { v0: s.bar }))
     if (s.tuplet === 3) triplet = (triplet + 1) % 3
   }
-  if (triplet) throw Error('第 ' + result.at(-1)!.bar + ' 小节三连音分组不完整。')
+  if (triplet) throw Error(tr('editor.incompleteTriplet', { v0: result.at(-1)!.bar }))
   return result
 }
 export function toXml(steps: Step[], bpm: number) {

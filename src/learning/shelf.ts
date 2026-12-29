@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { ref } from 'vue'
 import { validEarReview, type EarReview } from './earReview'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
@@ -44,7 +45,7 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   const conn = await open()
   return new Promise<T>((resolve, reject) => {
     const t = conn.transaction('items', mode)
-    t.onabort = () => reject(t.error ?? Error('本地存储不可用'))
+    t.onabort = () => reject(t.error ?? Error(tr('shelf.localStorageUnavailable')))
     try {
       const req = run(t.objectStore('items'))
       t.oncomplete = () => {
@@ -72,8 +73,10 @@ export async function getItem<T extends Item>(id: string): Promise<T | undefined
   return tx('readonly', (s) => s.get(id))
 }
 function writable(item: Item) {
-  if (item.kind === 'practiceReview' && !validPracticeReview(item)) throw Error('评分记录无效')
-  if (item.kind === 'earReview' && !validEarReview(item)) throw Error('练耳记录无效')
+  if (item.kind === 'practiceReview' && !validPracticeReview(item))
+    throw Error(tr('shelf.invalidScoreRecord'))
+  if (item.kind === 'earReview' && !validEarReview(item))
+    throw Error(tr('shelf.invalidEarTrainingRecord'))
   return canStore(item.kind)
 }
 export async function put(item: Item) {

@@ -1,0 +1,151 @@
+/* Longer control labels need space without changing the score's measured rows. */
+:root:lang(en) .shell .searchLaunch kbd {
+  white-space: nowrap;
+}
+:root:lang(en) .shell .instrument .notes {
+  grid-template-columns: 8.2% repeat(12, minmax(0, 1fr));
+}
+:root:lang(en) .gallery span {
+  gap: 4px;
+  line-height: 1.25;
+}
+:root:lang(en) .gallery .follow small {
+  line-height: 1.25;
+  height: auto;
+}
+:root:lang(en) .repertoire-card .grade {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+:root:lang(en) .repertoire-card .heading {
+  padding-right: 86px;
+  gap: 6px;
+}
+:root:lang(en) .repertoire-card .heading .skill {
+  font-size: 12px;
+}
+:root:lang(en) .repertoire-card b {
+  font-size: 16px;
+}
+:root:lang(en) .score .score-head .object-picker {
+  width: 109px;
+}
+:root:lang(en) .score .score-head .practice-mode > * {
+  width: 122px;
+}
+:root:lang(en) .score .score-head .bookmark-actions .store {
+  font-size: 12px;
+  gap: 3px;
+}
+:root:lang(en) .score .transport-aux .demo {
+  width: 90px;
+}
+:root:lang(en) .score .mix .backing {
+  width: 84px;
+}
+:root:lang(en) .score .transport .start {
+  font-size: 12px;
+  gap: 3px;
+}
+:root:lang(en) .range-row button {
+  font-size: 12px;
+  gap: 2px;
+}
+:root:lang(en) .score .notation-parts label {
+  font-size: 12px;
+  gap: 4px;
+  padding-inline: 6px;
+}
+@container sheetreader (max-width: 930px) {
+  :root:lang(en) .score .notation :is(.mode, .locate) {
+    font-size: 0;
+    gap: 0;
+    flex-shrink: 0;
+  }
+  :root:lang(en) .score .notation .notation-parts label {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+}
+@container stand (max-width: 1110px) {
+  :root:lang(en) .score .transport-aux .demo {
+    width: 40px;
+  }
+  :root:lang(en) .score .transport-aux .demo svg {
+    display: block;
+  }
+  :root:lang(en) .score .transport-aux .demo span {
+    display: none;
+  }
+  :root:lang(en) .score .mix :is(.guide-sound, .backing) {
+    width: 58px;
+    font-size: 12px;
+  }
+  :root:lang(en) .score .mix button svg {
+    display: none;
+  }
+}
+@container stand (max-width: 930px) {
+  :root:lang(en) .score .score-head .preview-notice {
+    display: none;
+  }
+  :root:lang(en) .score .score-head .bookmark-actions {
+    grid-template-columns: 32px 25px;
+  }
+  :root:lang(en) .score .score-head .bookmark-actions .store svg {
+    display: inline;
+  }
+  :root:lang(en) .score .score-head .bookmark-actions .store span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+  :root:lang(en) .score .score-head :is(.object-picker, .practice-mode select) {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  :root:lang(en) .score .score-head .object-picker {
+    width: 94px;
+  }
+  :root:lang(en) .score .score-head .practice-mode select {
+    width: 107px;
+  }
+  :root:lang(en) .score .mix .guide-sound {
+    width: 46px;
+  }
+  :root:lang(en) .score .mix .backing {
+    width: 56px;
+  }
+  :root:lang(en) .score .transport-aux .demo {
+    width: 32px;
+  }
+  :root:lang(en) .score .transport .start {
+    flex-basis: 102px;
+  }
+}
+@container stand (max-width: 800px) {
+  :root:lang(en) .score .transport .speed-slider {
+    min-width: 24px;
+  }
+  :root:lang(en) .score .transport .mix button {
+    width: 33px;
+  }
+  :root:lang(en) .score .transport .mix button svg {
+    display: block;
+  }
+  :root:lang(en) .score .transport .mix button span {
+    display: none;
+  }
+  :root:lang(en) .score .input-actions .mic-choice {
+    font-size: 12px;
+    gap: 3px;
+  }
+}
+
+:root:lang(en) .score .hole-number {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  gap: 2px;
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Keyboard as KeyIcon } from '@lucide/vue'
 import { useAudio } from '../audio'
@@ -75,8 +76,11 @@ const description = computed(() => {
   const midi = target.value
   if (outside.value) {
     return instrument.value === 'guitar'
-      ? '当前指板未覆盖这个音'
-      : label(midi) + ' 超出' + instrumentNames[instrument.value] + '音域'
+      ? tr('compositionPiano.thisNoteIsOutsideTheCurrent')
+      : tr('compositionPiano.outOfRange', {
+          v0: label(midi),
+          v1: uiLabel(instrumentNames[instrument.value]),
+        })
   }
   if (instrument.value === 'piano') {
     const { low, high } = pianoWindow(base.value)
@@ -87,12 +91,17 @@ const description = computed(() => {
       .flat()
       .filter((f) => f.midi === midi)
     const p = picked.value?.fret ?? matches.find((f) => f.string === stringNo.value) ?? matches[0]
-    return p ? p.string + ' 弦 · ' + p.fret + ' 品 · ' + label(midi) : '第 ' + stringNo.value + ' 弦'
+    return p
+      ? tr('compositionGuitar.fretTitle', { v0: p.string, v1: p.fret, v2: label(midi) })
+      : tr('compositionGuitar.stringNumber', { v0: stringNo.value })
   }
   const reed = selectedReed.value
-  if (reed) return reedText(reed) + (props.harmonicaShift ? ' · 实奏 ' : ' · ') + label(midi)
+  if (reed)
+    return (
+      reedText(reed) + (props.harmonicaShift ? tr('compositionActions.sounding') : ' · ') + label(midi)
+    )
   if (mapped.value && navigation.value) return reedText({ ...navigation.value, slide: slideOn.value })
-  return '半音阶 · 末孔推吸 ' + (props.topD ? 'D7' : 'C7')
+  return tr('compositionPiano.chromaticLastHoleSlideInDraw') + (props.topD ? 'D7' : 'C7')
 })
 
 const audio = useAudio()
@@ -301,12 +310,17 @@ defineExpose({ reset, preview, keydown, mapped, collapsed })
   <section
     class="composition-piano"
     :class="{ collapsed }"
-    :aria-label="instrumentNames[instrument] + (writing ? '写入' : '试弹')"
+    :aria-label="
+      tr('compositionPiano.inputMode', {
+        v0: uiLabel(instrumentNames[instrument]),
+        v1: writing ? tr('composer.insert') : tr('composer.try'),
+      })
+    "
     tabindex="-1"
     @mousedown="focusPanel"
   >
     <div class="piano-head">
-      <div class="instrument-tabs" role="group" aria-label="创作乐器">
+      <div class="instrument-tabs" role="group" :aria-label="tr('compositionPiano.editorInstrument')">
         <button
           v-for="(name, id) in instrumentNames"
           :key="id"
@@ -314,7 +328,7 @@ defineExpose({ reset, preview, keydown, mapped, collapsed })
           :disabled="disabled"
           @click="choose(id)"
         >
-          {{ name }}
+          {{ uiLabel(name) }}
         </button>
       </div>
       <span :title="description">{{ description }}</span>
@@ -324,42 +338,49 @@ defineExpose({ reset, preview, keydown, mapped, collapsed })
         :disabled="disabled"
         @click="emit('transpose')"
       >
-        查看移调
+        {{ tr('compositionPiano.viewTransposition') }}
       </button>
       <div class="piano-actions">
         <template v-if="!collapsed">
           <select
             v-if="instrument === 'guitar'"
             :value="tuning"
-            aria-label="吉他调弦"
+            :aria-label="tr('compositionPiano.guitarTuning')"
             :disabled="disabled"
             @change="tune"
           >
-            <option value="standard">标准调弦</option>
+            <option value="standard">{{ tr('compositionPiano.standardTuning') }}</option>
             <option value="dropD">Drop D</option>
             <option value="openG">Open G</option>
           </select>
-          <div v-if="instrument === 'harmonica'" class="slide" role="group" aria-label="口琴推键">
+          <div
+            v-if="instrument === 'harmonica'"
+            class="slide"
+            role="group"
+            :aria-label="tr('compositionPiano.harmonicaSlide')"
+          >
             <button
               v-for="state in [false, true]"
               :key="Number(state)"
               :aria-pressed="slideOn === state"
               :disabled="disabled"
-              :title="mapped ? 'S 切换推键，按住 Shift 临时按下' : undefined"
+              :title="mapped ? tr('compositionPiano.pressSToToggleTheSlide') : undefined"
               :aria-keyshortcuts="mapped && slideOn !== state ? 'S' : undefined"
               @click="slide = state"
             >
-              {{ state ? '按下推键' : '松开推键' }}
+              {{ state ? tr('compositionPiano.pressSlide') : tr('compositionPiano.releaseSlide') }}
               <kbd v-if="mapped && state" aria-hidden="true">S</kbd>
             </button>
           </div>
           <button :disabled="disabled" :aria-pressed="mapped" @click="toggleKeys">
-            <KeyIcon :size="16" />电脑键盘
+            <KeyIcon :size="16" />{{ tr('compositionPiano.computerKeyboard') }}
           </button>
         </template>
         <button :aria-expanded="!collapsed" @click="togglePanel">
           <component :is="collapsed ? ChevronUp : ChevronDown" :size="15" />
-          {{ collapsed ? '展开乐器' : '收起乐器' }}
+          {{
+            collapsed ? tr('compositionPiano.showInstrument') : tr('compositionPiano.hideInstrument')
+          }}
         </button>
       </div>
     </div>
@@ -386,8 +407,8 @@ defineExpose({ reset, preview, keydown, mapped, collapsed })
     />
     <div v-show="!collapsed && instrument === 'piano'" class="keybed">
       <button
-        aria-label="低八度"
-        :title="mapped ? '低八度 · −' : '低八度'"
+        :aria-label="tr('compositionPiano.octaveDown')"
+        :title="mapped ? tr('compositionPiano.octaveDown2') : tr('compositionPiano.octaveDown')"
         :aria-keyshortcuts="mapped ? '-' : undefined"
         :disabled="disabled || base <= firstPianoBase"
         @click="shift(-1)"
@@ -404,8 +425,8 @@ defineExpose({ reset, preview, keydown, mapped, collapsed })
         @select="playKey({ midi: $event })"
       />
       <button
-        aria-label="高八度"
-        :title="mapped ? '高八度 · =' : '高八度'"
+        :aria-label="tr('compositionPiano.octaveUp')"
+        :title="mapped ? tr('compositionPiano.octaveUp2') : tr('compositionPiano.octaveUp')"
         :aria-keyshortcuts="mapped ? '=' : undefined"
         :disabled="disabled || base >= lastPianoBase"
         @click="shift(1)"
@@ -440,11 +461,21 @@ defineExpose({ reset, preview, keydown, mapped, collapsed })
 }
 .piano-head {
   padding: 0 10px;
-  height: 35px;
+  min-height: 35px;
   border-bottom: 1px solid var(--line);
 }
 .instrument-tabs {
   gap: 4px;
+}
+@media (max-width: 1160px) {
+  .piano-head:lang(en) :is(button, select) {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .piano-head:lang(en),
+  .piano-head:lang(en) .piano-actions {
+    gap: 4px;
+  }
 }
 .instrument-tabs button {
   line-height: 32px;

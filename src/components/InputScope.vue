@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { InputProbe } from '../capture/health'
 import { ref, shallowRef, watch } from 'vue'
 import { liveBlock } from '../audio'
@@ -22,9 +23,9 @@ watch(liveBlock, (v) => {
 </script>
 <template>
   <details class="inputScope" @toggle="open = ($event.target as HTMLDetailsElement).open">
-    <summary>输入诊断 · 波形与频谱</summary>
+    <summary>{{ tr('inputScope.inputDiagnosticsWaveformAndSpectrum') }}</summary>
     <template v-if="data">
-      <svg viewBox="0 0 480 70" aria-label="实时波形与 0 至 8 kHz 频谱">
+      <svg viewBox="0 0 480 70" :aria-label="tr('inputScope.liveWaveformAnd08Khz')">
         <path d="M0 35H200" stroke="#456078" />
         <polyline
           fill="none"
@@ -46,8 +47,15 @@ watch(liveBlock, (v) => {
         />
       </svg>
       <div>
-        {{ data.rate / 1000 }} kHz · 底噪 {{ data.floor ?? '—' }} dBFS · 估计信噪比
-        {{ data.snr ?? '—' }} dB · {{ data.tip }} <button class="link" @click="reset">重测底噪</button>
+        {{
+          tr('inputScope.khzNoiseFloorDbfsEstimatedSnr', {
+            v0: data.rate / 1000,
+            v1: data.floor ?? '—',
+            v2: data.snr ?? '—',
+            v3: data.tip,
+          })
+        }}
+        <button class="link" @click="reset">{{ tr('inputScope.remeasureNoiseFloor') }}</button>
       </div>
     </template>
   </details>

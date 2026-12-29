@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { BookOpen, Copy, Eye, PenLine, X } from '@lucide/vue'
 import type { Sheet } from '../learning/scoreFiles'
+import { scoreTitle } from '../learning/repertoire'
 import { defaultIntroduction } from '../learning/scoreIntroduction'
 import { describeFigure, figuresFor, writtenLength } from '../learning/notation'
 import { paperRows } from '../learning/paperRows'
@@ -11,6 +13,7 @@ const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 const props = defineProps<{ sheet: Sheet; local: boolean }>()
 const emit = defineEmits<{ close: []; open: []; edit: []; compose: []; introduce: [] }>()
 const introduction = computed(() => props.sheet.introduction || defaultIntroduction(props.sheet))
+const title = computed(() => scoreTitle(props.sheet))
 const dialog = ref<HTMLDialogElement>()
 const paper = ref<HTMLElement>()
 const width = ref(0)
@@ -36,14 +39,19 @@ const excerpt = computed(() => {
   const part = steps.slice(0, end || clip)
   const first = part[0]?.bar
   const last = part.at(-1)?.bar
-  const range = first === last ? first : first + '–' + last
+  const range =
+    first === last
+      ? tr('recorder.bar', { v0: first })
+      : tr('scoreQuickLook.barRange', { v0: first, v1: last })
   const figures = figuresFor(part, 0, part.length, props.sheet.tonicOctave)
   const notes = part.map((step, i) => {
-    const bar = step.offset === 0 ? '第 ' + step.bar + ' 小节，' : ''
-    const note = step.midi === null ? '休止' : describeFigure(figures[i])
-    return bar + note + '，' + writtenLength(step.length) + ' 个四分音符'
+    const note = tr('scoreQuickLook.note', {
+      v0: step.midi === null ? tr('common.rest') : describeFigure(figures[i]),
+      v1: writtenLength(step.length),
+    })
+    return step.offset === 0 ? tr('scoreQuickLook.barOpening', { v0: step.bar, v1: note }) : note
   })
-  return { part, notes, label: '第 ' + range + ' 小节' + (end ? '' : '（节选）') }
+  return { part, notes, label: range + (end ? '' : tr('scoreQuickLook.excerpt')) }
 })
 const rows = computed(() => {
   if (!width.value) return []
@@ -51,7 +59,9 @@ const rows = computed(() => {
   return paperRows(part, width.value, lines).map(({ start, end }) => ({
     start,
     steps: part.slice(start, end + 1),
-    label: excerpt.value.notes.slice(start, end + 1).join('。'),
+    label: excerpt.value.notes
+      .slice(start, end + 1)
+      .reduce((v0, v1) => tr('scoreQuickLook.noteSequence', { v0, v1 })),
   }))
 })
 
@@ -93,18 +103,22 @@ function shortcut(event: KeyboardEvent) {
     <div class="preview-body">
       <div class="preview-title">
         <div>
-          <small id="quick-look-label"><Eye :size="16" />快速预览</small>
-          <h2 id="quick-look-title" :title="sheet.name">{{ sheet.name }}</h2>
+          <small id="quick-look-label"><Eye :size="16" />{{ tr('scoreQuickLook.quickLook') }}</small>
+          <h2 id="quick-look-title" :title="title">{{ title }}</h2>
         </div>
-        <button class="close-preview" aria-label="关闭快速预览" @click="emit('close')">
+        <button
+          class="close-preview"
+          :aria-label="tr('scoreQuickLook.closeQuickLook')"
+          @click="emit('close')"
+        >
           <X :size="18" aria-hidden="true" />
         </button>
       </div>
       <div class="preview-intro">
         <div>
-          <h3>曲谱介绍</h3>
+          <h3>{{ tr('introductionField.scoreDescription') }}</h3>
           <button aria-haspopup="dialog" @click="emit('introduce')">
-            <PenLine :size="14" />编辑介绍
+            <PenLine :size="14" />{{ tr('composer.editDescription') }}
           </button>
         </div>
         <p class="score-introduction">{{ introduction }}</p>
@@ -113,7 +127,7 @@ function shortcut(event: KeyboardEvent) {
         ref="paper"
         class="quick-look-paper"
         role="region"
-        :aria-label="excerpt.label + ' · 五线谱与简谱'"
+        :aria-label="excerpt.label + tr('scoreQuickLook.staffAndNumberedNotation')"
         tabindex="0"
         autofocus
       >
@@ -135,13 +149,18 @@ function shortcut(event: KeyboardEvent) {
       </div>
       <div class="preview-actions">
         <span>{{ excerpt.label }} · {{ sheet.bpm }} BPM</span>
-        <small><kbd>空格</kbd>关闭 <kbd>回车</kbd>打开</small>
-        <button v-if="local" class="link" @click="emit('edit')"><PenLine :size="16" />编辑曲谱</button>
+        <small
+          ><kbd>{{ tr('metronomeTool.space') }}</kbd>{{ tr('common.close') }}
+          <kbd>{{ tr('commandCenter.enter') }}</kbd>{{ tr('commandCenter.open') }}</small
+        >
+        <button v-if="local" class="link" @click="emit('edit')">
+          <PenLine :size="16" />{{ tr('scoreLibrary.editScore2') }}
+        </button>
         <button class="link" aria-haspopup="dialog" @click="emit('compose')">
-          <Copy :size="16" />另存副本
+          <Copy :size="16" />{{ tr('composer.saveACopy') }}
         </button>
         <button class="primary" @click="emit('open')">
-          <BookOpen :size="16" aria-hidden="true" />打开曲谱
+          <BookOpen :size="16" aria-hidden="true" />{{ tr('common.openScore') }}
         </button>
       </div>
     </div>

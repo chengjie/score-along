@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel, locale } from './i18n'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import {
   defineAsyncComponent,
@@ -91,11 +92,11 @@ const compositionDraftId = ref<string>()
 const compositionPractice = shallowRef<Partial<ScoreSpan>>()
 const current = computed(() =>
   page.value === 'compose'
-    ? '曲谱编辑器'
+    ? tr('navigation.editor')
     : page.value === 'record'
-      ? '录音回放'
+      ? tr('navigation.recordings')
       : page.value === 'capture'
-        ? '音色采集'
+        ? tr('navigation.capture')
         : menus.find((m) => m.id === page.value)!.name,
 )
 const active = computed(() =>
@@ -549,7 +550,7 @@ onMounted(async () => {
     }
   } catch (e) {
     if (checkingLaunch) await invoke('mounted', { failure: phase + ' ' + String(e) })
-    else problem.value = '无法完成启动检查，请重新打开应用。'
+    else problem.value = tr('app.startupCheckFailedReopenTheApp')
   } finally {
     clearTimeout(deadline)
   }
@@ -563,7 +564,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="installing" role="status" class="updating">正在验证并安装本地更新，请稍候…</div>
+  <div v-if="installing" role="status" class="updating">
+    {{ tr('app.verifyingAndInstallingTheLocalUpdate') }}
+  </div>
   <LeaveDialog
     v-if="pendingLeave"
     :warning="pendingLeave.warning"
@@ -591,56 +594,74 @@ onBeforeUnmount(() => {
   >
     <aside>
       <div class="mast" data-tauri-drag-region="deep">
-        <button class="fold" @click="folded = true" title="收起侧栏" aria-label="收起侧栏">
+        <button
+          class="fold"
+          @click="folded = true"
+          :title="tr('app.collapseSidebar')"
+          :aria-label="tr('app.collapseSidebar')"
+        >
           <PanelLeft :size="17" />
         </button>
-        <div class="brand" title="ScoreAlong · 循谱">
+        <div class="brand" :title="tr('app.brand')">
           <img class="brand-icon" src="/mark.svg" alt="" draggable="false" />
-          <span class="brand-name">ScoreAlong<small>循谱</small></span>
+          <span class="brand-name"
+            >ScoreAlong<small v-if="locale !== 'en'">{{ tr('app.scorealong') }}</small></span
+          >
         </div>
       </div>
-      <button class="searchLaunch" @click="overlay = 'search'" title="全局搜索">
-        <Search :size="15" />搜索曲谱<kbd>⌘ K</kbd>
+      <button class="searchLaunch" @click="overlay = 'search'" :title="tr('app.searchEverywhere')">
+        <Search :size="15" />{{ tr('app.quickSearch') }}<kbd>⌘ K</kbd>
       </button>
 
-      <nav aria-label="工作区">
+      <nav :aria-label="tr('app.workspace')">
         <template v-for="(m, i) in navigation" :key="m.id">
-          <span v-if="i === 0 || i === 3" class="nav-label">{{ i ? '音乐工具' : '练习空间' }}</span>
+          <span v-if="i === 0 || i === 3" class="nav-label">{{
+            i ? tr('common.musicTools') : tr('app.practiceSpace')
+          }}</span>
           <button
             :aria-current="m.id === active ? 'page' : undefined"
             :class="{ active: m.id === active }"
             @click="visit(m.id)"
           >
-            <component :is="m.icon" />{{ m.name }}
+            <component :is="m.icon" />{{ uiLabel(m.name) }}
           </button>
         </template>
         <button
-          aria-label="独立节拍器"
+          :aria-label="tr('app.standaloneMetronome')"
           aria-haspopup="dialog"
           :aria-expanded="metronome === 'panel'"
           @click="showMetronome"
         >
-          <Metronome />节拍器
+          <Metronome />{{ tr('common.metronome') }}
         </button>
       </nav>
       <div class="spacer"></div>
       <div class="dock">
         <button
-          :title="night ? '切换浅色' : '切换深色'"
-          :aria-label="night ? '切换浅色' : '切换深色'"
+          :title="night ? tr('app.switchToLightMode') : tr('app.switchToDarkMode')"
+          :aria-label="night ? tr('app.switchToLightMode') : tr('app.switchToDarkMode')"
           @click="night = !night"
         >
           <Sun v-if="night" /><Moon v-else />
         </button>
-        <button title="沉浸练习 ⌘⇧F" aria-label="沉浸练习" @click="immersive = true">
+        <button
+          :title="tr('app.focusModeF')"
+          :aria-label="tr('app.focusMode')"
+          @click="immersive = true"
+        >
           <Maximize2 />
         </button>
-        <button title="使用指南 ?" aria-label="使用指南" @click="overlay = 'help'">
+        <button
+          :title="tr('app.userGuide')"
+          :aria-label="tr('app.userGuide2')"
+          @click="overlay = 'help'"
+        >
           <CircleHelp />
         </button>
       </div>
       <button class="settings" :class="{ active: active === 'settings' }" @click="visit('settings')">
-        <MixerSliders />偏好设置<small v-if="feed?.version">有更新</small>
+        <MixerSliders />{{ tr('navigation.settings')
+        }}<small v-if="feed?.version">{{ tr('app.updateAvailable') }}</small>
       </button>
     </aside>
     <main>
@@ -650,8 +671,8 @@ onBeforeUnmount(() => {
             v-if="folded && !immersive"
             class="fold"
             @click="folded = false"
-            title="展开侧栏"
-            aria-label="展开侧栏"
+            :title="tr('app.expandSidebar')"
+            :aria-label="tr('app.expandSidebar')"
           >
             <PanelLeft :size="18" />
           </button>
@@ -661,11 +682,13 @@ onBeforeUnmount(() => {
             class="link"
             @click="visit(page === 'capture' ? 'settings' : 'score')"
           >
-            <ArrowLeft :size="16" />{{ page === 'capture' ? '返回设置' : '返回演奏' }}
+            <ArrowLeft :size="16" />{{
+              page === 'capture' ? tr('app.backToPreferences') : tr('app.backToPractice')
+            }}
           </button>
-          <h1 tabindex="-1">{{ current }}</h1>
+          <h1 tabindex="-1">{{ uiLabel(current) }}</h1>
           <button class="link" v-if="immersive" @click="immersive = false">
-            <Minimize2 :size="17" />退出沉浸
+            <Minimize2 :size="17" />{{ tr('app.exitFocusMode') }}
           </button>
         </div>
 
@@ -679,23 +702,27 @@ onBeforeUnmount(() => {
             <button class="standard" @click="visit('settings')">A4 = {{ a4 }} Hz</button>
             <button class="mic" :class="{ live: mic }" @click="mic || pending ? stop() : start()">
               <component :is="mic ? Mic : MicOff" :size="17" />{{
-                pending ? '取消连接' : mic ? '关闭麦克风' : '开启麦克风'
+                pending
+                  ? tr('app.cancelConnection')
+                  : mic
+                    ? tr('app.turnOffMicrophone')
+                    : tr('app.turnOnMicrophone')
               }}
             </button>
           </template>
         </div>
         <button v-if="page === 'settings'" class="link" @click="visit('capture')">
-          <AudioWaveform :size="16" />音色采集
+          <AudioWaveform :size="16" />{{ tr('navigation.capture') }}
         </button>
         <div v-if="atDesk" id="score-actions" />
         <div v-if="page === 'ear'" id="ear-actions" />
       </header>
       <div v-if="problem" class="warning" role="alert">
-        {{ problem }}
+        {{ uiLabel(problem) }}
         <button v-if="!mic && !pending && page === 'play'" class="link" @click="start()">
-          重新连接输入
+          {{ tr('app.reconnectInput') }}
         </button>
-        <button aria-label="关闭提示" @click="problem = ''"><X /></button>
+        <button :aria-label="tr('app.dismiss')" @click="problem = ''"><X /></button>
       </div>
       <template v-if="page === 'play'">
         <InstrumentView
@@ -737,12 +764,14 @@ onBeforeUnmount(() => {
           @atlas="showAtlas(target, instrument)"
         />
         <div v-if="!instrument && keyboardEnabled" class="hints">
-          <span><kbd>Shift</kbd> 按住推键</span>
-          <span><kbd>←</kbd><kbd>→</kbd> 换孔</span><span><kbd>↑</kbd><kbd>↓</kbd> 吹吸</span
-          ><span><kbd>S</kbd> 锁定推键</span><span><kbd>Space</kbd> 试听</span>
+          <span><kbd>Shift</kbd> {{ tr('app.holdSlide') }}</span>
+          <span><kbd>←</kbd><kbd>→</kbd> {{ tr('app.changeHole') }}</span
+          ><span><kbd>↑</kbd><kbd>↓</kbd> {{ tr('app.blowDraw') }}</span
+          ><span><kbd>S</kbd> {{ tr('app.lockSlide') }}</span
+          ><span><kbd>Space</kbd> {{ tr('common.preview') }}</span>
         </div>
         <div class="routes" v-if="!instrument && routes.length > 1">
-          <span>同音指法</span
+          <span>{{ tr('app.alternateFingerings') }}</span
           ><button
             v-for="r in routes"
             :key="reedText(r)"
@@ -778,10 +807,20 @@ onBeforeUnmount(() => {
         @back="visit(composeFrom)"
         @practice="openSheet"
       >
-        <button v-if="folded && !immersive" class="fold" @click="folded = false" aria-label="展开侧栏">
+        <button
+          v-if="folded && !immersive"
+          class="fold"
+          @click="folded = false"
+          :aria-label="tr('app.expandSidebar')"
+        >
           <PanelLeft :size="17" />
         </button>
-        <button v-if="immersive" class="link" @click="immersive = false" aria-label="退出沉浸">
+        <button
+          v-if="immersive"
+          class="link"
+          @click="immersive = false"
+          :aria-label="tr('app.exitFocusMode')"
+        >
           <Minimize2 :size="17" />
         </button>
       </Composer>
@@ -813,8 +852,8 @@ onBeforeUnmount(() => {
             v-if="folded && !immersive"
             class="fold"
             @click="folded = false"
-            aria-label="展开侧栏"
-            title="展开侧栏"
+            :aria-label="tr('app.expandSidebar')"
+            :title="tr('app.expandSidebar')"
           >
             <PanelLeft :size="17" />
           </button>
@@ -822,8 +861,8 @@ onBeforeUnmount(() => {
             v-if="immersive"
             class="link"
             @click="immersive = false"
-            aria-label="退出沉浸"
-            title="退出沉浸"
+            :aria-label="tr('app.exitFocusMode')"
+            :title="tr('app.exitFocusMode')"
           >
             <Minimize2 :size="17" />
           </button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { Minus, Plus } from '@lucide/vue'
 import { practiceTempo } from '../learning/coach'
 
@@ -15,7 +16,11 @@ function change(e: Event) {
 
 <template>
   <div class="tempo" :class="{ compact }">
-    <button :disabled="bpm <= 30" aria-label="减慢 1 BPM" @click="emit('change', bpm - 1)">
+    <button
+      :disabled="bpm <= 30"
+      :aria-label="tr('metronomeTempo.decreaseBy1Bpm')"
+      @click="emit('change', bpm - 1)"
+    >
       <Minus :size="compact ? 16 : 20" />
     </button>
     <label>
@@ -25,7 +30,7 @@ function change(e: Event) {
         min="30"
         max="200"
         step="1"
-        aria-label="速度，单位 BPM"
+        :aria-label="tr('metronomeTempo.tempoInBpm')"
         :class="{ short: bpm < 100 }"
         @focus="($event.target as HTMLInputElement).select()"
         @keydown.enter="($event.target as HTMLInputElement).blur()"
@@ -46,7 +51,11 @@ function change(e: Event) {
         >BPM</span
       >
     </label>
-    <button :disabled="bpm >= 200" aria-label="加快 1 BPM" @click="emit('change', bpm + 1)">
+    <button
+      :disabled="bpm >= 200"
+      :aria-label="tr('metronomeTempo.increaseBy1Bpm')"
+      @click="emit('change', bpm + 1)"
+    >
       <Plus :size="compact ? 16 : 20" />
     </button>
   </div>

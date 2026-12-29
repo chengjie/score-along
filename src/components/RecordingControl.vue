@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { Pause, Play, Square } from '@lucide/vue'
 import type { PracticeRecordingState } from '../learning/usePracticeRecording'
@@ -19,11 +20,17 @@ defineEmits<{ toggle: [] }>()
 const checked = computed(() =>
   props.idle ? props.armed : props.recording.active ? !props.recording.paused : props.recording.enabled,
 )
-const label = computed(() => (props.idle ? (props.label ?? '录下本次练习') : '继续时录音'))
+const label = computed(() =>
+  props.idle
+    ? (props.label ?? tr('recordingControl.recordThisSession'))
+    : tr('recordingControl.recordOnResume'),
+)
 const action = computed(() => {
-  if (props.recording.joining) return '取消连接'
-  if (!props.recording.active) return '开始录音'
-  return props.recording.paused ? '继续录音' : '暂停录音'
+  if (props.recording.joining) return tr('app.cancelConnection')
+  if (!props.recording.active) return tr('recordingControl.startRecording')
+  return props.recording.paused
+    ? tr('recordingControl.resumeRecording')
+    : tr('recordingControl.pauseRecording')
 })
 const live = computed(
   () =>
@@ -36,12 +43,14 @@ const live = computed(
     !props.countingIn,
 )
 const status = computed(() => {
-  if (props.recording.capped) return '已录满 10 分钟'
-  if (props.judging && !props.recording.active) return props.armed ? '连接麦克风…' : '仅评分'
-  if (props.recording.pending || props.recording.joining) return '连接麦克风…'
-  if (!props.recording.active) return '未录音'
-  if (props.recording.paused || !(props.playing || props.judging)) return '录音已暂停'
-  return props.countingIn ? '预备拍不录入' : '录音中'
+  if (props.recording.capped) return tr('recordingControl.label10MinuteLimitReached')
+  if (props.judging && !props.recording.active)
+    return props.armed ? tr('recordingControl.connectingMic') : tr('recordingControl.scoringOnly')
+  if (props.recording.pending || props.recording.joining) return tr('recordingControl.connectingMic')
+  if (!props.recording.active) return tr('recordingControl.notRecorded')
+  if (props.recording.paused || !(props.playing || props.judging))
+    return tr('recordingControl.recordingPaused')
+  return props.countingIn ? tr('recordingControl.countInExcluded') : tr('recorder.recording')
 })
 const timer = computed(() => {
   const t = Math.round(props.recording.elapsed * 10)
@@ -53,18 +62,22 @@ const timed = computed(
   () => props.recording.active && !props.recording.pending && !props.recording.joining,
 )
 const title = computed(() => {
-  if (props.disabled) return '此时无法录音'
+  if (props.disabled) return tr('recordingControl.recordingUnavailable')
   if (!props.idle) return label.value + ' · ' + status.value
-  if (props.scoring)
-    return '评分时同步录音，结束后点音符回听原声。只有点「保存到录音库」才会入库。关闭评分后保留当前的录音选择。'
+  if (props.scoring) return tr('recordingControl.recordWhileScoringThenClickNotes')
   return checked.value
-    ? '跟练时录音，建议戴耳机，结束后可手动保存'
-    : '勾选后从跟练开始录音，也可以在跟练中按 R 开始录音'
+    ? tr('recordingControl.recordWhilePracticingHeadphonesRecommendedSave')
+    : tr('recordingControl.selectToRecordFromTheStart')
 })
 </script>
 
 <template>
-  <div class="recording-control" role="group" aria-label="练习录音" :class="{ live, timed }">
+  <div
+    class="recording-control"
+    role="group"
+    :aria-label="tr('recordingControl.practiceRecording')"
+    :class="{ live, timed }"
+  >
     <label v-if="canArm" class="record-arm" :class="{ selected: checked }" :title="title">
       <input
         type="checkbox"
@@ -73,7 +86,16 @@ const title = computed(() => {
         :checked="checked"
         @change="$emit('toggle')"
       />
-      <span class="dot"></span>{{ idle ? (checked ? '待录音' : '录音') : checked ? '续录' : '不录' }}
+      <span class="dot"></span
+      >{{
+        idle
+          ? checked
+            ? tr('recordingControl.armed')
+            : tr('scoreTransport.record')
+          : checked
+            ? tr('recordingControl.resume')
+            : tr('recordingControl.off')
+      }}
     </label>
     <button
       v-else-if="!judging && !recording.pending"
@@ -82,32 +104,38 @@ const title = computed(() => {
       :aria-label="action"
       aria-keyshortcuts="R"
       :disabled="disabled"
-      :title="action + '（R），跟练继续 · ' + status"
+      :title="action + tr('recordingControl.rPracticeContinues') + status"
       @click="$emit('toggle')"
     >
-      <template v-if="recording.joining"><Square :size="13" />取消</template>
-      <template v-else-if="recording.capped">已录满</template>
+      <template v-if="recording.joining"><Square :size="13" />{{ tr('common.cancel') }}</template>
+      <template v-else-if="recording.capped">{{ tr('recordingControl.limitReached') }}</template>
       <template v-else-if="recording.active && !recording.paused">
-        <Pause :size="12" fill="currentColor" />{{ countingIn ? '预备' : '录音中' }}
+        <Pause :size="12" fill="currentColor" />{{
+          countingIn ? tr('countInSpotlight.ready') : tr('recorder.recording')
+        }}
       </template>
-      <template v-else-if="recording.active"><Play :size="12" />续录</template>
-      <template v-else><span class="dot"></span>录音</template>
+      <template v-else-if="recording.active"
+        ><Play :size="12" />{{ tr('recordingControl.resume') }}</template
+      >
+      <template v-else><span class="dot"></span>{{ tr('scoreTransport.record') }}</template>
     </button>
     <span v-else class="input-status" :title="status">
       {{
         recording.capped
-          ? '已录满'
+          ? tr('recordingControl.limitReached')
           : live
-            ? '录音中'
+            ? tr('recorder.recording')
             : timed
-              ? '预备'
+              ? tr('countInSpotlight.ready')
               : recording.pending || armed
-                ? '连接中'
-                : '仅评分'
+                ? tr('recorder.connecting')
+                : tr('recordingControl.scoringOnly')
       }}
     </span>
     <span v-if="!idle || judging" class="readout" role="status">{{ status }}</span>
-    <span v-if="timed" class="timer" role="timer" aria-label="已录时长">{{ timer }}</span>
+    <span v-if="timed" class="timer" role="timer" :aria-label="tr('recordingControl.recordedTime')">{{
+      timer
+    }}</span>
   </div>
 </template>
 <style scoped>

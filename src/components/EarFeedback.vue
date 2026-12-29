@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { label } from '../music'
 import { pianoLayout } from '../learning/piano'
 import { earLabel, earNotes, singleNote, type EarAnswer, type EarConfig } from '../learning/earTraining'
 
 const props = defineProps<{ config: EarConfig; answer: EarAnswer }>()
+function distance(value: number) {
+  const count = Math.abs(value)
+  return count === 1 ? tr('earFeedback.oneSemitone') : tr('earFeedback.distance', { v0: count })
+}
 const details = computed(() => {
   const { config: c, answer: a } = props
   const target = earNotes(c, a.root, a.answer).at(-1)!
@@ -14,30 +19,27 @@ const details = computed(() => {
   const chosen = earLabel(c, a.choice)
   const diff = target - a.root
   let explanation
-  if (c.mode === 'height')
+  if (c.mode === 'height') {
     explanation =
       diff === 0
-        ? '两个音一样高。'
-        : '第二个音比第一个音' + (diff > 0 ? '高' : '低') + ' ' + Math.abs(diff) + ' 个半音。'
-  else if (c.mode === 'interval')
-    explanation =
-      name +
-      '相隔 ' +
-      a.answer +
-      ' 个半音。' +
-      (correct ? '' : '你选的' + chosen + '相隔 ' + a.choice + ' 个半音。')
-  else if (correct)
-    explanation =
-      (singleNote(c) ? '' : '主音是 ' + label(a.root) + '，') + '目标音是 ' + label(target) + '。'
-  else
-    explanation =
-      '你选的 ' +
-      chosen +
-      ' 比 ' +
-      name +
-      (picked > target ? ' 高 ' : ' 低 ') +
-      Math.abs(picked - target) +
-      ' 个半音。'
+        ? tr('earFeedback.bothNotesHaveTheSamePitch')
+        : tr(diff > 0 ? 'earFeedback.higher' : 'earFeedback.lower', { v0: distance(diff) })
+  } else if (c.mode === 'interval') {
+    const interval = { v0: name, v1: distance(a.answer) }
+    explanation = correct
+      ? tr('earFeedback.interval', interval)
+      : tr('earFeedback.intervals', { ...interval, v2: chosen, v3: distance(a.choice) })
+  } else if (correct) {
+    explanation = singleNote(c)
+      ? tr('earFeedback.targetNote', { v0: label(target) })
+      : tr('earFeedback.tonicTarget', { v0: label(a.root), v1: label(target) })
+  } else {
+    explanation = tr(picked > target ? 'earFeedback.pickedHigher' : 'earFeedback.pickedLower', {
+      v0: chosen,
+      v1: name,
+      v2: distance(picked - target),
+    })
+  }
   const first = singleNote(c) ? target : a.root
   const low = Math.floor(Math.min(first, target, picked) / 12) * 12
   const high = Math.max(low + 12, Math.ceil(Math.max(first, target, picked) / 12) * 12)
@@ -56,7 +58,7 @@ const details = computed(() => {
   <div class="ear-feedback" role="status">
     <p>
       <strong :class="{ right: details.correct }">{{
-        details.correct ? '答对了' : '正确答案是 ' + details.name
+        details.correct ? tr('earFeedback.correct') : tr('earFeedback.theAnswerIs') + details.name
       }}</strong
       >{{ details.explanation }}
     </p>
@@ -78,7 +80,7 @@ const details = computed(() => {
             : key.midi === details.picked
               ? '×'
               : !singleNote(config) && key.midi === answer.root
-                ? '起'
+                ? tr('earFeedback.start')
                 : key.midi % 12 === 0
                   ? label(key.midi)
                   : ''
@@ -138,6 +140,7 @@ strong {
 .keys .root {
   background: #d6caff;
   color: #3d286f;
+  font-size: 10px;
 }
 .keys .target {
   background: #7ee0bf;

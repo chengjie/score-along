@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import PerformanceComment from './PerformanceComment.vue'
 import { critique } from '../learning/critique'
@@ -7,6 +8,7 @@ import type { NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
 import type { GradeMode } from '../learning/scoreModes'
 import {
   heardNote,
+  issueList,
   noteAdvice,
   noteComparison,
   noteDetails,
@@ -81,6 +83,7 @@ const emit = defineEmits<{
 const instrument = computed(() => props.instrument),
   running = ref(false),
   message = ref(''),
+  stepComplete = ref(false),
   elapsed = ref(0),
   located = ref<number | null>(null)
 const voice = computed(() => instrument.value === 'voice')
@@ -102,7 +105,12 @@ watch(
 )
 watch(freeOctave, (free) => emit('freeOctave', free), { immediate: true })
 const offsets = Array.from({ length: 25 }, (_, n) => n - 12)
-const shortRegister = { original: '原谱', lower: '低八度', higher: '高八度', free: '自由' }
+const shortRegister = computed(() => ({
+  original: tr('scoreJudge.original'),
+  lower: tr('compositionPiano.octaveDown'),
+  higher: tr('compositionPiano.octaveUp'),
+  free: tr('scoreJudge.free'),
+}))
 const offsetLabel = computed(() => (transpose.value > 0 ? '+' : '') + transpose.value)
 const period = computed(() => 60000 / props.bpm)
 const from = computed(() => props.sheet.steps[props.left].start)
@@ -161,7 +169,9 @@ const mode = computed(() => scoringSettings.value.mode),
 const smart = computed(() => mode.value === '智能提速')
 const streak = ref(0)
 const rampLabel = computed(() =>
-  streak.value === 3 && props.bpm === goal.value ? '已达到目标速度' : '连续达标 ' + streak.value + '/3',
+  streak.value === 3 && props.bpm === goal.value
+    ? tr('scoreJudge.targetTempoReached')
+    : tr('scoreJudge.streak') + streak.value + '/3',
 )
 const repair = computed(() => {
   const feedback = commentary.value
@@ -179,7 +189,11 @@ const selectedError = computed(() => {
   while (index > r.left && props.sheet.steps[index].tieIn) index--
   return r.notes[index - r.left]
 })
-const dimensions = { pitch: '音准', timing: '起音', duration: '时值' }
+const dimensions = computed(() => ({
+  pitch: tr('scoreJudge.pitch'),
+  timing: tr('practiceHistory.onset'),
+  duration: tr('practiceHistory.duration'),
+}))
 const breakdown = computed(() => {
   const r = result.value
   if (r && !commentary.value?.check) return scoreBreakdown(props.sheet.steps, r.notes)
@@ -208,7 +222,7 @@ const mistakes = computed(() => {
         bar: step.bar,
         beat: meter.at(step.start - steps[r.left].start).beat,
         played,
-        issues: note.issues.join('、'),
+        issues: issueList(note.issues),
         detail: noteComparison(steps, note, r.bpm, r.right, r.left),
         clip: scoreExcerpt(steps, note, r, props.recordedSeconds),
       },
@@ -228,7 +242,9 @@ const countdown = computed(() => {
     total: leadCount.value,
   }
 })
-const leadText = computed(() => (lead.value > 0 ? leadCount.value + ' 拍预备' : '直接开始'))
+const leadText = computed(() =>
+  lead.value > 0 ? leadCount.value + tr('scoreJudge.beatCountIn') : tr('scoreJudge.noCountIn'),
+)
 let wait: WaitCoach | undefined
 const targetIndex = computed(() => {
   if (!running.value) return props.currentIndex ?? props.left
@@ -240,7 +256,7 @@ const targetIndex = computed(() => {
 })
 function targetLabel(i: number) {
   const s = props.sheet.steps[i]
-  return s ? targetName(s, pitch.value) : '—'
+  return s ? uiLabel(targetName(s, pitch.value)) : '—'
 }
 const targetMidi = computed(() => props.sheet.steps[targetIndex.value].midi)
 const deviationCents = computed(() => {
@@ -254,13 +270,17 @@ const deviation = computed(() => {
 })
 const inputDb = computed(() => Math.max(-100, Math.min(0, reading.value?.db ?? -100)))
 const inputHint = computed(() => {
-  if (reading.value?.signal === 'reference') return '参考音播放中'
-  if (targetMidi.value === null) return '休止'
-  if (!reading.value || reading.value.signal === 'quiet') return '等待声音'
-  if (reading.value.signal === 'unclear') return '已收到声音，请保持单音'
+  if (reading.value?.signal === 'reference') return tr('scoreJudge.playingReferencePitch')
+  if (targetMidi.value === null) return tr('common.rest')
+  if (!reading.value || reading.value.signal === 'quiet') return tr('pitchMeter.waitingForSound')
+  if (reading.value.signal === 'unclear') return tr('scoreJudge.soundDetectedHoldASingleNote')
   const cents = deviationCents.value
   if (cents === null) return ''
-  return Math.abs(cents) <= props.tolerance + 1e-8 ? '音准达标' : cents > 0 ? '偏高' : '偏低'
+  return Math.abs(cents) <= props.tolerance + 1e-8
+    ? tr('scoreJudge.inTune')
+    : cents > 0
+      ? tr('scoreJudge.sharp')
+      : tr('scoreJudge.flat')
 })
 let vocalTrace: VocalTrace | undefined
 const trace = shallowRef<ReturnType<VocalTrace['push']>>()
@@ -268,7 +288,11 @@ let generation = 0,
   promotedTo: number | undefined
 const panel = ref<'speed' | 'report' | 'notice'>()
 const panelTitle = computed(() =>
-  panel.value === 'speed' ? '提速设置' : panel.value === 'report' ? '演奏点评' : '评分提示',
+  panel.value === 'speed'
+    ? tr('scoreJudge.speedTraining')
+    : panel.value === 'report'
+      ? tr('performanceComment.performanceFeedback')
+      : tr('scoreJudge.scoringTips'),
 )
 const dialog = ref<HTMLDialogElement>()
 function dismiss() {
@@ -335,7 +359,7 @@ function correct() {
   emit('retry', r.left, r.right)
   emit('speed', r.bpm)
   void nextTick(() => {
-    hint.value = '放慢到 ' + r.bpm + ' BPM · ' + r.action
+    hint.value = tr('scoreJudge.slowTo') + r.bpm + ' BPM · ' + r.action
   })
 }
 function openHistory() {
@@ -361,7 +385,7 @@ let tracker: Follower | undefined,
 function beforeScoring(now: number) {
   return now < origin - Math.min(280, period.value * 0.48)
 }
-const { start, stop, reading, problem, pending, inputContext } = useAudio(
+const { start, stop, reading, problem, pending, inputContext, permissionDenied } = useAudio(
   frame,
   () => {
     // useAudio.stop() is also called while idle, e.g. on a tempo change.
@@ -420,8 +444,8 @@ const reportLabel = computed(() =>
   !canScore.value || !result.value
     ? ''
     : commentary.value?.check
-      ? '待核对'
-      : result.value.score + ' 分',
+      ? tr('scoreJudge.checkNeeded')
+      : result.value.score + tr('practiceHistory.pts2'),
 )
 function openReport() {
   if (reportLabel.value) openPanel('report')
@@ -448,6 +472,7 @@ function clear() {
   emit('errors', {})
   emit('feedback', {})
   if (panel.value === 'report' || panel.value === 'notice') dismiss()
+  stepComplete.value = false
   hint.value = message.value = problem.value = ''
 }
 // Revisions may keep the sheet ID, selection and tempo while changing the notes.
@@ -478,7 +503,7 @@ async function begin() {
   const { sheet, left, right, bpm, a4 } = props
   const goals = targets(sheet.steps, left, right, bpm, pitch.value)
   if (!goals.length) {
-    message.value = '选段只有休止，请加入可演奏的音符。'
+    message.value = tr('scoreJudge.onlyRestsSelectedIncludeSomePlayable')
     return
   }
   capturing = true
@@ -516,7 +541,7 @@ function frame(now: number, hz: number | null) {
   if (last === undefined ? t > 60 : now - last > 400) {
     stop()
     streak.value = 0
-    message.value = '采集不连续，本次未计分。'
+    message.value = tr('scoreJudge.inputInterruptedNoScoreForThis')
     return
   }
   last = now
@@ -529,14 +554,17 @@ function frame(now: number, hz: number | null) {
       emit('position', props.sheet.steps[located.value].start)
     } else {
       const info =
-        '逐音完成 · ' +
+        tr('scoreJudge.noteByNoteComplete') +
         wait.goals.length +
-        ' 音 · ' +
+        tr('scoreJudge.notes') +
         wait.errors +
-        ' 处曾偏离目标' +
+        tr('scoreJudge.offTarget') +
         (voice.value ? ' · ' + vocalLabel(pitch.value) : '') +
-        (wait.errors ? ' · 可先单练偏离的音，再连回原句。' : ' · 音高都找到了，可以跟节拍试一次。')
+        (wait.errors
+          ? tr('scoreJudge.practiceThoseNotesAloneThenRejoin')
+          : tr('scoreJudge.youFoundEveryPitchTryPlaying'))
       stop()
+      stepComplete.value = true
       message.value = info
     }
     return
@@ -555,15 +583,15 @@ function frame(now: number, hz: number | null) {
     streak.value = 0
     message.value =
       data.observed < duration.value * 0.75
-        ? '采集不连续，本次未计分。'
-        : '未计分 · ' +
+        ? tr('scoreJudge.inputInterruptedNoScoreForThis')
+        : tr('scoreJudge.notScored') +
           (heardPitch
-            ? '单音太短，请稍放慢速度再试。'
+            ? tr('scoreJudge.notesTooShortSlowDownA')
             : peakDb <= -90
-              ? '未收到声音，请检查输入设备和静音开关。'
+              ? tr('scoreJudge.noSoundDetectedCheckTheInput')
               : peakDb < -46
-                ? '声音偏弱，请靠近麦克风。'
-                : '音高不稳定，请减少伴奏干扰，保持单音。')
+                ? tr('scoreJudge.weakSignalMoveCloserToThe')
+                : tr('scoreJudge.unsteadyPitchReduceBackingAudioAnd'))
     return
   }
   const { sheet, left, right, bpm, tolerance } = props
@@ -589,10 +617,10 @@ function frame(now: number, hz: number | null) {
   streak.value = progress.streak
   if (progress.next > bpm) {
     promotedTo = progress.next
-    hint.value = '连续 3 次达标，下一轮 ' + progress.next + ' BPM。'
+    hint.value = tr('scoreJudge.nextSpeed', { v0: progress.next })
     emit('speed', progress.next)
   } else if (!progress.streak) {
-    hint.value = '保持 ' + bpm + ' BPM，再练一遍。'
+    hint.value = tr('scoreJudge.stayAt') + bpm + tr('scoreJudge.bpmAndTryAgain')
   }
 }
 function locate(index: number) {
@@ -605,36 +633,51 @@ function retry(left: number, right: number) {
 }
 const progress = computed(() => {
   if (countdown.value)
-    return '预备 ' + countdown.value.remaining + (voice.value ? '' : ' · ' + startCue.value)
+    return (
+      tr('scoreJudge.ready') + countdown.value.remaining + (voice.value ? '' : ' · ' + startCue.value)
+    )
   if (voice.value) return inputHint.value
   if (targetMidi.value === null)
-    return '休止' + (measured.value === null ? '' : ' · 听到 ' + currentNote.value)
-  const heard = measured.value === null ? '' : '听到 ' + currentNote.value + ' · '
+    return (
+      tr('common.rest') + (measured.value === null ? '' : tr('scoreJudge.heard') + currentNote.value)
+    )
+  const heard = measured.value === null ? '' : tr('scoreJudge.heard2') + currentNote.value + ' · '
   return (
-    '目标 ' + targetLabel(targetIndex.value) + ' · ' + heard + inputHint.value + ' ' + deviation.value
+    tr('scoreJudge.target') +
+    targetLabel(targetIndex.value) +
+    ' · ' +
+    heard +
+    inputHint.value +
+    ' ' +
+    deviation.value
   )
 })
 const startCue = computed(() => {
-  if (mode.value === '等音慢练') return '首音 ' + targetLabel(targetIndex.value)
-  if (props.sheet.steps[props.left].midi === null) return '先休止'
-  return '首音 ' + targetLabel(props.left)
+  if (mode.value === '等音慢练') return tr('scoreJudge.firstNote') + targetLabel(targetIndex.value)
+  if (props.sheet.steps[props.left].midi === null) return tr('scoreJudge.startWithARest')
+  return tr('scoreJudge.firstNote') + targetLabel(props.left)
 })
 const prompt = computed(() => {
-  if (!ready.value) return '选段只有休止，请加入可演奏的音符。'
-  if (pending.value) return '正在连接麦克风…'
+  if (!ready.value) return tr('scoreJudge.onlyRestsSelectedIncludeSomePlayable')
+  if (pending.value) return tr('captureStudio.connectingMicrophone')
   if (outside.value)
-    return (
-      '第 ' + outside.value.bar + ' 小节 ' + outside.value.name + ' 超出口琴音域，请先移调或更换选段。'
-    )
-  if (mode.value === '等音慢练') return '听到正确音高后前进，连续同音请重新起音。'
-  if (smart.value && props.bpm > goal.value) return '高于目标，本次按 ' + goal.value + ' BPM 评分。'
+    return tr('scoreJudge.outsideRange', { v0: outside.value.bar, v1: outside.value.name })
+  if (mode.value === '等音慢练') return tr('scoreJudge.playTheCorrectPitchToAdvance')
+  if (smart.value && props.bpm > goal.value)
+    return tr('scoreJudge.aboveTargetScoringAt') + goal.value + tr('scoreJudge.bpmThisTime')
   if (props.headphones)
-    return '请戴耳机 · ' + (props.meterLabel ? props.meterLabel + ' · ' : '') + leadText.value
+    return (
+      tr('scoreJudge.useHeadphones') +
+      (props.meterLabel ? props.meterLabel + ' · ' : '') +
+      leadText.value
+    )
   return (
     leadText.value +
     ' · ' +
     startCue.value +
-    (props.record ? ' · 结束后点音符回听' : ' · 开启录音可点谱回听')
+    (props.record
+      ? tr('scoreJudge.clickNotesAfterwardToListen')
+      : tr('scoreJudge.enableRecordingForNotePlayback'))
   )
 })
 const shortPrompt = computed(() => {
@@ -646,8 +689,10 @@ const shortPrompt = computed(() => {
     (smart.value && props.bpm > goal.value)
   )
     return prompt.value
-  if (props.headphones) return '请戴耳机'
-  return lead.value ? '预备' + leadCount.value + '拍' : '直接开始'
+  if (props.headphones) return tr('scoreJudge.useHeadphones2')
+  return lead.value
+    ? tr('countInSpotlight.ready') + leadCount.value + tr('scoreJudge.beats')
+    : tr('scoreJudge.noCountIn')
 })
 const notice = computed(() => problem.value || message.value)
 function cancel(e: KeyboardEvent) {
@@ -668,29 +713,47 @@ onBeforeUnmount(() => {
     :class="{ scoring: running, reviewing: result, vocal: voice, smart }"
   >
     <div v-if="voice" class="voice-line">
-      <label v-show="!busy" class="choice register" :title="'演唱八度 · ' + registers[register]">
-        <span class="long">{{ registers[register] }}</span>
+      <label
+        v-show="!busy"
+        class="choice register"
+        :title="tr('scoreJudge.vocalOctave') + uiLabel(registers[register])"
+      >
+        <span class="long">{{ uiLabel(registers[register]) }}</span>
         <span class="short">{{ shortRegister[register] }}</span>
         <ChevronDown :size="12" />
-        <select aria-label="演唱八度" v-model="register" :disabled="busy">
-          <option v-for="(name, key) in registers" :key="key" :value="key">{{ name }}</option>
+        <select :aria-label="tr('scoreJudge.vocalOctave2')" v-model="register" :disabled="busy">
+          <option v-for="(name, key) in registers" :key="key" :value="key">{{ uiLabel(name) }}</option>
         </select>
       </label>
-      <label v-show="!busy" class="choice transpose" title="按半音调整人声评分目标，原谱不变">
-        <span class="long">{{ transpose ? offsetLabel + ' 半音' : '不移调' }}</span>
+      <label
+        v-show="!busy"
+        class="choice transpose"
+        :title="tr('scoreJudge.adjustTheVocalTargetInSemitones')"
+      >
+        <span class="long">{{
+          transpose ? offsetLabel + tr('scoreJudge.semitones') : tr('scoreJudge.noShift')
+        }}</span>
         <span class="short">{{ transpose ? offsetLabel : '±0' }}</span>
         <ChevronDown :size="12" />
-        <select aria-label="人声移调" v-model.number="transpose" :disabled="busy">
+        <select
+          :aria-label="tr('scoreJudge.vocalTranspose')"
+          v-model.number="transpose"
+          :disabled="busy"
+        >
           <option v-for="n in offsets" :value="n" :key="n">
-            {{ n ? (n > 0 ? '+' : '') + n + ' 半音' : '不移调' }}
+            {{ n ? (n > 0 ? '+' : '') + n + tr('scoreJudge.semitones') : tr('scoreJudge.noShift') }}
           </option>
         </select>
       </label>
-      <span v-if="!result && !notice" class="target" :title="'目标 ' + targetLabel(targetIndex)">
-        <span>目标 </span><b>{{ targetLabel(targetIndex) }}</b>
+      <span
+        v-if="!result && !notice"
+        class="target"
+        :title="tr('scoreJudge.target') + targetLabel(targetIndex)"
+      >
+        <span>{{ tr('practiceTools.target') }} </span><b>{{ targetLabel(targetIndex) }}</b>
       </span>
       <span v-if="running && elapsed >= 0" class="sounding"
-        >实唱 <b>{{ currentNote }}</b> <span>{{ deviation }}</span></span
+        >{{ tr('scoreJudge.sungPitch') }} <b>{{ currentNote }}</b> <span>{{ deviation }}</span></span
       >
     </div>
     <svg
@@ -699,11 +762,9 @@ onBeforeUnmount(() => {
       viewBox="0 0 160 32"
       preserveAspectRatio="none"
       role="img"
-      aria-label="最近 2 秒音准偏差"
+      :aria-label="tr('scoreJudge.pitchDeviationOverTheLast2')"
     >
-      <title>
-        中线是目标音，向上偏高，向下偏低。阴影为 ±{{ tolerance }} 音分，图示范围 ±100 音分。
-      </title>
+      <title>{{ tr('scoreJudge.theCenterLineIsTheTarget', { v0: tolerance }) }}</title>
       <rect
         x="0"
         width="160"
@@ -727,16 +788,16 @@ onBeforeUnmount(() => {
       class="ramp compact"
       v-if="smart && !busy"
       @click="openPanel('speed')"
-      aria-label="提速设置"
+      :aria-label="tr('scoreJudge.speedTraining')"
       aria-haspopup="dialog"
-      :title="'提速设置 · ' + rampLabel + ' · 目标 ' + goal + ' BPM'"
+      :title="tr('scoreJudge.speedTraining2') + rampLabel + tr('scoreJudge.target2') + goal + ' BPM'"
     >
       <Gauge :size="15" />
       <span><span class="extra">{{ bpm }} BPM · </span>{{ rampLabel }}</span>
     </button>
     <div v-if="result" class="report">
-      <b v-if="commentary?.check" role="status">待核对</b
-      ><b v-else role="status">本段 {{ result.score }} 分</b>
+      <b v-if="commentary?.check" role="status">{{ tr('scoreJudge.checkNeeded') }}</b
+      ><b v-else role="status">{{ tr('scoreJudge.points', { v0: result.score }) }}</b>
     </div>
     <button
       v-if="notice"
@@ -745,18 +806,18 @@ onBeforeUnmount(() => {
       aria-haspopup="dialog"
       @click="openPanel('notice')"
     >
-      <span :role="problem || !message.startsWith('逐音完成') ? 'alert' : 'status'">{{ notice }}</span>
+      <span :role="problem || !stepComplete ? 'alert' : 'status'">{{ notice }}</span>
     </button>
     <div v-else-if="running" class="live">
       <span class="status" :title="progress">{{ progress }}</span>
       <span
         role="meter"
-        aria-label="麦克风电平"
+        :aria-label="tr('scoreJudge.micLevel')"
         aria-valuemin="-100"
         aria-valuemax="0"
         :aria-valuenow="inputDb"
         :aria-valuetext="inputDb + ' dBFS'"
-        :title="'麦克风电平 ' + inputDb + ' dBFS'"
+        :title="tr('scoreJudge.micLevel2') + inputDb + ' dBFS'"
         class="level"
         ><i :style="{ transform: 'scaleX(' + Math.max(0, (inputDb + 72) / 72) + ')' }"></i
       ></span>
@@ -768,7 +829,9 @@ onBeforeUnmount(() => {
       :title="noteDetails(selectedError) + ' · ' + noteAdvice(selectedError)"
       @click="openReport"
     >
-      <span class="full">第 {{ selectedError.index + 1 }} 音 · {{ noteDetails(selectedError) }}</span>
+      <span class="full">{{
+        tr('scoreJudge.note', { v0: selectedError.index + 1, v1: noteDetails(selectedError) })
+      }}</span>
       <span class="brief">{{ noteSummary(selectedError) }}</span>
     </button>
     <button
@@ -783,7 +846,9 @@ onBeforeUnmount(() => {
     <span
       v-else
       class="status prompt"
-      :title="(hint || prompt) + ' · 设备补偿 ' + lag + ' ms · 可在录音回放校准'"
+      :title="
+        (hint || prompt) + tr('scoreJudge.deviceOffset') + lag + tr('scoreJudge.msCalibrateInPlayback')
+      "
     >
       <template v-if="hint">{{ hint }}</template>
       <template v-else>
@@ -791,13 +856,19 @@ onBeforeUnmount(() => {
         <span class="brief">{{ shortPrompt }}</span>
       </template>
     </span>
-    <button v-if="result" class="icon" @click="clear" aria-label="收起评分" title="清除谱上标记">
+    <button
+      v-if="result"
+      class="icon"
+      @click="clear"
+      :aria-label="tr('scoreJudge.collapseScoring')"
+      :title="tr('scoreJudge.clearScoreMarkings')"
+    >
       <X :size="15" />
     </button>
     <dialog
       v-if="panel"
       ref="dialog"
-      :aria-label="panel === 'report' ? '本次反馈' : panelTitle"
+      :aria-label="panel === 'report' ? tr('scoreJudge.feedback') : panelTitle"
       class="judge-dialog"
       @cancel.prevent="dismiss"
       @click.self="dismiss"
@@ -807,7 +878,11 @@ onBeforeUnmount(() => {
           <h3>{{ panelTitle }}</h3>
           <button
             class="icon"
-            :aria-label="panel === 'report' ? '关闭反馈' : '关闭' + panelTitle"
+            :aria-label="
+              panel === 'report'
+                ? tr('scoreJudge.closeFeedback')
+                : tr('scoreJudge.closePanel', { v0: panelTitle })
+            "
             autofocus
             @click="dismiss"
           >
@@ -816,16 +891,18 @@ onBeforeUnmount(() => {
         </div>
         <template v-if="panel === 'notice'">
           <div>{{ notice }}</div>
-          <div v-if="problem.startsWith('麦克风未获授权')" class="controls">
-            <button class="compact" @click="withoutMic">改为免麦跟练</button>
+          <div v-if="problem && permissionDenied" class="controls">
+            <button class="compact" @click="withoutMic">
+              {{ tr('scoreJudge.practiceWithoutMic') }}
+            </button>
           </div>
         </template>
         <template v-else-if="panel === 'speed'">
           <div class="controls">
             <label
-              >起始速度
+              >{{ tr('scoreJudge.startTempo') }}
               <input
-                aria-label="起始速度"
+                :aria-label="tr('scoreJudge.startTempo')"
                 type="number"
                 min="30"
                 :max="goal"
@@ -834,9 +911,9 @@ onBeforeUnmount(() => {
               />
             </label>
             <label
-              >目标速度
+              >{{ tr('scoreJudge.targetTempo') }}
               <input
-                aria-label="目标速度"
+                :aria-label="tr('scoreJudge.targetTempo')"
                 type="number"
                 min="30"
                 max="200"
@@ -845,23 +922,26 @@ onBeforeUnmount(() => {
               />
             </label>
             <button v-if="bpm !== startBpm" class="compact" @click="emit('speed', startBpm)">
-              恢复起速
+              {{ tr('scoreJudge.resetTempo') }}
             </button>
           </div>
           <strong>{{ bpm }} BPM · {{ rampLabel }}</strong>
-          <small
-            >本次练习中，同一选段、同一速度连续 3 次达到 85 分，加 5 BPM，最高
-            {{ goal }} BPM。每遍结束后手动开始下一轮，切换选段、练习模式或速度后重新计数。</small
-          >
+          <small>{{ tr('scoreJudge.score85OrHigherThreeTimes', { v0: goal }) }}</small>
         </template>
         <template v-else-if="result">
           <div class="controls">
-            <strong v-if="!commentary?.check">本段 {{ result.score }} 分</strong>
+            <strong v-if="!commentary?.check">{{
+              tr('scoreJudge.points', { v0: result.score })
+            }}</strong>
             <span>{{ result.bpm }} BPM{{ voice ? ' · ' + vocalLabel(result) : '' }}</span>
-            <small v-if="book.recorded">本遍评分已留在本机，录音需单独保存。</small>
-            <small v-else-if="commentary?.check">待核对的结果不计入练习回顾。</small>
+            <small v-if="book.recorded">{{ tr('scoreJudge.scoreSavedLocallySaveTheRecording') }}</small>
+            <small v-else-if="commentary?.check">{{
+              tr('scoreJudge.resultsThatNeedCheckingAreExcluded')
+            }}</small>
             <small v-else>{{
-              $slots.recording ? '保存录音不会保存点评。' : '仅显示本次反馈，关闭后不保存。'
+              $slots.recording
+                ? tr('scoreJudge.savingAudioWonTSaveThe')
+                : tr('scoreJudge.feedbackIsOnlyAvailableUntilYou')
             }}</small>
           </div>
           <div class="controls report-actions" v-if="!commentary?.check && book.latest">
@@ -871,11 +951,15 @@ onBeforeUnmount(() => {
               :disabled="book.busy || book.recorded"
               @click="book.save()"
             >
-              {{ book.recorded ? '评分已保存' : '保存本次评分' }}
+              {{ book.recorded ? tr('scoreJudge.scoreSaved') : tr('practiceHistory.saveThisResult') }}
             </button>
-            <button v-else class="compact" @click="emit('storeSheet')">先保存曲谱</button>
-            <button class="compact" @click="openHistory">练习回顾</button>
-            <small v-if="book.enabled">本曲已开启自动记录</small>
+            <button v-else class="compact" @click="emit('storeSheet')">
+              {{ tr('scoreJudge.saveThePieceFirst') }}
+            </button>
+            <button class="compact" @click="openHistory">
+              {{ tr('practiceHistory.practiceReview') }}
+            </button>
+            <small v-if="book.enabled">{{ tr('scoreJudge.autoSaveIsOnForThis') }}</small>
             <small v-if="book.error" role="alert">{{ book.error }}</small>
           </div>
           <slot name="recording" />
@@ -883,7 +967,7 @@ onBeforeUnmount(() => {
             v-if="breakdown && breakdown.total"
             class="breakdown"
             role="group"
-            aria-label="分项达标音数"
+            :aria-label="tr('scoreJudge.notesOnTargetByCategory')"
           >
             <div v-for="(name, key) in dimensions" :key="key">
               <span>{{ name }}</span><b>{{ breakdown[key] }}/{{ breakdown.total }}</b>
@@ -892,13 +976,13 @@ onBeforeUnmount(() => {
               ></span>
             </div>
             <div class="counts">
-              <span>漏音 {{ breakdown.missed }} 个 · 多奏 {{ breakdown.extra }} 次</span>
+              <span>{{
+                tr('scoreJudge.missedExtra', { v0: breakdown.missed, v1: breakdown.extra })
+              }}</span>
               <details>
-                <summary>如何计分</summary>
+                <summary>{{ tr('scoreJudge.howScoringWorks') }}</summary>
                 <small>
-                  上方显示达标音数 / 应奏音数。每音 100 分，音高超出 ±{{ result.tolerance }} 音分扣 65
-                  分，起音偏差扣 25 分，时值偏差扣 30 分，多奏每次扣 35 分，最低 0 分。漏音计 0
-                  分。休止只在多奏时计 0 分。总分取平均，延音合并计算。
+                  {{ tr('scoreJudge.countsShowNotesOnTargetExpected', { v0: result.tolerance }) }}
                 </small>
               </details>
             </div>
@@ -908,16 +992,24 @@ onBeforeUnmount(() => {
             <div class="controls" v-if="commentary.focus">
               <button v-if="focusClip" class="compact" @click="emit('excerpt', focusClip)">
                 <Square v-if="playingIndex === focusClip.index" :size="13" /><Play v-else :size="13" />
-                {{ playingIndex === focusClip.index ? '停止回听' : '回听这一处' }}
+                {{
+                  playingIndex === focusClip.index
+                    ? tr('scoreJudge.stopPlayback')
+                    : tr('scoreJudge.listenHere')
+                }}
               </button>
-              <button class="compact" @click="locate(commentary.focus.index)">回到谱面定位</button>
+              <button class="compact" @click="locate(commentary.focus.index)">
+                {{ tr('scoreJudge.locateInScore') }}
+              </button>
               <button class="compact" v-if="weak" @click="retry(weak.left, weak.right)">
-                重练薄弱段 · 第 {{ weak.bar }} 小节
+                {{ tr('scoreJudge.retryWeakPassageBar', { v0: weak.bar }) }}
               </button>
               <button v-if="repair" @click="correct" class="compact">
-                纠错慢练 {{ repair.bpm }} BPM
+                {{ tr('scoreJudge.slowPracticeBpm', { v0: repair.bpm }) }}
               </button>
-              <button v-if="repair" @click="practice" class="compact">专项练习</button>
+              <button v-if="repair" @click="practice" class="compact">
+                {{ tr('practiceTools.targetedPractice') }}
+              </button>
             </div>
           </PerformanceComment>
           <div
@@ -926,13 +1018,18 @@ onBeforeUnmount(() => {
             "
             class="note-tip"
           >
-            <b>第 {{ selectedError.index + 1 }} 音 · {{ targetLabel(selectedError.index) }}</b>
+            <b>{{
+              tr('scoreJudge.note', {
+                v0: selectedError.index + 1,
+                v1: targetLabel(selectedError.index),
+              })
+            }}</b>
             <span>{{ noteDetails(selectedError) }}</span>
             <span>{{ noteAdvice(selectedError) }}</span>
           </div>
           <template v-if="!commentary?.check">
-            <h4>逐音反馈</h4>
-            <small>点小节选段重练，点错音返回谱面定位。</small>
+            <h4>{{ tr('scoreJudge.noteFeedback') }}</h4>
+            <small>{{ tr('scoreJudge.clickABarToPracticeIt') }}</small>
             <div class="bar-marks">
               <button
                 v-for="b in result.bars"
@@ -940,7 +1037,7 @@ onBeforeUnmount(() => {
                 :class="{ weak: b.score < 75 }"
                 @click="retry(b.left, b.right)"
               >
-                第 {{ b.bar }} 小节 · {{ b.score }}
+                {{ tr('scoreJudge.bar', { v0: b.bar, v1: b.score }) }}
               </button>
             </div>
             <template v-if="mistakes.length">
@@ -952,7 +1049,7 @@ onBeforeUnmount(() => {
                     :aria-current="selectedError?.index === n.index"
                   >
                     <b
-                      >第 {{ n.bar }} 小节第 {{ n.beat }} 拍 · {{ targetLabel(n.index)
+                      >{{ tr('scoreJudge.barBeat', { v0: n.bar, v1: n.beat, v2: targetLabel(n.index) })
                       }}<template v-if="n.played"> → {{ n.played }}</template> · {{ n.issues }}</b
                     >
                     <span v-if="n.detail">{{ n.detail }}</span>
@@ -961,21 +1058,24 @@ onBeforeUnmount(() => {
                     v-if="n.clip"
                     class="compact"
                     :aria-label="
-                      (playingIndex === n.index ? '停止回听' : '回听') +
-                      '第 ' +
-                      (n.index + 1) +
-                      ' 音附近'
+                      tr('scoreJudge.hearNearby', {
+                        v0:
+                          playingIndex === n.index
+                            ? tr('scoreJudge.stopPlayback')
+                            : tr('scoreJudge.listen'),
+                        v1: n.index + 1,
+                      })
                     "
                     @click="emit('excerpt', n.clip)"
                   >
                     <Square v-if="playingIndex === n.index" :size="14" />
                     <Play v-else :size="14" />
-                    {{ playingIndex === n.index ? '停止' : '回听' }}
+                    {{ playingIndex === n.index ? tr('common.stop') : tr('scoreJudge.listen') }}
                   </button>
                 </div>
               </div>
             </template>
-            <small v-else>本段没有检测到错音和节奏偏差。</small>
+            <small v-else>{{ tr('scoreJudge.noWrongNotesOrRhythmErrors') }}</small>
           </template>
         </template>
       </section>

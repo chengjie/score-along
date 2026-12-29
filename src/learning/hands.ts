@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { positions, type Tuning } from './instruments'
 export function hands(mode: string, reverse: boolean) {
   const offsets = [0, 2, 4, 5, 7, 9, 11, 12],
@@ -15,19 +16,14 @@ export function hands(mode: string, reverse: boolean) {
   return reverse ? plan.reverse() : plan
 }
 export function velocityReport(values: number[], pedals: number) {
-  if (!values.length) return '屏幕演练 · 无力度数据'
+  if (!values.length) return tr('hands.onScreenPracticeNoVelocityData')
   const mean = values.reduce((a, b) => a + b, 0) / values.length
-  return (
-    '力度均值 ' +
-    Math.round(mean) +
-    ' · 范围 ' +
-    Math.min(...values) +
-    '–' +
-    Math.max(...values) +
-    ' · 踏板延音影响 ' +
-    pedals +
-    ' 次'
-  )
+  return tr('hands.velocitySummary', {
+    mean: Math.round(mean),
+    min: Math.min(...values),
+    max: Math.max(...values),
+    count: pedals,
+  })
 }
 export function tabScale(tuning: Tuning, root: number, minor: boolean) {
   let prev = 0

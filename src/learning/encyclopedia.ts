@@ -1,3 +1,4 @@
+import { tr, uiLabel } from '../i18n'
 import { describeRhythm } from './describeRhythm'
 import { figureRhythm, keyFor, numbered, pitchName, signature } from './notation'
 import { writtenPitch, type Step } from './score'
@@ -39,10 +40,15 @@ export function lookupNote(midi: number, tonic: number, source?: Step, tonicOcta
   const { text, oct } = numbered(step, tonicOctave)
   const digit = text.slice(-1)
   const accidental = text.slice(0, -1)
-  const clef = { treble: '高音', bass: '低音', alto: '中音', tenor: '次中音' }[step.clef ?? 'treble']
+  const clef = {
+    treble: 'encyclopedia.trebleStaff',
+    bass: 'encyclopedia.bassStaff',
+    alto: 'encyclopedia.altoStaff',
+    tenor: 'encyclopedia.tenorStaff',
+  }[step.clef ?? 'treble']
   return {
     step,
-    clef: clef + '谱表',
+    clef: tr(clef),
     fixed: solfege['CDEFGAB'.indexOf(p.step)] + ['𝄫', '♭', '', '♯', '𝄪'][p.alter + 2],
     movable: solfege[Number(digit) - 1] + accidental,
     figure: { digit, accidental, oct, ...figureRhythm(step) },
@@ -297,7 +303,8 @@ function normalize(text: string) {
 export function lookupTerms(query: string, category?: Category) {
   const needle = normalize(query)
   if (!needle) return entries.filter((e) => e.group === category)
-  const matches = (s: string) => normalize(s).includes(needle)
+  // Keep canonical categories stable across language changes and match the labels on screen.
+  const matches = (s: string) => normalize(s).includes(needle) || normalize(uiLabel(s)).includes(needle)
   const main = entries.filter((e) => matches(e.title) || matches(e.mark))
   return [
     ...main,

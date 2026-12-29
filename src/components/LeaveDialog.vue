@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { TriangleAlert } from '@lucide/vue'
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 defineProps<{ warning: string; discardLabel?: string; title?: string; alternative?: string }>()
@@ -16,14 +17,18 @@ onBeforeUnmount(() => dialog.value?.close())
       aria-describedby="leave-info"
       @cancel.prevent="$emit('stay')"
     >
-      <h2 id="leave-title"><TriangleAlert :size="19" />{{ title || '有未保存的内容' }}</h2>
+      <h2 id="leave-title">
+        <TriangleAlert :size="19" />{{ title || tr('leaveDialog.unsavedChanges') }}
+      </h2>
       <p id="leave-info">{{ warning }}</p>
       <div class="leave-actions">
         <button class="primary" autofocus @click="$emit('stay')">
-          {{ title ? '取消' : '留在此页' }}
+          {{ title ? tr('common.cancel') : tr('leaveDialog.stayHere') }}
         </button>
         <button v-if="alternative" @click="$emit('alternative')">{{ alternative }}</button>
-        <button @click="$emit('discard')">{{ discardLabel || '放弃并离开' }}</button>
+        <button @click="$emit('discard')">
+          {{ discardLabel || tr('leaveDialog.discardAndLeave') }}
+        </button>
       </div>
     </dialog>
   </Teleport>

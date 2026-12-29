@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, defineAsyncComponent } from 'vue'
 import { PianoKeys, Harmonica, PracticeNotes } from './musicIcons'
 import { ArrowUpRight, Volume2, Guitar } from '@lucide/vue'
@@ -27,8 +28,11 @@ const emit = defineEmits<{
   lookup: [topic: string]
 }>()
 const instrument = defineModel<number>('instrument', { required: true })
-const views = ['口琴', '钢琴', '吉他']
-const view = computed(() => views[instrument.value])
+const instrumentNames = {
+  harmonica: 'common.harmonica',
+  piano: 'common.piano',
+  guitar: 'common.guitar',
+}
 const tonic = defineModel<number>('tonic', { required: true })
 const tuning = defineModel<Tuning>('tuning', { required: true })
 const visibleFret = computed(() => positions(tuning.value).some((p) => p.midi === props.target))
@@ -80,17 +84,17 @@ function pick(m: number) {
 <template>
   <section class="panel atlas-panel">
     <div class="atlas-controls">
-      <h2><PracticeNotes />一音多看</h2>
+      <h2><PracticeNotes />{{ tr('noteAtlas.noteExplorer') }}</h2>
       <label
-        >首调 1 =
-        <select v-model="tonic" aria-label="首调主音">
+        >{{ tr('noteAtlas.movableDo1') }}
+        <select v-model="tonic" :aria-label="tr('noteAtlas.movableDoTonic')">
           <option v-for="i in 12" :key="i" :value="i - 1">{{ tonicName(i - 1, step) }}</option>
         </select>
       </label>
       <label
-        >{{ step ? '谱面音名' : '实际音名' }}
+        >{{ step ? tr('noteAtlas.writtenPitch') : tr('noteAtlas.soundingPitch') }}
         <select
-          aria-label="查看音名"
+          :aria-label="tr('noteAtlas.viewNoteNames')"
           :value="target"
           @change="pick(Number(($event.target as HTMLSelectElement).value))"
         >
@@ -98,13 +102,13 @@ function pick(m: number) {
         </select>
       </label>
       <button class="primary" @click="emit('listen', hz)">
-        <Volume2 :size="16" />试听 {{ soundingName }}
+        <Volume2 :size="16" />{{ tr('noteAtlas.preview', { v0: soundingName }) }}
       </button>
     </div>
     <div v-if="note.context" class="context">
       <span>{{ note.context.items.join(' · ') }}</span>
       <button class="link" @click="emit('lookup', note.context.topic)">
-        查{{ note.context.topic }}
+        {{ tr('noteAtlas.lookUp', { v0: note.context.topic }) }}
       </button>
     </div>
     <div class="atlas">
@@ -118,10 +122,10 @@ function pick(m: number) {
           isolated
         />
       </div>
-      <span>固定唱名<strong>{{ note.fixed }}</strong></span>
-      <span>首调唱名<strong>{{ note.movable }}</strong></span>
+      <span>{{ tr('noteAtlas.fixedDo') }}<strong>{{ note.fixed }}</strong></span>
+      <span>{{ tr('noteAtlas.movableDo') }}<strong>{{ note.movable }}</strong></span>
       <span
-        >简谱
+        >{{ tr('common.numbered') }}
         <strong class="atlas-degree">
           <NumberGlyph v-bind="note.figure" :style="longFigure" />
           <i v-for="n in note.figure.bars" :key="n" :style="{ top: 36 + (n - 1) * 5 + 'px' }" />
@@ -129,33 +133,46 @@ function pick(m: number) {
       </span>
     </div>
     <div class="caption">
-      <span>{{ note.clef }} · 简谱中音 1 为 {{ tonicName(tonic, step) }}{{ tonicOctave }}</span>
+      <span>{{
+        tr('noteAtlas.middle1InNumberedNotationIs', {
+          v0: note.clef,
+          v1: tonicName(tonic, step),
+          v2: tonicOctave,
+        })
+      }}</span>
       <span>
-        {{ offset ? '谱面 ' : '' }}{{ note.step.name }}
-        <template v-if="offset"> · 口琴实音 {{ soundingName }}</template>
-        <template v-else-if="note.step.name !== label(target)">（同 {{ label(target) }}）</template>
+        {{ offset ? tr('compositionActions.written') : '' }}{{ note.step.name }}
+        <template v-if="offset"> {{ tr('noteAtlas.harmonicaPitch', { v0: soundingName }) }}</template>
+        <template v-else-if="note.step.name !== label(target)">{{
+          tr('noteAtlas.sameAs', { v0: label(target) })
+        }}</template>
         · {{ hz.toFixed(2) }} Hz
       </span>
     </div>
     <div class="sources">
-      <button v-for="(v, i) in views" :key="v" :aria-pressed="view === v" @click="instrument = i">
-        <component :is="[Harmonica, PianoKeys, Guitar][i]" :size="16" />{{ v }}
+      <button
+        v-for="(v, i) in practiceSounds"
+        :key="v"
+        :aria-pressed="sound === v"
+        @click="instrument = i"
+      >
+        <component :is="[Harmonica, PianoKeys, Guitar][i]" :size="16" />{{ tr(instrumentNames[v]) }}
       </button>
       <button class="open-instrument" v-if="playable" @click="emit('play', sounding)">
-        在虚拟乐器中打开 <ArrowUpRight :size="15" />
+        {{ tr('noteAtlas.openInInstruments') }} <ArrowUpRight :size="15" />
       </button>
     </div>
-    <div v-if="view === '口琴'" class="reed-list">
-      <span v-for="r in reeds" :key="reedText(r)">{{ reedText(r) }}</span>
-      <p v-if="!reeds.length">当前音高在口琴音域外</p>
+    <div v-if="sound === 'harmonica'" class="reed-list">
+      <span v-for="r in reeds" :key="[r.hole, r.draw, r.slide].join('/')">{{ reedText(r) }}</span>
+      <p v-if="!reeds.length">{{ tr('noteAtlas.pitchOutsideHarmonicaRange') }}</p>
     </div>
-    <template v-else-if="view === '钢琴'">
+    <template v-else-if="sound === 'piano'">
       <Keyboard :target="target" @select="pick" />
-      <p v-if="!visibleKey">当前音高超出虚拟键盘范围</p>
+      <p v-if="!visibleKey">{{ tr('noteAtlas.pitchOutsideVirtualKeyboardRange') }}</p>
     </template>
     <template v-else>
       <Frets v-model:tuning="tuning" :target="target" @select="pick" />
-      <p v-if="!visibleFret">超出当前调弦前 12 品范围</p>
+      <p v-if="!visibleFret">{{ tr('noteAtlas.outsideTheFirst12FretsIn') }}</p>
     </template>
   </section>
 </template>
@@ -240,6 +257,9 @@ function pick(m: number) {
   margin: 20px 0 14px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+.atlas-panel .sources {
+  flex-wrap: wrap;
 }
 .open-instrument {
   margin-left: auto;

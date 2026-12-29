@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { onScopeDispose, ref, watch } from 'vue'
 import type { Tone } from '../tones'
 import { harmonySpans } from './compositionHarmony'
@@ -85,7 +86,7 @@ export function useCompositionPlayback(options: Options) {
         finish: stopChord,
         error() {
           stopChord()
-          options.onError('和弦试听失败，请检查音频输出设备与钢琴音色。')
+          options.onError(tr('compositionPlayback.chordPreviewFailedCheckAudioOutput'))
         },
       },
     )
@@ -106,7 +107,7 @@ export function useCompositionPlayback(options: Options) {
     selection ??= completeTies(steps, options.range?.() ?? { left: 0, right: steps.length - 1 })
     if (!selection || !steps[selection.right]) {
       stop()
-      options.onError('当前选段已变化，请重新选择试听范围。')
+      options.onError(tr('compositionPlayback.theSelectionChangedChooseAPreview'))
       return
     }
     const { left, right } = selection
@@ -161,7 +162,7 @@ export function useCompositionPlayback(options: Options) {
         finish: stop,
         error(message) {
           stop()
-          options.onError(message || '试听中断，请检查音频输出设备或切换乐器后重试。')
+          options.onError(message || tr('compositionPlayback.previewInterruptedCheckAudioOutputOr'))
         },
       },
     )

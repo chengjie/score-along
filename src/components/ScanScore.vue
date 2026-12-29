@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { nativeMessage } from '../i18n/native'
+import { tr } from '../i18n'
 import { ref } from 'vue'
 import { Plus, RefreshCw } from '@lucide/vue'
 import FilePicker from './FilePicker.vue'
 import { isTauri, invoke } from '@tauri-apps/api/core'
 import { detectStaff, type Head } from '../learning/scan'
 import { label } from '../music'
-import type { Draft } from '../learning/editor'
+import { beatLabel, type Draft } from '../learning/editor'
 const props = defineProps<{ accept: (notes: Draft[]) => boolean }>()
 const heads = ref<Head[]>([]),
   canvas = ref<HTMLCanvasElement>(),
@@ -28,9 +30,9 @@ async function scan(e?: Event) {
   busy.value = true
   heads.value = []
   try {
-    if (selected.size > 16 * 1024 * 1024) throw Error('限 16 MB')
+    if (selected.size > 16 * 1024 * 1024) throw Error(tr('scanScore.label16MbLimit'))
     const pdf = selected.name.toLowerCase().endsWith('.pdf')
-    if (pdf && !isTauri()) throw Error('请在 Mac 版打开 PDF')
+    if (pdf && !isTauri()) throw Error(tr('scanScore.openPdfsInTheMacApp'))
     const source = pdf
       ? new Blob(
           [
@@ -67,10 +69,10 @@ async function scan(e?: Event) {
       g.fillText(String(i + 1), v.x, v.y - 10)
     })
     status.value = heads.value.length
-      ? '候选 ' + heads.value.length + ' 个。按图上序号核对，删除误判，漏音可在追加后前插。'
-      : '未检测到带符干的实心音符，请校正倾斜、提高对比度或裁剪谱表。'
+      ? tr('scanScore.candidates') + heads.value.length + tr('scanScore.checkTheNumbersOnTheImage')
+      : tr('scanScore.noFilledNoteheadsWithStemsFound')
   } catch (e) {
-    status.value = '识别失败 · ' + String(e)
+    status.value = tr('scanScore.recognitionFailed') + nativeMessage(e)
   } finally {
     busy.value = false
   }
@@ -80,12 +82,12 @@ function append() {
     .filter((s) => s.midi !== null)
     .map(({ midi, length, clef }) => ({ midi, length, clef }))
   if (!notes.length) {
-    status.value = '请至少保留一个音符。'
+    status.value = tr('scanScore.keepAtLeastOneNote')
     return
   }
   if (!props.accept(notes)) return
   heads.value = []
-  status.value = '已追加到可编辑草稿'
+  status.value = tr('scanScore.addedToEditableDraft')
 }
 </script>
 <template>
@@ -93,36 +95,41 @@ function append() {
     <div class="scan-actions">
       <FilePicker
         ref="fileInput"
-        label="选择图片或 PDF"
-        aria-label="扫描谱面"
+        :label="tr('scanScore.chooseImageOrPdf')"
+        :aria-label="tr('scanScore.scanScore')"
         accept="image/png,image/jpeg,.pdf"
         :disabled="busy"
         @change="scan"
       />
-      <label>页码<input aria-label="扫描页码" type="number" min="1" max="64" v-model="page" /></label>
-      <label><input type="checkbox" v-model="bass" />低音谱号</label>
-      <button :disabled="!file || busy" @click="scan()"><RefreshCw :size="14" />重新识别</button>
+      <label
+        >{{ tr('scanScore.page')
+        }}<input :aria-label="tr('scanScore.pageToScan')" type="number" min="1" max="64" v-model="page"
+      /></label>
+      <label><input type="checkbox" v-model="bass" />{{ tr('scanScore.bassClef') }}</label>
+      <button :disabled="!file || busy" @click="scan()">
+        <RefreshCw :size="14" />{{ tr('scanScore.scanAgain') }}
+      </button>
     </div>
-    <p>
-      请选择有权使用的单声部印刷谱。每次一页，确保谱线清晰、水平。仅识别自然音和实心符头，调号、空心符头、休止、连线及附点需手动校对。
-    </p>
-    <p v-if="busy || status" role="status">{{ busy ? '识别中…' : status }}</p>
+    <p>{{ tr('scanScore.useAPrintedSingleVoiceScore') }}</p>
+    <p v-if="busy || status" role="status">{{ busy ? tr('scanScore.scanning') : status }}</p>
     <canvas v-show="hasPreview" ref="canvas" width="1" height="1"></canvas>
     <div v-if="heads.length" class="corrections">
       <div v-for="(s, i) in heads" :key="i" class="correction">
-        第 {{ i + 1 }} 音
-        <select v-model="s.midi" :aria-label="'第 ' + (i + 1) + ' 音的音高'">
-          <option :value="null">忽略</option>
+        {{ tr('scanScore.note', { v0: i + 1 }) }}
+        <select v-model="s.midi" :aria-label="tr('scanScore.pitchAt', { n: i + 1 })">
+          <option :value="null">{{ tr('scanScore.ignore') }}</option>
           <option v-for="n in 128" :value="n - 1" :key="n">{{ label(n - 1) }}</option>
         </select>
-        <select v-model="s.length" :aria-label="'第 ' + (i + 1) + ' 音的拍数'">
+        <select v-model="s.length" :aria-label="tr('scanScore.beatsAt', { n: i + 1 })">
           <option v-for="d in [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]" :key="d" :value="d">
-            {{ d }} 拍
+            {{ beatLabel(d) }}
           </option>
         </select>
       </div>
     </div>
-    <button v-if="heads.length" class="primary" @click="append"><Plus :size="16" />追加校对结果</button>
+    <button v-if="heads.length" class="primary" @click="append">
+      <Plus :size="16" />{{ tr('scanScore.addCorrectedNotes') }}
+    </button>
   </section>
 </template>
 <style scoped>

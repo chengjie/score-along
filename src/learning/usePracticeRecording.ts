@@ -1,3 +1,4 @@
+import { tr, locale } from '../i18n'
 import { reactive } from 'vue'
 import { selectedInput } from '../audio'
 import { PhraseRecorder } from './phraseRecorder'
@@ -121,7 +122,7 @@ export function usePracticeRecording() {
       return
     }
     if (!audio) {
-      state.error = '可用录音不足 0.25 秒，请重新练习。'
+      state.error = tr('usePracticeRecording.lessThan025SecondsOf')
       return
     }
     state.previousScore = state.saved = false
@@ -131,7 +132,9 @@ export function usePracticeRecording() {
     state.range = source.range
     state.seconds = audio.length / rate
     if (limited && !partial)
-      state.error = state.scored ? '本次只录下前 10 分钟。' : '已达到 10 分钟录音上限，本轮已结束。'
+      state.error = state.scored
+        ? tr('usePracticeRecording.onlyTheFirst10MinutesWere')
+        : tr('usePracticeRecording.the10MinuteRecordingLimitEnded')
   }
   // Attach an opaque identifier in memory only. The tape is still written
   // exclusively by the explicit Save action, in either order with the review.
@@ -182,7 +185,7 @@ export function usePracticeRecording() {
     const failed = () => {
       if (player !== audio) return
       stopReplay()
-      state.error = '回放失败，请检查输出设备后重试。'
+      state.error = tr('usePracticeRecording.playbackFailedCheckYourOutputDevice')
     }
     state.error = ''
     try {
@@ -216,13 +219,21 @@ export function usePracticeRecording() {
     try {
       const { source: info, audio, time } = take
       const title =
-        info.title.slice(0, 48) + ' · ' + info.range + ' · ' + new Date(time).toLocaleString()
+        info.title.slice(0, 48) +
+        ' · ' +
+        info.range +
+        ' · ' +
+        new Date(time).toLocaleString(locale.value)
       const tape = makeTape(
         audio,
         title,
         info.bpm,
         info.id === sheetId ? sheetId : undefined,
-        info.guided ? '分句慢练' : state.scored ? '跟谱评分' : '看谱练习',
+        info.guided
+          ? tr('scorePractice.slowPhrases')
+          : state.scored
+            ? tr('usePracticeRecording.playAlongScoring')
+            : tr('usePracticeRecording.sightReading'),
       )
       if (info.harmonicaShift) tape.harmonicaShift = info.harmonicaShift
       if (take.reviewId) tape.reviewId = take.reviewId
@@ -233,7 +244,7 @@ export function usePracticeRecording() {
         state.tapeId = tape.id
       }
     } catch {
-      if (clip === take) state.error = '未能保存录音。请检查剩余空间后重试，临时录音仍可回放。'
+      if (clip === take) state.error = tr('usePracticeRecording.couldnTSaveTheRecordingCheck')
     } finally {
       state.saving = false
     }
@@ -252,8 +263,9 @@ export function usePracticeRecording() {
     state.error = state.range = ''
   }
   function warning() {
-    if (state.saving) return '录音正在保存，请稍候。'
-    if ((state.seconds && !state.saved) || state.active) return '这段录音还没有保存，放弃后将无法回放。'
+    if (state.saving) return tr('usePracticeRecording.savingTheRecordingPleaseWait')
+    if ((state.seconds && !state.saved) || state.active)
+      return tr('usePracticeRecording.thisRecordingIsUnsavedDiscardingIt')
     return ''
   }
   return {

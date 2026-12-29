@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { onBeforeUnmount, ref } from 'vue'
 import type { Step } from './score'
 import { targets } from './follow'
@@ -197,7 +198,7 @@ export function useDemo() {
   }
   function fail(playing?: AudioContext) {
     if (ctx !== playing) return
-    error.value = '示范播放失败，请检查设备与音色资源。'
+    error.value = tr('demo.canTPlayTheGuideCheck')
     stop()
   }
   async function play(

@@ -1,6 +1,7 @@
 import { makeSteps } from './phrasing'
 import type { Sheet } from './scoreFiles'
 import { label } from '../music'
+import { tr, uiLabel } from '../i18n'
 // Single-line teaching reductions of historical scores. No modern arrangements or performances.
 const twinkle = '60 60 67 67|69 69 67:2|65 65 64 64|62 62 60:2'
 const answer = '67 67 65 65|64 64 62:2'
@@ -167,6 +168,44 @@ export const catalog = [
     harmony: '下段出现升 C，感受 D 暂时成为落点，再观察 C 还原后回到 G。',
   },
 ]
+const editions = new Map(catalog.map((work) => ['edition-' + work.id, work]))
+export function editionWork(id: string) {
+  return editions.get(id)
+}
+
+// Local editions retain the original ID even when renamed. Never translate
+// an imported title, a custom title, or the name stored in a score.
+export function scoreTitle(sheet: Pick<Sheet, 'id' | 'name'>) {
+  const work = editionWork(sheet.id)
+  if (work) return work.name === sheet.name ? uiLabel(work.name) : sheet.name
+  const scale = /^scale-(\d{1,3})-(true|false)-(true|false)$/.exec(sheet.id)
+  if (scale && Number(scale[1]) <= 127) {
+    const root = label(Number(scale[1]))
+    const mode = scale[2] === 'true' ? ' 自然小调' : ' 大调'
+    const direction = scale[3] === 'true' ? '下行' : '上行'
+    if (sheet.name === root + mode + direction)
+      return tr('scoreIntroduction.combine', { v0: root + uiLabel(mode), v1: uiLabel(direction) })
+  }
+  return sheet.name
+}
+
+// Only built-in category values have localized labels. In particular, a user
+// category can share a name with any unrelated button or instrument.
+const presetCategories = new Set([
+  ...stages,
+  '未分类',
+  '批量导入',
+  '原创',
+  '改编',
+  '编辑谱',
+  '人声转谱',
+  '歌唱',
+  '口琴音阶',
+])
+export function categoryLabel(category: string) {
+  return presetCategories.has(category) ? uiLabel(category) : category
+}
+
 export function edition(c: (typeof catalog)[number]): Sheet {
   const notes = c.music.split('|').flatMap((bar) =>
     bar.split(' ').map((token) => {
@@ -194,5 +233,7 @@ export function segments(s: Sheet, size = 4) {
 }
 export function pitchRange(sheet: Sheet) {
   const pitches = sheet.steps.flatMap((s) => (s.midi === null ? [] : [s.midi]))
-  return pitches.length ? label(Math.min(...pitches)) + ' – ' + label(Math.max(...pitches)) : '休止'
+  return pitches.length
+    ? label(Math.min(...pitches)) + ' – ' + label(Math.max(...pitches))
+    : tr('common.rest')
 }

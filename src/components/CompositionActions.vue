@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, nextTick, shallowRef, onBeforeUnmount } from 'vue'
 import {
   X,
@@ -25,10 +26,10 @@ import {
 } from '../learning/compositionPhrases'
 import type { Note } from '../learning/composition'
 import { isTauri, invoke } from '@tauri-apps/api/core'
-import { readScore, sheetFromPart, type Part } from '../learning/scoreFiles'
-import { copyComposition } from '../learning/compositionSource'
+import { partLabel, readScore, sheetFromPart, type Part } from '../learning/scoreFiles'
+import { copyComposition, compositionTitle } from '../learning/compositionSource'
 import ScanScore from './ScanScore.vue'
-import { extensionBeats, NumberInputError, pdfNumbers } from '../learning/editor'
+import { beatLabel, extensionBeats, NumberInputError, pdfNumbers } from '../learning/editor'
 import { hasHarmony } from '../learning/compositionHarmony'
 import { instrumentNames, playable } from '../learning/compositionInstruments'
 import { harmonicaOffset, keyFor, performanceName, pitchName, signature } from '../learning/notation'
@@ -112,16 +113,16 @@ async function read(event: Event, pdf = false) {
   reading.value = true
   try {
     if (pdf) {
-      if (file.size > 4000000) throw Error('请选择不超过 4 MB 的文字简谱 PDF。')
+      if (file.size > 4000000) throw Error(tr('compositionActions.chooseATextBasedNumberedNotation'))
       const lines = pdfNumbers(
         await invoke<string>('read_pdf', {
           bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
         }),
       )
       if (ticket !== request || id !== draft.value.id) return
-      if (!lines) throw Error('未提取到空格分隔的文字简谱，请手动输入。')
+      if (!lines) throw Error(tr('compositionActions.noSpaceSeparatedNumberedNotationFound'))
       const next = raw.value ? raw.value + '\n' + lines : lines
-      if (next.length > 60000) throw Error('简谱文字超过 60000 字，请分批插入。')
+      if (next.length > 60000) throw Error(tr('compositionActions.theTextExceeds60000Characters'))
       raw.value = next
       field.value?.focus()
     } else {
@@ -131,7 +132,8 @@ async function read(event: Event, pdf = false) {
       parts.value = parsed
     }
   } catch (e) {
-    if (ticket === request) error.value = e instanceof Error ? e.message : '读取失败，请检查文件。'
+    if (ticket === request)
+      error.value = e instanceof Error ? e.message : tr('compositionActions.couldNotReadTheFileCheck')
   } finally {
     if (ticket === request) reading.value = false
   }
@@ -141,12 +143,14 @@ function importPart() {
   try {
     const source = sheetFromPart(filename.value, parts.value, part.value)
     const copy = copyComposition(source).draft
-    copy.name = source.name.replace(/\.(musicxml|mxl|xml|midi?)\b/i, '').slice(0, 90)
+    const base = filename.value.replace(/\.(musicxml|mxl|xml|midi?)$/i, '')
+    const suffix = parts.value.length > 1 ? ' · ' + partLabel(parts.value[part.value]) : ''
+    copy.name = (base + suffix).slice(0, 90)
     props.editor.open(copy)
     close()
     emit('opened')
   } catch (e) {
-    error.value = (e as Error).message + ' 可在「我的曲谱」打开原谱。'
+    error.value = (e as Error).message + tr('compositionActions.openTheOriginalInMyScores')
   }
 }
 function append(notes: Note[]) {
@@ -168,12 +172,14 @@ function copy() {
   const { first, last } = wholeRange(m.notes, m.cursor, m.end ?? m.cursor)
   if (first !== m.cursor || last !== (m.end ?? m.cursor)) {
     props.editor.move(first, true, 0, last)
-    message.value = '已扩选完整连音，请再次复制。'
+    message.value = tr('compositionActions.selectionExpandedToIncludeAllTied')
     return
   }
   buffer.value = selection.value
-  message.value =
-    '已复制 ' + selection.value.length + ' 个音符 · ' + beatText(beatsOf(selection.value)) + ' 拍'
+  message.value = tr('compositionActions.copiedSelection', {
+    v0: selection.value.length,
+    v1: beatText(beatsOf(selection.value)),
+  })
 }
 function paste(replace = false, confirm = false) {
   if (!buffer.value.length) return
@@ -190,32 +196,38 @@ const preview = computed(() => {
   const m = music.value
   try {
     if (mode.value === '输入简谱') {
-      if (!raw.value.trim()) return { hint: '输入简谱后即可预览。' }
+      if (!raw.value.trim()) return { hint: tr('compositionActions.enterNumberedNotationToPreview') }
       if (extraBeats.value) {
         const { result, index } = extendNote(m, extraBeats.value)
         const before = beatText(m.notes[index].length)
         const after = beatText(result.notes[index].length)
-        return { result, hint: `第 ${index + 1} 个音将从 ${before} 拍延长至 ${after} 拍` }
+        return {
+          result,
+          hint: tr('compositionActions.noteWillExtendFromToBeats', {
+            v0: index + 1,
+            v1: before,
+            v2: after,
+          }),
+        }
       }
       const { result, fragment, bars } = numbersPreview(raw.value, m, props.editor.rawRoot.value)
       return {
         result,
-        hint:
-          fragment.length +
-          ' 个音符 · ' +
-          beatText(beatsOf(fragment)) +
-          ' 拍 · 插入后共 ' +
-          bars +
-          ' 小节',
+        hint: tr('compositionActions.insertionSummary', {
+          v0: fragment.length,
+          v1: beatText(beatsOf(fragment)),
+          v2: bars,
+        }),
       }
     }
     if (mode.value === '选段移调' || mode.value === '整曲移调') {
       const entire = mode.value === '整曲移调'
-      if (typeof shift.value !== 'number') throw Error('请输入半音数。')
+      if (typeof shift.value !== 'number')
+        throw Error(tr('compositionActions.enterTheNumberOfSemitones'))
       const result = transposePhrase(m, shift.value, entire)
       const notes = entire ? result.notes : selectedNotes(result)
       const pitches = notes.flatMap((n) => (n.midi === null ? [] : [n.midi]))
-      if (!pitches.length) throw Error('请先选中有音高的乐句。')
+      if (!pitches.length) throw Error(tr('compositionActions.selectAPhraseWithPitchedNotes'))
       const offset = harmonicaOffset(instrument.value, props.editor.tonicOctave.value)
       const outside = pitches.filter(
         (n) => !playable(n + offset, instrument.value, draft.value.tuning, props.topD),
@@ -224,37 +236,43 @@ const preview = computed(() => {
       const low = pitchName(Math.min(...pitches), key)
       const high = pitchName(Math.max(...pitches), key)
       const range = low + ' – ' + high
+      const instrumentLabel = uiLabel(instrumentNames[instrument.value])
       const hint =
         '1=' +
         signature[7 + key] +
         ' · ' +
         (offset
-          ? '谱面 ' +
+          ? tr('compositionActions.written') +
             range +
-            ' · 实奏 ' +
+            tr('compositionActions.sounding') +
             performanceName(low, offset) +
             ' – ' +
             performanceName(high, offset)
           : range) +
         ' · ' +
-        instrumentNames[instrument.value] +
-        (outside ? '有 ' + outside + ' 个音超出当前键区' : '均可演奏')
+        (outside
+          ? tr('compositionActions.outside', { v0: instrumentLabel, v1: outside })
+          : tr('compositionActions.available', { v0: instrumentLabel }))
       return { result: shift.value ? result : undefined, hint }
     }
     if (mode.value === '导出与打印') {
       const steps = plan.value.steps
       const first = steps[0]
-      if (!first) return { hint: '请先写入旋律音。' }
+      if (!first) return { hint: tr('compositionActions.enterMelodyNotesFirst') }
       const key = steps.some((s) => s.fifths !== first.fifths)
-        ? '变调'
+        ? tr('compositionActions.keyChange')
         : '1=' + signature[7 + (first.fifths ?? 0)]
       const meter = steps.some((s) => s.unit !== first.unit || s.beats !== first.beats)
-        ? '变拍'
+        ? tr('compositionActions.meterChange')
         : (first.beats ?? 4) + '/' + 4 / first.unit
       const count = steps.filter(
         (s, i) => !i || s.offset <= steps[i - 1].offset || s.bar !== steps[i - 1].bar,
       ).length
-      return { hint: [key, meter, m.bpm + ' BPM', count + ' 小节'].join(' · ') }
+      return {
+        hint: [key, meter, m.bpm + ' BPM', tr('compositionActions.barCount', { v0: count })].join(
+          ' · ',
+        ),
+      }
     }
   } catch (e) {
     return { error: (e as Error).message, location: e instanceof NumberInputError ? e : undefined }
@@ -288,15 +306,20 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
   >
     <div class="content">
       <div class="row">
-        <h2 id="phrase-heading">{{ mode }}</h2>
-        <button aria-label="关闭" @click="close"><X :size="17" /></button>
+        <h2 id="phrase-heading">{{ uiLabel(mode) }}</h2>
+        <button :aria-label="tr('common.close')" @click="close"><X :size="17" /></button>
       </div>
-      <div v-if="entering" class="entry-switch" role="group" aria-label="录入方式">
+      <div
+        v-if="entering"
+        class="entry-switch"
+        role="group"
+        :aria-label="tr('compositionActions.inputMethod')"
+      >
         <button :aria-pressed="mode === '输入简谱'" :disabled="reading" @click="open('输入简谱')">
-          <NumberScore :size="17" />数字简谱
+          <NumberScore :size="17" />{{ tr('compositionActions.numberedNotation') }}
         </button>
         <button :aria-pressed="mode === '识别五线谱'" :disabled="reading" @click="open('识别五线谱')">
-          <ScanLine :size="17" />识别五线谱图片或扫描 PDF
+          <ScanLine :size="17" />{{ tr('compositionActions.scanAStaffImageOrPdf') }}
         </button>
       </div>
       <!-- Keep manual corrections and the PDF page when switching input methods, scoped to this draft. -->
@@ -304,11 +327,19 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
         <ScanScore v-if="mode === '识别五线谱'" ref="scanner" :accept="append" />
       </KeepAlive>
       <div v-if="mode === '更多操作'" class="commands">
-        <button v-if="!fromPractice" @click="open('导入曲谱')"><FileMusic />导入曲谱</button>
+        <button v-if="!fromPractice" @click="open('导入曲谱')">
+          <FileMusic />{{ tr('compositionActions.importScore') }}
+        </button>
         <template v-if="!fixed">
-          <button @click="open('识别五线谱')"><ScanLine />识别五线谱</button>
-          <button @click="open('输入简谱')"><NumberScore :size="16" />输入简谱</button>
-          <button :disabled="!canSave" @click="open('整曲移调')"><ArrowUpDown />整曲移调</button>
+          <button @click="open('识别五线谱')">
+            <ScanLine />{{ tr('composer.scanStaffNotation') }}
+          </button>
+          <button @click="open('输入简谱')">
+            <NumberScore :size="16" />{{ tr('composer.enterNumberedNotation') }}
+          </button>
+          <button :disabled="!canSave" @click="open('整曲移调')">
+            <ArrowUpDown />{{ tr('composer.transposeEntirePiece') }}
+          </button>
           <button
             v-if="selection.length"
             @click="
@@ -316,9 +347,11 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
               close()
             "
           >
-            复制选中音符
+            {{ tr('compositionActions.copySelectedNotes') }}
           </button>
-          <button :disabled="!buffer.length" @click="paste()"><ClipboardPaste />粘贴乐句</button>
+          <button :disabled="!buffer.length" @click="paste()">
+            <ClipboardPaste />{{ tr('compositionActions.pastePhrase') }}
+          </button>
           <button
             v-if="remaining"
             @click="
@@ -326,41 +359,63 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
               close()
             "
           >
-            谱尾补满 {{ beatText(remaining) }} 拍休止
+            {{ tr('compositionActions.fillTail', { v0: beatLabel(beatText(remaining)) }) }}
           </button>
         </template>
-        <button :disabled="!canSave" @click="open('导出与打印')"><Printer />导出与打印</button>
+        <button :disabled="!canSave" @click="open('导出与打印')">
+          <Printer />{{ tr('compositionActions.exportAndPrint') }}
+        </button>
       </div>
       <template v-else-if="mode === '导入曲谱'">
-        <p>选择 MusicXML、MXL 或 MIDI 文件，导入为独立草稿。当前草稿会保留。</p>
-        <p v-if="editor.failed.value" role="alert">当前草稿未保存，请先关闭并重试保存。</p>
+        <p>{{ tr('compositionActions.chooseAMusicxmlMxlOrMidi') }}</p>
+        <p v-if="editor.failed.value" role="alert">
+          {{ tr('compositionActions.currentDraftUnsavedCloseThisDialog') }}
+        </p>
         <FilePicker
           ref="picker"
-          label="选择曲谱文件"
-          aria-label="导入曲谱文件"
+          :label="tr('compositionActions.chooseScoreFile')"
+          :aria-label="tr('compositionActions.importScoreFile')"
           accept=".xml,.musicxml,.mxl,.mid,.midi"
           :disabled="reading || editor.failed.value"
           @change="read($event)"
         />
-        <p v-if="reading" role="status">正在读取…</p>
+        <p v-if="reading" role="status">{{ tr('compositionActions.reading') }}</p>
         <template v-if="parts.length">
           <p>{{ filename }}</p>
           <label
-            >主旋律
-            <select v-model="part" aria-label="主旋律声部" @change="error = ''">
-              <option v-for="(v, i) in parts" :key="i" :value="i">{{ v.name }}</option>
+            >{{ tr('compositionActions.melody') }}
+            <select
+              v-model="part"
+              :aria-label="tr('compositionActions.melodyVoice')"
+              @change="error = ''"
+            >
+              <option v-for="(v, i) in parts" :key="i" :value="i">{{ partLabel(v) }}</option>
             </select>
           </label>
-          <p v-if="parts.length > 1">其余 {{ parts.length - 1 }} 个声部将作为附加声部保留。</p>
-          <div class="footer"><button class="primary" @click="importPart">导入为新草稿</button></div>
+          <p v-if="parts.length > 1">
+            {{
+              parts.length === 2
+                ? tr('compositionActions.keepExtraVoice')
+                : tr('compositionActions.theOtherVoicesWillBeKept', { v0: parts.length - 1 })
+            }}
+          </p>
+          <div class="footer">
+            <button class="primary" @click="importPart">
+              {{ tr('compositionActions.importAsNewDraft') }}
+            </button>
+          </div>
         </template>
       </template>
       <template v-else-if="mode === '输入简谱'">
         <p>
-          中音 1 = {{ pitchName(editor.rawRoot.value, keyFor(music.root)) }}。<template
-            v-if="editor.rawRoot.value !== editor.inputRoot.value"
-            >这段文字保留录入时的八度，清空后按当前曲谱输入。</template
-          >用空格分音，1–7 表示音级，0 表示休止。每个 - 延长一拍，如 1-- 为三拍。
+          {{
+            tr('compositionActions.middle1', {
+              v0: pitchName(editor.rawRoot.value, keyFor(music.root)),
+            })
+          }}<template v-if="editor.rawRoot.value !== editor.inputRoot.value">
+            {{ tr('compositionActions.thisTextKeepsTheOctaveUsed') }}</template
+          >
+          {{ tr('compositionActions.separateNotesWithSpacesUse1') }}
         </p>
         <textarea
           ref="field"
@@ -371,21 +426,28 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
           maxlength="60000"
           :aria-invalid="!!preview?.error"
           :aria-describedby="preview?.error ? 'numbers-error' : undefined"
-          placeholder="输入或粘贴数字简谱"
-          aria-label="数字简谱"
+          :placeholder="tr('compositionActions.enterOrPasteNumberedNotation')"
+          :aria-label="tr('compositionActions.numberedNotation')"
           @input="error = ''"
         />
         <div class="number-actions">
           <details class="syntax">
-            <summary><BookOpenText :size="15" />简谱写法<ChevronDown :size="14" /></summary>
-            <p>每个音默认一拍，5:2 和 5- 都表示两拍。只输入 - 可延长选中的音或光标前的音。</p>
-            <p>用 ~ 连接同音，用括号标记圆滑线。</p>
-            <p>在数字前加 # 或 b 升降半音，在数字后加单引号升八度、逗号降八度。</p>
+            <summary>
+              <BookOpenText :size="15" />{{ tr('compositionActions.notationGuide')
+              }}<ChevronDown :size="14" />
+            </summary>
+            <p>{{ tr('compositionActions.eachNoteDefaultsToOneBeat') }}</p>
+            <p>{{ tr('compositionActions.tieIdenticalPitchesWithAndUse') }}</p>
+            <p>{{ tr('compositionActions.prefixANumberWithOrB') }}</p>
           </details>
           <template v-if="isTauri()">
-            <span>{{ reading ? '正在提取…' : '提取后追加到上方，插入前请校对' }}</span>
+            <span>{{
+              reading
+                ? tr('compositionActions.extracting')
+                : tr('compositionActions.extractedTextWillBeAppendedAbove')
+            }}</span>
             <FilePicker
-              label="文字简谱 PDF"
+              :label="tr('compositionActions.numberedNotationPdf')"
               accept=".pdf"
               :disabled="reading"
               @change="read($event, true)"
@@ -393,29 +455,49 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
           </template>
         </div>
         <p v-if="!extraBeats">
-          {{ music.selected ? '将插在所选音符之后。' : '将从光标处插入。'
-          }}{{ music.gap ? '先补 ' + beatText(music.gap) + ' 拍休止。' : '' }}
+          {{
+            music.selected
+              ? tr('compositionActions.insertsAfterTheSelectedNote')
+              : tr('compositionActions.insertsAtTheCursor')
+          }}
+          {{
+            music.gap ? tr('compositionActions.addRest', { v0: beatLabel(beatText(music.gap)) }) : ''
+          }}
         </p>
       </template>
       <template v-else-if="mode === '粘贴乐句'">
         <p>
-          已复制 {{ buffer.length }} 个音符，共 {{ beatText(beatsOf(buffer)) }} 拍。{{
-            music.selected
-              ? '选中部分共 ' + beatText(beatsOf(selection)) + ' 拍。'
-              : '将先补 ' + beatText(music.gap) + ' 拍休止。'
+          {{
+            tr('compositionActions.pasteSummary', {
+              v0: buffer.length,
+              v1: beatLabel(beatText(beatsOf(buffer))),
+              v2: music.selected
+                ? tr('compositionActions.selectedDuration', {
+                    v0: beatLabel(beatText(beatsOf(selection))),
+                  })
+                : tr('compositionActions.pasteRest', { v0: beatLabel(beatText(music.gap)) }),
+            })
           }}
         </p>
-        <p v-if="hasHarmony(selection)">替换会一并移除原选段的和弦标记，插在选段后可保留原标记。</p>
+        <p v-if="hasHarmony(selection)">
+          {{ tr('compositionActions.replacingTheSelectionAlsoRemovesIts') }}
+        </p>
         <div class="row">
-          <button v-if="music.selected" class="box" @click="paste(true, true)">替换选段</button>
+          <button v-if="music.selected" class="box" @click="paste(true, true)">
+            {{ tr('compositionActions.replaceSelection') }}
+          </button>
           <button class="primary" @click="paste(false, true)">
-            {{ music.selected ? '插在选段后' : '补休止并粘贴' }}
+            {{
+              music.selected
+                ? tr('compositionActions.insertAfterSelection')
+                : tr('compositionActions.addRestsAndPaste')
+            }}
           </button>
         </div>
       </template>
       <template v-else-if="mode === '导出与打印'">
-        <h3>{{ draft.name || '未命名' }}</h3>
-        <p>使用当前草稿的完整谱面，空拍提示和选区不会出现在成品中。</p>
+        <h3>{{ compositionTitle(draft) || tr('composer.untitled') }}</h3>
+        <p>{{ tr('compositionActions.usesTheEntireCurrentDraftGap') }}</p>
         <div class="commands">
           <ScoreOutput
             preview
@@ -432,37 +514,48 @@ defineExpose({ open, copy, paste, hasCopy: computed(() => !!buffer.value.length)
       <template v-else-if="mode === '整曲移调' || mode === '选段移调'">
         <p>
           {{
-            mode === '整曲移调' ? '整曲旋律和调号同步移动。' : '仅改变选中部分，保留原调号。'
-          }}附加音和已有和弦标记一起移动，非八度移调将清除原指法。
+            tr('compositionActions.extraNotesAndChordSymbolsMove', {
+              v0:
+                mode === '整曲移调'
+                  ? tr('compositionActions.moveTheWholeMelodyAndKey')
+                  : tr('compositionActions.transposeOnlyTheSelectionKeepThe'),
+            })
+          }}
         </p>
         <div class="row shifts">
-          <button @click="change(-12)">− 八度</button><button @click="change(-1)">−</button>
+          <button @click="change(-12)">{{ tr('compositionActions.octave') }}</button
+          ><button @click="change(-1)">−</button>
           <label
             ><input
               ref="field"
               v-model.number="shift"
               type="number"
-              aria-label="移调半音"
+              :aria-label="tr('compositionActions.transposeBySemitones')"
               min="-24"
               max="24"
               @input="error = ''"
             />
-            半音</label
+            {{ tr('compositionActions.semitones') }}</label
           >
-          <button @click="change(1)">＋</button><button @click="change(12)">＋ 八度</button>
+          <button @click="change(1)">＋</button
+          ><button @click="change(12)">{{ tr('compositionActions.octave2') }}</button>
         </div>
       </template>
       <p v-if="preview?.hint" role="status">{{ preview.hint }}</p>
       <p v-if="preview?.error || error" role="alert" id="numbers-error">
         {{ preview?.error || error }}
-        <button v-if="preview?.location" class="locate-error" @click="locateError">定位错误</button>
+        <button v-if="preview?.location" class="locate-error" @click="locateError">
+          {{ tr('compositionActions.locateError') }}
+        </button>
       </p>
       <div class="footer" v-if="mode === '输入简谱' || mode.endsWith('移调')">
-        <button @click="close">取消</button
+        <button @click="close">{{ tr('common.cancel') }}</button
         ><button class="primary" :disabled="reading || !preview?.result" @click="apply">
-          <template v-if="extraBeats">确认延长</template>
-          <template v-else-if="mode === '输入简谱'"><Plus :size="16" />确认插入</template>
-          <template v-else><ArrowUpDown :size="16" />确认移调</template>
+          <template v-if="extraBeats">{{ tr('compositionActions.confirmExtension') }}</template>
+          <template v-else-if="mode === '输入简谱'"
+            ><Plus :size="16" />{{ tr('compositionActions.insert') }}</template
+          >
+          <template v-else><ArrowUpDown :size="16" />{{ tr('compositionActions.transpose') }}</template>
         </button>
       </div>
     </div>

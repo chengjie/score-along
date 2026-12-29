@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { spectrum } from './monitor'
 import { rms, db } from './process'
 export { removeRumble } from './rumble'
@@ -26,16 +27,16 @@ export class InputProbe {
     if (snr !== null) this.peak = Math.max(this.peak, snr)
     const tip =
       elapsed < 1000
-        ? '安静一秒，正在估计背景'
+        ? tr('health.stayQuietForOneSecondTo')
         : floor === undefined
-          ? '帧数不足，请重新测量'
+          ? tr('health.tooFewFramesMeasureAgain')
           : peak >= 0.995
-            ? '检测到削波，请降低输入电平'
+            ? tr('health.clippingDetectedLowerTheInputLevel')
             : level < -66
-              ? '等待发声，请确认输入源'
+              ? tr('health.waitingForSoundCheckTheInput')
               : snr !== null && snr < 12
-                ? '请靠近麦克风，避开气流与外放'
-                : '音量分离良好'
+                ? tr('health.moveCloserToTheMicAway')
+                : tr('health.goodSeparationFromBackgroundNoise')
     return { rate, floor, snr, level, best: this.peak, tip, bands: spectrum(data, rate), waveform }
   }
 }

@@ -1026,7 +1026,7 @@ aside {
   font-size: 12px;
 }
 .keys button.sustained:after {
-  content: '延';
+  content: var(--sustain-label, '延');
 }
 .keys button.pressed:not(.selected):after {
   content: '+';

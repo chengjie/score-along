@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { AudioLines, Timer, TrendingUp, VolumeX } from '@lucide/vue'
 import type { MetronomeSettings } from '../learning/metronome'
 
@@ -15,15 +16,18 @@ function setNumber(event: Event, key: Field) {
 </script>
 
 <template>
-  <section class="advanced" aria-label="进阶练习">
+  <section class="advanced" :aria-label="tr('metronomeAdvanced.advancedPractice')">
     <div>
-      <h3><AudioLines />逐拍细分<small>点按切换</small></h3>
+      <h3>
+        <AudioLines />{{ tr('metronomeAdvanced.subdivideEachBeat')
+        }}<small>{{ tr('metronomeAdvanced.clickToCycle') }}</small>
+      </h3>
       <div class="patterns">
         <button
           v-for="(count, i) in settings.divisions"
           :key="i"
-          :aria-label="'第 ' + (i + 1) + ' 拍细分，' + labels[count - 1]"
-          :title="labels[count - 1] + '，点按切换为' + labels[count % 4]"
+          :aria-label="tr('metronomeBeats.divisionAt', { n: i + 1, value: labels[count - 1] })"
+          :title="labels[count - 1] + tr('metronomeAdvanced.clickToChangeTo') + labels[count % 4]"
           @click="settings.divisions[i] = (count % 4) + 1"
         >
           <svg width="38" height="32" viewBox="0 0 42 35" aria-hidden="true">
@@ -67,86 +71,100 @@ function setNumber(event: Event, key: Field) {
               </template>
             </g>
           </svg>
-          第 {{ i + 1 }} 拍
+          {{ tr('metronomeAdvanced.beat', { v0: i + 1 }) }}
         </button>
       </div>
     </div>
     <div>
       <label
-        ><TrendingUp />渐进提速<input type="checkbox" v-model="settings.ramp" aria-label="渐进提速"
+        ><TrendingUp />{{ tr('metronomeAdvanced.gradualSpeedup')
+        }}<input
+          type="checkbox"
+          v-model="settings.ramp"
+          :aria-label="tr('metronomeAdvanced.gradualSpeedup')"
       /></label>
       <fieldset :disabled="!settings.ramp">
-        每
+        {{ tr('metronomeAdvanced.every') }}
         <input
           type="number"
-          aria-label="提速间隔小节数"
+          :aria-label="tr('metronomeAdvanced.barsBetweenTempoIncreases')"
           min="1"
           max="32"
           :value="settings.everyBars"
           @change="setNumber($event, 'everyBars')"
         />
-        小节加
+        {{ tr('metronomeAdvanced.barsAdd') }}
         <input
           type="number"
-          aria-label="每次增加 BPM"
+          :aria-label="tr('metronomeAdvanced.bpmPerStep')"
           min="1"
           max="20"
           :value="settings.increment"
           @change="setNumber($event, 'increment')"
         />
-        BPM，至
+        {{ tr('metronomeAdvanced.bpmUpTo') }}
         <input
           type="number"
-          aria-label="目标 BPM"
+          :aria-label="tr('metronomeAdvanced.targetBpm')"
           min="30"
           max="200"
           :value="settings.target"
           @change="setNumber($event, 'target')"
         />
       </fieldset>
-      <p v-if="settings.ramp && settings.target <= settings.bpm">目标速度高于起始速度才会提速</p>
+      <p v-if="settings.ramp && settings.target <= settings.bpm">
+        {{ tr('metronomeAdvanced.toSpeedUpSetTheTarget') }}
+      </p>
     </div>
     <div>
       <label
-        ><VolumeX />间歇静音<input type="checkbox" v-model="settings.gaps" aria-label="间歇静音"
+        ><VolumeX />{{ tr('metronomeAdvanced.silentIntervals')
+        }}<input
+          type="checkbox"
+          v-model="settings.gaps"
+          :aria-label="tr('metronomeAdvanced.silentIntervals')"
       /></label>
       <fieldset :disabled="!settings.gaps">
-        有声
+        {{ tr('metronomeAdvanced.play') }}
         <input
           type="number"
-          aria-label="有声小节数"
+          :aria-label="tr('metronomeAdvanced.audibleBars')"
           min="1"
           max="32"
           :value="settings.soundBars"
           @change="setNumber($event, 'soundBars')"
         />
-        小节，静默
+        {{ tr('metronomeAdvanced.barsMute') }}
         <input
           type="number"
-          aria-label="静默小节数"
+          :aria-label="tr('metronomeAdvanced.silentBars')"
           min="1"
           max="32"
           :value="settings.silentBars"
           @change="setNumber($event, 'silentBars')"
         />
-        小节
+        {{ tr('common.bars') }}
       </fieldset>
     </div>
     <div>
       <label
-        ><Timer />练习计时<input type="checkbox" v-model="settings.timer" aria-label="练习计时"
+        ><Timer />{{ tr('metronomeAdvanced.practiceTimer')
+        }}<input
+          type="checkbox"
+          v-model="settings.timer"
+          :aria-label="tr('metronomeAdvanced.practiceTimer')"
       /></label>
       <fieldset :disabled="!settings.timer">
-        练习
+        {{ tr('composer.practice') }}
         <input
           type="number"
-          aria-label="计时分钟数"
+          :aria-label="tr('metronomeAdvanced.timerInMinutes')"
           min="1"
           max="120"
           :value="settings.minutes"
           @change="setNumber($event, 'minutes')"
         />
-        分钟后自动停止
+        {{ tr('metronomeAdvanced.minUntilStop') }}
       </fieldset>
     </div>
   </section>

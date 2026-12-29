@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { computed, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import {
   getItem,
@@ -54,7 +55,7 @@ export function usePracticeHistory(
       try {
         if (sheet.value) enabled.value = localStorage.getItem(optIn(sheet.value.id)) === 'yes'
       } catch {
-        error.value = '无法读取自动记录设置，仍可手动保存评分。'
+        error.value = tr('usePracticeHistory.canTReadTheAutoSave')
       }
     },
     { immediate: true },
@@ -92,7 +93,7 @@ export function usePracticeHistory(
       version.value = digest
       saved.value = rows
       loaded = true
-    }, '回顾加载失败，请重新打开练习回顾。')
+    }, tr('usePracticeHistory.couldnTLoadTheHistoryReopen'))
   }
   function setAutomatic(id: string, value: boolean) {
     try {
@@ -104,7 +105,7 @@ export function usePracticeHistory(
         error.value = ''
       }
     } catch {
-      if (sheet.value?.id === id) error.value = '无法更改自动记录设置，请检查本地存储。'
+      if (sheet.value?.id === id) error.value = tr('usePracticeHistory.canTChangeAutoSaveCheck')
     }
   }
   function toggle(value: boolean) {
@@ -121,7 +122,7 @@ export function usePracticeHistory(
       if (!active()) return
       version.value = digest
       saved.value = [data, ...saved.value.filter((x) => x.id !== row.id)]
-    }, '评分未保存，请检查本机存储空间后重试。')
+    }, tr('usePracticeHistory.couldnTSaveTheResultCheck'))
   }
   function finish(result: CompletedReview) {
     if (result.sheet !== sheet.value?.id) return
@@ -143,7 +144,7 @@ export function usePracticeHistory(
         const linked = { ...data, tape }
         await put(linked)
         if (active()) saved.value = saved.value.map((x) => (x.id === id ? linked : x))
-      }, '录音已保存，但未能关联评分。')
+      }, tr('usePracticeHistory.recordingSavedButCouldnTLink'))
     },
     { flush: 'sync' },
   )
@@ -155,7 +156,7 @@ export function usePracticeHistory(
       if (!active()) return
       if (recorded.value && (!id || id === latest.value?.id)) forget()
       saved.value = id ? saved.value.filter((r) => r.id !== id) : []
-    }, '删除失败，原评分记录仍然保留。')
+    }, tr('usePracticeHistory.deleteFailedYourOriginalResultIs'))
   }
   async function eraseLibrarySheet(target: Sheet) {
     if (target.id === sheet.value?.id) return eraseSheet(target)
@@ -171,7 +172,7 @@ export function usePracticeHistory(
         saved.value = []
         forget()
       }
-    }, '未能移除曲谱及评分记录。')
+    }, tr('usePracticeHistory.couldnTRemoveTheScoreAnd'))
   }
   return reactive({
     saved,

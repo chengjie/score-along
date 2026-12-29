@@ -44,4 +44,6 @@ VexFlow 4.2.5 提供五线谱 SVG 排版，fflate 0.8.2 用于 MXL 解压。两�
 
 ## 依赖与许可证
 
+离线界面文案使用 [Vue I18n](https://github.com/intlify/vue-i18n) 11.7.2（MIT）。构建时内置 [language-packs](../language-packs/README.md) 中的简体中文、英文和繁体中文语言包。
+
 本项目原创代码使用 [MIT](../LICENSE)。上游模块保留各自的许可与版权声明。Mac 构建时由 [notices.mjs](../scripts/notices.mjs) 生成 ThirdParty.txt，未在 crate 根目录提供许可证的依赖另见[原生依赖说明](native/README.md)。该清单用于核对来源，模型权重、录音和第三方素材各自的条款单独适用。

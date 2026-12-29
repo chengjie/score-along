@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { ref } from 'vue'
 import { Guitar, Grid3x3 } from '@lucide/vue'
 import FretSkills from './FretSkills.vue'
@@ -12,8 +13,8 @@ const shape = ref(0)
 </script>
 <template>
   <section class="panel lesson" id="special">
-    <h2><Guitar :size="19" />空弦调音</h2>
-    <p>选择一根弦并开启麦克风，一次拨响一根弦。上方音准表显示偏差。</p>
+    <h2><Guitar :size="19" />{{ tr('guitarLab.openStringTuning') }}</h2>
+    <p>{{ tr('guitarLab.chooseAStringAndTurnOn') }}</p>
     <div class="sources">
       <button
         v-for="(m, i) in GUITAR_TUNINGS[tuning].midi"
@@ -21,16 +22,16 @@ const shape = ref(0)
         :aria-pressed="m === target"
         @click="emit('tune', m)"
       >
-        {{ 6 - i }} 弦 {{ label(m) }}
+        {{ tr('guitarLab.string', { v0: 6 - i, v1: label(m) }) }}
       </button>
     </div>
   </section>
   <section class="panel lesson">
-    <h2><Grid3x3 :size="19" />和弦图与换把</h2>
+    <h2><Grid3x3 :size="19" />{{ tr('guitarLab.chordDiagramsAndShifts') }}</h2>
     <template v-if="tuning === 'standard'">
       <div class="sources">
         <button v-for="(c, i) in chords" :key="i" :aria-pressed="i === shape" @click="shape = i">
-          {{ c.name }}
+          {{ uiLabel(c.name) }}
         </button>
       </div>
       <div class="row">
@@ -38,7 +39,9 @@ const shape = ref(0)
           viewBox="0 0 172 140"
           width="180"
           role="img"
-          :aria-label="chords[shape].name + ' 六弦到一弦 ' + chords[shape].frets.join(' ')"
+          :aria-label="
+            uiLabel(chords[shape].name) + tr('guitarLab.strings6To1') + chords[shape].frets.join(' ')
+          "
         >
           <path
             v-for="i in 5"
@@ -58,12 +61,16 @@ const shape = ref(0)
           </g>
         </svg>
         <div>
-          <p>左起 6 弦 · ○ 空弦 · × 不弹<br />按图摆好，手移至第 5 把位再回原位，检查能否准确复位。</p>
+          <p>
+            {{ tr('guitarLab.string6OnTheLeftOpen') }}<br />{{
+              tr('guitarLab.formTheChordShownMoveTo')
+            }}
+          </p>
         </div>
       </div>
     </template>
     <div v-else>
-      <p>和弦图、换把和换和弦练习使用标准调弦。切换后请核对实琴的空弦音。</p>
+      <p>{{ tr('guitarLab.chordDiagramsShiftsAndChordChanges') }}</p>
       <button
         class="link"
         @click="
@@ -71,7 +78,7 @@ const shape = ref(0)
           if (!positions('standard').some((p) => p.midi === target)) emit('tune', 40)
         "
       >
-        切回标准调弦
+        {{ tr('guitarLab.restoreStandardTuning') }}
       </button>
     </div>
   </section>

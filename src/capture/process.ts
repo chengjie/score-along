@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { PitchDetector } from 'pitchy'
 import { pitchError } from '../music'
 
@@ -118,8 +119,9 @@ export function analyze(data: Float32Array, rate: number, target: number): Repor
   const noise = roomLevel(data, rate)
   const report: Report = { noise: db(noise), peak: db(peak), seconds: 0 }
   const fail = (error: string) => ({ ...report, error })
-  if (!Number.isFinite(peak) || data.length < minimumFrames(rate)) return fail('输入中断，请重新录制。')
-  if (clipped >= 3) return fail('出现削波，请远离麦克风或调低输入电平。')
+  if (!Number.isFinite(peak) || data.length < minimumFrames(rate))
+    return fail(tr('process.inputInterruptedRecordAgain'))
+  if (clipped >= 3) return fail(tr('process.clippingDetectedMoveAwayFromThe'))
   const step = hop(rate)
   const detector = PitchDetector.forFloat32Array(size)
   // Pitch detection is separate from the final sustained-level check.
@@ -153,7 +155,7 @@ export function analyze(data: Float32Array, rate: number, target: number): Repor
       best = frames.length - run
     }
   }
-  if (loud < 0.003) return fail('没有收到足够响的单音，请靠近麦克风。')
+  if (loud < 0.003) return fail(tr('process.singleNoteTooQuietMoveCloser'))
   const tooClose = () => {
     // A held note in the lead-in is not a measurement of background noise.
     const early = [0.22, 0.42].every((t) => {
@@ -161,16 +163,16 @@ export function analyze(data: Float32Array, rate: number, target: number): Repor
       const [hz, clarity] = detector.findPitch(filtered.subarray(i, i + size), rate)
       return clarity >= 0.89 && Math.abs(pitchError(hz, target)) <= 48
     })
-    if (early) return fail('准备时已检测到目标音。请等到「现在吹气」或「现在吸气」再开始。')
-    return fail('琴声与底噪太接近。请靠近麦克风，避开风扇或外放声音。')
+    if (early) return fail(tr('process.targetNoteDetectedDuringSetupWait'))
+    return fail(tr('process.instrumentTooCloseToTheNoise'))
   }
   report.seconds = longest ? ((longest - 1) * step + size) / rate : 0
   if (heard.length) report.cents = Math.round(pitchError(median(heard), target))
   if (longest < required) {
     if (report.cents !== undefined && Math.abs(report.cents) > 48)
-      return fail('音高偏离目标，请核对孔位、吹吸和推键。')
+      return fail(tr('process.offPitchCheckTheHoleBreath'))
     if (loud < noise * 10 ** (minContrast / 20)) return tooClose()
-    return fail('稳定单音过短，请平稳保持至少 1.3 秒，避免颤音或串孔。')
+    return fail(tr('process.steadyNoteTooShortHoldFor'))
   }
   // Rank complete contiguous regions before considering a shorter steady
   // window. Never concatenate notes across rests or take a loud peak as SNR.
@@ -216,7 +218,7 @@ export function analyze(data: Float32Array, rate: number, target: number): Repor
   report.cents = Math.round(pitchError(hz, target))
   const deviations = pitches.map((x) => Math.abs(pitchError(x, hz))).sort((a, b) => a - b)
   report.spread = Math.round(deviations[Math.floor(deviations.length * 0.9)])
-  if (report.spread > 18) return fail('音高波动过大，请平稳送气后重录。')
+  if (report.spread > 18) return fail(tr('process.pitchVariesTooMuchKeepAirflow'))
   const stable = cue + step * best
   // Detector windows can straddle almost 100 ms of silence. Locate the
   // first audible 4 ms block separately and leave 6 ms for the natural attack.

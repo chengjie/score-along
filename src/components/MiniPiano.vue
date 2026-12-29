@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { label } from '../music'
 import { pianoLayout, pianoNotes, pianoLow } from '../learning/piano'
@@ -16,8 +17,13 @@ const keys = layout.keys.map((key) => ({
 }))
 const description = computed(() => {
   const { step } = props
-  if (step.midi === null) return '钢琴键盘 · 休止'
-  return (props.preparing ? '准备 · ' : '钢琴键盘 · ') + step.name + ' · ' + noteGuide(step, 'piano')
+  if (step.midi === null) return tr('miniPiano.pianoKeyboardRest')
+  return (
+    (props.preparing ? tr('miniGuitar.ready') : tr('miniPiano.pianoKeyboard')) +
+    step.name +
+    ' · ' +
+    noteGuide(step, 'piano')
+  )
 })
 </script>
 

@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { ArchiveItem } from './archive'
 import { scoreVersion, validPracticeReview, type PracticeReview } from './practiceReview'
 import type { Sheet } from './scoreFiles'
@@ -76,7 +77,8 @@ export async function upgradeRegisters(db: IDBDatabase) {
     const tx = db.transaction('items', 'readwrite')
     const store = tx.objectStore('items')
     tx.oncomplete = () => resolve()
-    tx.onabort = () => reject(tx.error ?? Error('曲谱音区转换未完成'))
+    tx.onabort = () =>
+      reject(tx.error ?? Error(tr('registerMigration.scoreRegisterConversionIncomplete')))
     // Concurrent windows may have updated a bookmark, edited the score or
     // already upgraded it. Recheck the exact snapshot before applying a plan.
     for (const [id, { original, sheet }] of plan.changes) {

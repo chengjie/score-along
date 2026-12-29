@@ -1,3 +1,5 @@
+import { tr } from '../i18n'
+import { barRangeLabel } from './scoreGuide'
 import { vibrato, type VoiceFrame } from './musicianship'
 import { atBeat, type Step } from './score'
 import { pitchDistance } from './vocalShift'
@@ -36,7 +38,7 @@ function enhanced(body: string, line: number) {
     const text = body.slice(from, tag.index)
     if (text) words.push({ start, text })
     const time = milliseconds(tag)
-    if (time < start) throw Error('逐字歌词时间应在本句开始后依次递增。')
+    if (time < start) throw Error(tr('vocal.wordTimestampsMustIncreaseInOrder'))
     start = time
     from = tag.index! + tag[0].length
   }
@@ -47,9 +49,10 @@ function enhanced(body: string, line: number) {
 // Standard LRC offset is in milliseconds, positive to display earlier.
 // Multiple stamps repeat a line with the same relative word timings.
 export function parseLyrics(raw: string): LyricLine[] {
-  if (raw.length > 200_000) throw Error('歌词文件过大，请分段导入。')
+  if (raw.length > 200_000) throw Error(tr('vocal.lyricsFileTooLargeImportIt'))
   const offset = Number(raw.match(/\[offset:\s*([+-]?\d+)\s*\]/i)?.[1] ?? 0)
-  if (!Number.isSafeInteger(offset) || Math.abs(offset) > 3_600_000) throw Error('歌词偏移量无效。')
+  if (!Number.isSafeInteger(offset) || Math.abs(offset) > 3_600_000)
+    throw Error(tr('vocal.invalidLyricsOffset'))
   const lines: LyricLine[] = []
   let units = 0
   for (const row of raw.split(/\r\n?|\n/)) {
@@ -63,13 +66,13 @@ export function parseLyrics(raw: string): LyricLine[] {
     }
     const body = text.slice(end).trim()
     if (!stamps.length || !body) continue
-    if (body.length > 4096) throw Error('单行歌词过长，请按乐句分行。')
+    if (body.length > 4096) throw Error(tr('vocal.thisLineIsTooLongBreak'))
     const parts = enhanced(body, stamps[0])
     const plain = parts.map((p) => p.text).join('')
     if (!plain.trim()) continue
     units += stamps.length * body.length
     if (lines.length + stamps.length > 5000 || units > 1024 * 1024)
-      throw Error('歌词过长，请分段导入。')
+      throw Error(tr('vocal.lyricsTooLongImportInSections'))
     for (const stamp of stamps) {
       const line: LyricLine = { start: (stamp - offset) / 1000, text: plain }
       if (plain !== body)
@@ -80,15 +83,12 @@ export function parseLyrics(raw: string): LyricLine[] {
       lines.push(line)
     }
   }
-  if (!lines.length) throw Error('没有读到带时间的歌词，请导入含 [00:01.00] 时间标记的 LRC 文件。')
+  if (!lines.length) throw Error(tr('vocal.noTimedLyricsFoundImportAn'))
   lines.sort((a, b) => a.start - b.start)
   // Duplicated stamps (e.g. a second translation) must not double-score the line.
   return lines.filter((line, i) => !i || line.start !== lines[i - 1].start)
 }
 
-function barLabel(first: Step, last: Step) {
-  return '第 ' + first.bar + (first.bar === last.bar ? '' : '–' + last.bar) + ' 小节'
-}
 function scorePhrases(steps: Step[], period: number): Phrase[] {
   const phrases: Phrase[] = []
   let left = -1,
@@ -103,7 +103,7 @@ function scorePhrases(steps: Step[], period: number): Phrase[] {
       right,
       start: steps[left].start * period,
       end: (last.start + last.length) * period,
-      text: words.length ? words.map((w) => w.text).join('') : barLabel(steps[left], last),
+      text: words.length ? words.map((w) => w.text).join('') : barRangeLabel(steps[left].bar, last.bar),
     }
     if (words.length) line.words = words
     phrases.push(line)
@@ -376,7 +376,7 @@ export function gradePhrase(
   }
   const notes = targets(steps, phrase, 60 / bpm, shift)
   if (!notes.length) {
-    result.tips.push('此段没有演唱音符，请选择有旋律的乐句。')
+    result.tips.push(tr('vocal.thisPassageHasNoNotesTo'))
     return result
   }
   const list = intervals(frames, phrase.start - 0.35, phrase.end)
@@ -427,8 +427,8 @@ export function gradePhrase(
   if (observed < expected * 0.75 || voiced < expected * minimumInput || voiced < 0.06 || !weight) {
     result.tips.push(
       observed < expected * 0.75
-        ? '这句采集不连续，未计分。请检查麦克风后重试。'
-        : '有效演唱太少，未计分。请靠近麦克风再唱一遍。',
+        ? tr('vocal.micInputWasInterruptedNoScore')
+        : tr('vocal.tooLittleSingingDetectedToScore'),
     )
     return result
   }
@@ -448,36 +448,33 @@ export function gradePhrase(
   )
   const tips = result.tips
   if (!free && Math.abs(Math.abs(result.bias) - 1200) < 65)
-    tips.push('整体' + (result.bias > 0 ? '高' : '低') + '了一个八度，确认演唱音区后再练。')
+    tips.push(tr(result.bias > 0 ? 'vocal.octaveAbove' : 'vocal.octaveBelow'))
   else if (Math.abs(result.bias) > 25)
-    tips.push(
-      '平均偏' +
-        (result.bias > 0 ? '高' : '低') +
-        Math.abs(result.bias) +
-        ' 音分，先哼稳目标音再带词。',
-    )
-  else if (result.pitch < 80) tips.push('句内音准起伏较大，先放慢速度逐音对照。')
+    tips.push(tr(result.bias > 0 ? 'vocal.sharpBy' : 'vocal.flatBy', { n: Math.abs(result.bias) }))
+  else if (result.pitch < 80) tips.push(tr('vocal.pitchVariedWidelyInThisPhrase'))
   if (result.onsetMs !== undefined && Math.abs(result.onsetMs) > 75)
     tips.push(
-      '平均起音' +
-        (result.onsetMs > 0 ? '晚' : '早') +
-        Math.abs(result.onsetMs) +
-        ' 毫秒，跟预备拍进入。',
+      tr(result.onsetMs > 0 ? 'vocal.lateBy' : 'vocal.earlyBy', { n: Math.abs(result.onsetMs) }),
     )
-  else if (result.rhythm < 80) tips.push('部分起音不清楚，留意每个字的拍点和同音再起。')
-  if (result.earlyMs) tips.push('尾音提前 ' + result.earlyMs + ' 毫秒结束，试试在句前换气。')
-  else if (leak > 0.18) tips.push('休止处仍有声音，先按拍收音，留出换气时间。')
-  else if (result.duration < 75) tips.push('长音中途断开或未唱足，试试在前一处休止换气。')
+  else if (result.rhythm < 80) tips.push(tr('vocal.someAttacksWereUnclearCheckThe'))
+  if (result.earlyMs)
+    tips.push(tr('vocal.theFinalNoteEnded') + result.earlyMs + tr('vocal.msEarlyTryBreathingBeforeThe'))
+  else if (leak > 0.18) tips.push(tr('vocal.thereWasStillSoundDuringA'))
+  else if (result.duration < 75) tips.push(tr('vocal.aLongNoteBrokeOffOr'))
   if (result.slideCents)
     tips.push(
-      '检测到约 ' +
-        Math.abs(result.slideCents) +
-        ' 音分的' +
-        (result.slideCents > 0 ? '上滑' : '下滑') +
-        '，对比直接起音的效果。',
+      tr(result.slideCents > 0 ? 'vocal.slideUp' : 'vocal.slideDown', {
+        n: Math.abs(result.slideCents),
+      }),
     )
-  if (result.vibratoHz) tips.push('长音有约 ' + result.vibratoHz + ' Hz 的规律颤音，留意中心音高。')
-  else if (result.stability < 75 && result.coverage > 85) tips.push('长音波动较大，先平稳延长元音。')
-  if (!tips.length) tips.push('这句节奏和音准都较稳，可以连唱下一句。')
+  if (result.vibratoHz)
+    tips.push(
+      tr('vocal.theSustainedNoteHasRegularVibrato') +
+        result.vibratoHz +
+        tr('vocal.hzKeepThePitchCentered'),
+    )
+  else if (result.stability < 75 && result.coverage > 85)
+    tips.push(tr('vocal.theLongNoteWaveredConsiderablySustain'))
+  if (!tips.length) tips.push(tr('vocal.rhythmAndPitchAreBothSteady'))
   return result
 }

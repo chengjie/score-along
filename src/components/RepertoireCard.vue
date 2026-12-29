@@ -1,23 +1,25 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed } from 'vue'
-import { pitchRange } from '../learning/repertoire'
+import { categoryLabel, pitchRange } from '../learning/repertoire'
 import { keyName, meter, type LibraryEntry } from '../learning/scoreLibrary'
 import ScoreGrade from './ScoreGrade.vue'
 
 const props = defineProps<{ entry: LibraryEntry; title: string; source: string; draft: boolean }>()
+const skill = computed(() => (props.entry.work ? uiLabel(props.entry.work.skill) : props.source))
 const description = computed(() => {
   const { work, sheet } = props.entry
   const info = [
-    work && sheet.category !== work.grade && sheet.category,
+    work && sheet.category !== work.grade && categoryLabel(sheet.category),
     sheet.introduction?.split('\n', 1)[0],
-    work?.author,
+    work && uiLabel(work.author),
     ...(sheet.tags ?? []),
   ]
     .filter(Boolean)
     .join(' · ')
   if (info) return info
   const measures = sheet.steps.reduce((n, step, index) => n + Number(!index || step.offset === 0), 0)
-  return measures + ' 小节'
+  return measures + tr('compositionActions.bars')
 })
 
 // A bounded piano roll shows the opening without mounting a notation renderer
@@ -45,7 +47,7 @@ const details = computed(() => {
   const { work, sheet } = props.entry
   const key = keyName(sheet)
   return [
-    work?.key || (key && '1=' + key),
+    work ? uiLabel(work.key) : key && '1=' + key,
     meter(sheet),
     Math.round(sheet.bpm) + ' BPM',
     work && pitchRange(sheet),
@@ -59,9 +61,9 @@ const details = computed(() => {
   <span class="repertoire-card">
     <span class="heading">
       <ScoreGrade :entry="entry" />
-      <span class="skill">{{ entry.work?.skill || source }}</span>
+      <span class="skill" :title="skill">{{ skill }}</span>
     </span>
-    <b><span v-if="draft" class="draft-label">有草稿</span>{{ title }}</b>
+    <b><span v-if="draft" class="draft-label">{{ tr('repertoireCard.draft') }}</span>{{ title }}</b>
     <span class="description" :class="{ marked: entry.sheet.marks.length }" :title="description">{{
       description
     }}</span>
@@ -69,7 +71,7 @@ const details = computed(() => {
       <path d="M0 4H256M0 10H256M0 16H256M0 22H256M0 28H256" stroke-width="1" opacity="0.16" />
       <path :d="melody" stroke-linecap="round" stroke-width="3" />
     </svg>
-    <span class="facts">{{ details }}</span>
+    <span class="facts" :title="details">{{ details }}</span>
   </span>
 </template>
 

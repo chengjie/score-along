@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import {
   Play,
@@ -61,10 +62,16 @@ const settingsDisabled = computed(
 )
 const action = computed(() => {
   if (props.actionLabel) return props.actionLabel
-  if (props.pending) return '取消连接'
-  if (props.busy) return props.mode === 'wait' ? '停止逐音' : '停止评分'
-  if (props.scoring) return props.mode === 'wait' ? '开始逐音' : '开始评分'
-  return props.playing ? '暂停' : free.value ? '下一音' : '开始练习'
+  if (props.pending) return tr('app.cancelConnection')
+  if (props.busy)
+    return props.mode === 'wait' ? tr('scoreTransport.stop') : tr('scoreTransport.stopScoring')
+  if (props.scoring)
+    return props.mode === 'wait' ? tr('scoreTransport.start') : tr('scoreTransport.startScoring')
+  return props.playing
+    ? tr('common.pause')
+    : free.value
+      ? tr('scorePractice.next')
+      : tr('scorePractice.start')
 })
 const actionIcon = computed(() => {
   if (occupied.value || (props.preview && props.guided)) return Square
@@ -73,14 +80,18 @@ const actionIcon = computed(() => {
   return props.scoring ? Mic : Play
 })
 const demo = computed(
-  () => props.demoLabel || (props.preview && !props.guided ? '停止示范' : '试听选段示范'),
+  () =>
+    props.demoLabel ||
+    (props.preview && !props.guided
+      ? tr('scorePractice.stopGuide')
+      : tr('scorePractice.previewSelectionWithGuide')),
 )
 const demoOn = computed(() => props.canMix && rhythm.value.demoEnabled && rhythm.value.demoVolume > 0)
 const mixHint = computed(() => {
-  if (props.preview) return '试听结束后可调整跟谱声音'
-  if (props.guided || props.previewingDrill) return '局部练习时只打拍，可单独试听'
-  if (practiceMode.value === 'wait' || free.value) return '选择跟谱练习后可开启'
-  if (props.scoring) return '评分时暂停示范音和伴奏，以免影响音高判断'
+  if (props.preview) return tr('scoreTransport.adjustPracticeAudioWhenThePreview')
+  if (props.guided || props.previewingDrill) return tr('scoreTransport.drillsUseTheClickOnlyPreview')
+  if (practiceMode.value === 'wait' || free.value) return tr('scoreTransport.selectPlayAlongToEnable')
+  if (props.scoring) return tr('scoreTransport.guideAndBackingAreMutedDuring')
   return ''
 })
 function toggleDemo() {
@@ -96,7 +107,7 @@ function toggleDemo() {
       class="primary start"
       @click="emit('toggle')"
       :disabled="startDisabled"
-      :title="scoring && !occupied ? '点击后将开启麦克风，从选段起点练习一遍' : action"
+      :title="scoring && !occupied ? tr('scoreTransport.turnOnTheMicAndPractice') : action"
     >
       <component
         :is="actionIcon"
@@ -107,16 +118,20 @@ function toggleDemo() {
     <div class="transport-aux">
       <button
         class="finish"
-        aria-label="结束本轮"
-        :title="recording ? '停止跟练，保留已录片段供回放' : '结束本轮'"
+        :aria-label="tr('scoreTransport.endTake')"
+        :title="
+          recording
+            ? tr('scoreTransport.stopPracticeAndKeepRecordedAudio')
+            : tr('scoreTransport.endTake')
+        "
         :disabled="!canFinish"
         @click="emit('finish')"
       >
         <Square :size="14" fill="currentColor" />
       </button>
       <button
-        aria-label="回到起点"
-        title="回到选段起点"
+        :aria-label="tr('scoreTransport.toStart')"
+        :title="tr('scoreTransport.backToSelectionStart')"
         class="restart"
         :disabled="occupied || previewingDrill"
         @click="emit('reset')"
@@ -132,14 +147,14 @@ function toggleDemo() {
         "
         :title="
           demoLocked
-            ? '结束本轮后可试听示范'
+            ? tr('scoreTransport.previewTheGuideWhenThisTake')
             : preview || demoLabel
               ? demo
-              : '单独试听一遍选段，仅用于有权播放的曲谱'
+              : tr('scoreTransport.playTheSelectionOnceOnlyPreview')
         "
         @click="emit('preview')"
       >
-        <Headphones :size="16" /><span>试听</span>
+        <Headphones :size="16" /><span>{{ tr('common.preview') }}</span>
       </button>
     </div>
     <PracticeSettings
@@ -171,33 +186,39 @@ function toggleDemo() {
       />
       <template v-if="previewingDrill" #repeats><slot name="repeats" /></template>
     </PracticeSettings>
-    <div class="mix" role="group" aria-label="跟谱声音">
+    <div class="mix" role="group" :aria-label="tr('scoreTransport.practiceAudio')">
       <button
         class="guide-sound"
-        aria-label="示范音"
+        :aria-label="tr('scoreTransport.guide')"
         :disabled="!canMix || preview || pending"
         :aria-pressed="demoOn"
-        :title="mixHint || (demoOn ? '关闭示范音，保持当前进度' : '跟谱时播放旋律，节拍器可独立开关')"
+        :title="
+          mixHint ||
+          (demoOn
+            ? tr('scoreTransport.muteTheGuideWithoutLosingYour')
+            : tr('scoreTransport.playTheMelodyAsYouPractice'))
+        "
         @click="toggleDemo"
       >
-        <Music2 :size="16" /><span>示范音</span>
+        <Music2 :size="16" /><span>{{ tr('scoreTransport.guide') }}</span>
       </button>
       <button
         class="backing"
-        aria-label="伴奏"
+        :aria-label="tr('common.backing')"
         :disabled="!canMix || preview || pending || (!track && !canAttach)"
         :aria-pressed="canMix && backing"
         :title="
           mixHint ||
           (!track
             ? canAttach
-              ? '选择本机伴奏音频'
-              : '结束本轮后可选择伴奏'
-            : (backing ? '暂停伴奏 · ' : '同步播放伴奏 · ') + track)
+              ? tr('scoreTransport.chooseALocalBackingTrack')
+              : tr('scoreTransport.chooseABackingTrackWhenThis')
+            : (backing ? tr('scoreTransport.pauseBacking') : tr('scoreTransport.playBackingInSync')) +
+              track)
         "
         @click="emit('toggleBacking')"
       >
-        <CassetteTape :size="16" /><span>伴奏</span>
+        <CassetteTape :size="16" /><span>{{ tr('common.backing') }}</span>
       </button>
     </div>
     <slot />

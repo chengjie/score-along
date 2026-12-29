@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { guitarRows, type InstrumentNote } from '../learning/compositionInstruments'
 import { fretKeys } from '../learning/instrumentKeys'
@@ -19,7 +20,7 @@ const rows = computed(() => guitarRows(props.tuning))
 </script>
 
 <template>
-  <div class="composition-guitar" role="group" aria-label="吉他指板">
+  <div class="composition-guitar" role="group" :aria-label="tr('compositionGuitar.guitarFretboard')">
     <div
       v-for="(row, i) in rows"
       :key="i"
@@ -29,8 +30,14 @@ const rows = computed(() => guitarRows(props.tuning))
     >
       <button
         class="choose"
-        :aria-label="'选择 ' + (i + 1) + ' 弦'"
-        :title="mapped ? '点按只选弦，按数字键 ' + (i + 1) + ' 弹空弦' : '只切换当前弦'"
+        :aria-label="tr('compositionGuitar.selectString', { v0: i + 1 })"
+        :title="
+          mapped
+            ? tr('compositionGuitar.clickToSelectAStringPress') +
+              (i + 1) +
+              tr('compositionGuitar.toPlayTheOpenString')
+            : tr('compositionGuitar.selectTheStringOnly')
+        "
         :aria-pressed="stringNo === i + 1"
         :disabled="disabled"
         @click="stringNo = i + 1"
@@ -45,8 +52,12 @@ const rows = computed(() => guitarRows(props.tuning))
           match: target === f.midi,
           picked: picked?.fret?.string === f.string && picked.fret.fret === f.fret,
         }"
-        :aria-label="f.string + ' 弦 ' + f.fret + ' 品 ' + label(f.midi)"
-        :title="f.string + ' 弦 · ' + (f.fret ? f.fret + ' 品' : '空弦') + ' · ' + label(f.midi)"
+        :aria-label="tr('compositionGuitar.fretLabel', { v0: f.string, v1: f.fret, v2: label(f.midi) })"
+        :title="
+          f.fret
+            ? tr('compositionGuitar.fretTitle', { v0: f.string, v1: f.fret, v2: label(f.midi) })
+            : tr('compositionGuitar.openTitle', { v0: f.string, v1: label(f.midi) })
+        "
         :aria-keyshortcuts="
           mapped
             ? f.fret

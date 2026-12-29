@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Step } from './score'
 const signatures = [
   'C♭ / A♭m',
@@ -31,7 +32,7 @@ export function inspect(steps: Step[]) {
       signaturesFound.push({
         left: i,
         bar: s.bar,
-        key: s.fifths === undefined ? '未标调号' : signatures[7 + s.fifths],
+        key: s.fifths === undefined ? tr('analysis.noKeySignature') : signatures[7 + s.fifths],
         meter: (s.beats ?? 4) + '/' + 4 / s.unit,
       })
     }

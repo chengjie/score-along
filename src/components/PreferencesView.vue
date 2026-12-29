@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { version } from '../../package.json'
 import { isTauri } from '@tauri-apps/api/core'
 import { CircleCheck, Keyboard, ShieldCheck, SlidersVertical } from '@lucide/vue'
 import UpdatePanel from './UpdatePanel.vue'
+import LanguagePanel from './LanguagePanel.vue'
 import TonePanel from './TonePanel.vue'
 import BackupPanel from './BackupPanel.vue'
 defineProps<{ playing: boolean }>()
@@ -24,14 +26,17 @@ const shortcuts = [
 </script>
 <template>
   <div class="preferences">
+    <LanguagePanel />
     <section class="panel lesson pitch-settings">
       <div class="row">
-        <h2><SlidersVertical :size="18" />音高与乐器</h2>
-        <small class="auto-save"><CircleCheck :size="14" />设置自动保存</small>
+        <h2><SlidersVertical :size="18" />{{ tr('preferencesView.pitchInstruments') }}</h2>
+        <small class="auto-save"
+          ><CircleCheck :size="14" />{{ tr('preferencesView.changesSavedAutomatically') }}</small
+        >
       </div>
       <div class="pitch-fields">
         <label>
-          标准音 A4
+          {{ tr('preferencesView.referencePitchA4') }}
           <select v-model.number="a4">
             <option v-for="v in [432, 438, 439, 440, 441, 442, 443, 444]" :key="v" :value="v">
               {{ v }} Hz
@@ -39,42 +44,41 @@ const shortcuts = [
           </select>
         </label>
         <label>
-          口琴第 12 孔按键吸音
+          {{ tr('preferencesView.hole12DrawWithSlideIn') }}
           <select v-model="topD">
             <option :value="false">C7</option>
             <option :value="true">D7</option>
           </select>
         </label>
         <label>
-          音准容差
+          {{ tr('preferencesView.pitchTolerance') }}
           <select v-model.number="tolerance">
-            <option v-for="v in [15, 25, 35, 50]" :value="v" :key="v">±{{ v }} 音分</option>
+            <option v-for="v in [15, 25, 35, 50]" :value="v" :key="v">
+              {{ tr('preferencesView.cents', { v0: v }) }}
+            </option>
           </select>
         </label>
       </div>
       <p class="privacy">
-        <ShieldCheck
-          :size="15"
-        />评分可单独保存到本机。麦克风仅在你开启后使用，录音和采样都要手动确认才会保留。
+        <ShieldCheck :size="15" />{{ tr('preferencesView.scoresCanBeSavedLocallyWithout') }}
       </p>
     </section>
     <TonePanel :a4="a4" :playing="playing" @audition="$emit('audition')" />
     <section class="panel lesson keyboard-help">
-      <h2><Keyboard :size="18" />键盘操作</h2>
+      <h2><Keyboard :size="18" />{{ tr('preferencesView.keyboardControls') }}</h2>
       <div class="key-grid">
-        <div v-for="[action, key] in shortcuts" :key="key">{{ action }}<kbd>{{ key }}</kbd></div>
+        <div v-for="[action, key] in shortcuts" :key="key">
+          {{ uiLabel(action) }}<kbd>{{ uiLabel(key) }}</kbd>
+        </div>
       </div>
-      <p>在「虚拟乐器」打开「电脑键盘」后，照着乐器上的键位标记演奏。长按延音，松键淡出。</p>
+      <p>{{ tr('preferencesView.turnOnComputerKeyboardInInstruments') }}</p>
       <dl>
-        <dt>口琴</dt>
-        <dd>1 到 = 吹气，Q 到 ] 吸气。按住 Shift 临时压推键，S 锁定或松开。方向键移动，空格试听。</dd>
-        <dt>钢琴</dt>
-        <dd>
-          Z 到 M 和 Q 到 I 两排白键，上方对应键演奏黑键。用 − 和 = 移动八度。降到最低时，逗号、L
-          和句点分别弹 A0、A♯0 和 B0。打开「88 键」可点按全部琴键，电脑键盘仍控制标有快捷键的音区。
-        </dd>
-        <dt>吉他</dt>
-        <dd>1 到 6 弹空弦，上下方向键选弦，Q 到反斜杠依次对应 0 到 12 品。</dd>
+        <dt>{{ tr('common.harmonica') }}</dt>
+        <dd>{{ tr('preferencesView.blowWith1ToAndDraw') }}</dd>
+        <dt>{{ tr('common.piano') }}</dt>
+        <dd>{{ tr('preferencesView.zToMAndQTo') }}</dd>
+        <dt>{{ tr('common.guitar') }}</dt>
+        <dd>{{ tr('preferencesView.press16ForOpenStrings') }}</dd>
       </dl>
     </section>
     <UpdatePanel v-if="isTauri()" />
@@ -89,11 +93,8 @@ const shortcuts = [
     <footer class="about">
       <img src="/mark.svg" width="38" height="38" alt="" draggable="false" />
       <div>
-        <h2>ScoreAlong · 循谱</h2>
-        <small
-          >版本 {{ version }} · MIT · 使用 Singing Experience、Music Practice 和 OnKey
-          的开源模块。</small
-        >
+        <h2>{{ tr('app.brand') }}</h2>
+        <small>{{ tr('preferencesView.versionMitIncludesOpenSourceModules', { v0: version }) }}</small>
       </div>
     </footer>
   </div>

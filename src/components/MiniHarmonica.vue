@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { ArrowDown, ArrowUp } from '@lucide/vue'
 import { holes, reedText, type Reed } from '../music'
@@ -9,9 +10,11 @@ import type { Step } from '../learning/score'
 const props = defineProps<{ step: Step; reed: Reed | null; preparing: boolean }>()
 const description = computed(() => {
   const { reed, step } = props
-  if (step.midi === null) return '口琴 · 休止'
-  const cue = reed ? reedText(reed) : '超出口琴音域'
-  return (props.preparing ? '准备 · ' : '口琴 · ') + step.name + ' · ' + cue
+  if (step.midi === null) return tr('miniHarmonica.harmonicaRest')
+  const cue = reed ? reedText(reed) : tr('miniHarmonica.outsideHarmonicaRange')
+  return (
+    (props.preparing ? tr('miniGuitar.ready') : tr('miniHarmonica.harmonica')) + step.name + ' · ' + cue
+  )
 })
 </script>
 
@@ -36,14 +39,16 @@ const description = computed(() => {
         <b>
           <template v-if="hole === reed?.hole">
             <component :is="reed.draw ? ArrowDown : ArrowUp" :size="14" />
-            {{ reed.draw ? '吸' : '吹' }}
+            {{ reed.draw ? tr('compositionHarmonica.draw') : tr('compositionHarmonica.blow') }}
           </template>
         </b>
       </span>
     </div>
     <div class="slider" aria-hidden="true">
-      推键
-      <b>{{ !reed ? '—' : reed.slide ? '按下' : '松开' }}</b>
+      {{ tr('common.slide') }}
+      <b>{{
+        !reed ? '—' : reed.slide ? tr('compositionHarmonica.press') : tr('compositionHarmonica.release')
+      }}</b>
     </div>
   </div>
 </template>

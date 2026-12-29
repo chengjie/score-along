@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue'
+import { tr } from '../i18n'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { Copy, Download, FolderPen, NotebookPen, PencilLine, Trash2, X } from '@lucide/vue'
 import { withIntroduction, type Sheet } from '../learning/scoreFiles'
 import { customIntroduction, defaultIntroduction } from '../learning/scoreIntroduction'
 import IntroductionField from './IntroductionField.vue'
 import type { LibraryEntry } from '../learning/scoreLibrary'
+import { categoryLabel, scoreTitle } from '../learning/repertoire'
 import { exportScore } from '../learning/exportScore'
 
 const props = defineProps<{
@@ -21,23 +23,39 @@ const sheet = computed(() => entry.value?.sheet)
 const busy = ref(false)
 const hasDraft = ref(false)
 type Field = 'name' | 'category' | 'introduction'
-const titles = {
-  name: '重命名曲谱',
-  category: '编辑分类',
-  introduction: '编辑介绍',
-  delete: '删除曲谱',
-}
-const labels = { name: '保存曲名', category: '保存分类', introduction: '保存介绍' }
+const titles = computed(() => ({
+  name: tr('libraryActions.renameScore'),
+  category: tr('libraryActions.editCategory'),
+  introduction: tr('composer.editDescription'),
+  delete: tr('libraryActions.deleteScore'),
+}))
+const labels = computed(() => ({
+  name: tr('libraryActions.saveTitle'),
+  category: tr('libraryActions.saveCategory'),
+  introduction: tr('libraryActions.saveDescription'),
+}))
 const fallback = computed(() => (sheet.value ? defaultIntroduction(sheet.value) : ''))
 const introduction = computed(() => customIntroduction(input.value, fallback.value))
 const mode = ref<'options' | 'delete' | Field>('options')
 const input = ref('')
+const initialText = computed(() => {
+  if (!sheet.value) return ''
+  if (mode.value === 'name') return scoreTitle(sheet.value)
+  if (mode.value === 'category') return categoryLabel(sheet.value.category)
+  if (mode.value === 'introduction') return sheet.value.introduction || fallback.value
+  return ''
+})
+// Refresh untouched text if the language changes while a dialog is open.
+// A translated default is never an edit, and a typed value belongs to the user.
+watch(initialText, (next, previous) => {
+  if (input.value === previous) input.value = next
+})
 const changed = computed(() => {
   const key = mode.value
   if (!sheet.value || key === 'options' || key === 'delete') return false
   if (key === 'introduction') return introduction.value !== (sheet.value.introduction ?? '')
   const value = input.value.trim()
-  return (key === 'category' || !!value) && value !== sheet.value[key]
+  return (key === 'category' || !!value) && value !== sheet.value[key] && value !== initialText.value
 })
 const problem = ref('')
 async function show(target: LibraryEntry, pending: boolean, introduce = false) {
@@ -46,8 +64,8 @@ async function show(target: LibraryEntry, pending: boolean, introduce = false) {
   hasDraft.value = pending
   problem.value = ''
   if (introduce) {
-    input.value = target.sheet.introduction || fallback.value
     mode.value = 'introduction'
+    input.value = initialText.value
   }
   await nextTick()
   dialog.value?.showModal()
@@ -61,8 +79,8 @@ function close() {
 async function edit(key: Field) {
   if (!sheet.value) return
   problem.value = ''
-  input.value = key === 'introduction' ? sheet.value.introduction || fallback.value : sheet.value[key]
   mode.value = key
+  input.value = initialText.value
   await nextTick()
   field.value?.select()
   introductionField.value?.select()
@@ -82,12 +100,17 @@ async function submit() {
     if (mode.value === 'options') emit('message', await exportScore(source))
     else if (mode.value === 'delete') {
       await props.deleteSheet(source)
-      emit('message', '已删除「' + source.name + '」的本机曲谱')
+      emit('message', tr('libraryActions.removed', { v0: scoreTitle(source) }))
     } else if (mode.value === 'introduction') {
       if (!changed.value) return
       const updated = withIntroduction(source, introduction.value)
       await props.saveSheets([updated], entry.value?.local ? source : null)
-      emit('message', updated.introduction ? '曲谱介绍已保存' : '已恢复默认介绍')
+      emit(
+        'message',
+        updated.introduction
+          ? tr('libraryActions.scoreDescriptionSaved')
+          : tr('libraryActions.defaultDescriptionRestored'),
+      )
     } else {
       if (!changed.value) return
       const key = mode.value
@@ -95,12 +118,20 @@ async function submit() {
       // The composer also saves both fields. Keep older drafts on their own revision.
       const saved = { ...source, [key]: value, time: Math.max(Date.now(), source.time + 1) }
       await props.saveSheets([saved], source)
-      if (key === 'name') emit('message', '曲名已改为「' + value + '」')
-      else emit('message', value ? '分类已改为「' + value + '」' : '已清除分类')
+      if (key === 'name') emit('message', tr('libraryActions.renamed', { v0: scoreTitle(saved) }))
+      else
+        emit(
+          'message',
+          value
+            ? tr('libraryActions.categorized', { v0: categoryLabel(value) })
+            : tr('libraryActions.categoryCleared'),
+        )
     }
   } catch {
     problem.value =
-      mode.value === 'options' ? '未能导出 MusicXML，请重试。' : '未能保存更改，请重新打开曲库后再试。'
+      mode.value === 'options'
+        ? tr('libraryActions.couldNotExportMusicxmlTryAgain')
+        : tr('libraryActions.couldNotSaveChangesReopenThe')
   } finally {
     busy.value = false
   }
@@ -120,22 +151,28 @@ defineExpose({ show })
     <div v-if="sheet">
       <div class="caption">
         <h2 id="actions-title">
-          {{ mode === 'options' ? sheet.name : titles[mode] }}
+          {{ mode === 'options' ? scoreTitle(sheet) : titles[mode] }}
         </h2>
-        <button aria-label="关闭曲谱操作" :disabled="busy" @click="close"><X :size="17" /></button>
+        <button :aria-label="tr('libraryActions.closeScoreActions')" :disabled="busy" @click="close">
+          <X :size="17" />
+        </button>
       </div>
       <div class="options" v-if="mode === 'options'">
         <button v-if="entry?.local" :disabled="busy" @click="edit('name')">
-          <PencilLine :size="16" />重命名
+          <PencilLine :size="16" />{{ tr('captureStudio.rename') }}
         </button>
         <button v-if="entry?.local" :disabled="busy" @click="edit('category')">
-          <FolderPen :size="16" />编辑分类
+          <FolderPen :size="16" />{{ tr('libraryActions.editCategory') }}
         </button>
         <button :disabled="busy" @click="edit('introduction')">
-          <NotebookPen :size="16" />编辑介绍
+          <NotebookPen :size="16" />{{ tr('composer.editDescription') }}
         </button>
-        <button :disabled="busy" @click="copy"><Copy :size="16" />另存副本</button>
-        <button :disabled="busy" @click="submit"><Download :size="16" />导出 MusicXML</button>
+        <button :disabled="busy" @click="copy">
+          <Copy :size="16" />{{ tr('composer.saveACopy') }}
+        </button>
+        <button :disabled="busy" @click="submit">
+          <Download :size="16" />{{ tr('libraryActions.exportMusicxml') }}
+        </button>
         <button
           class="danger"
           v-if="entry?.local"
@@ -145,59 +182,66 @@ defineExpose({ show })
             problem = ''
           "
         >
-          <Trash2 :size="16" />删除曲谱
+          <Trash2 :size="16" />{{ tr('libraryActions.deleteScore') }}
         </button>
-        <p v-if="hasDraft">另存和导出使用已保存的版本。未保存的修改可从「草稿」继续编辑。</p>
+        <p v-if="hasDraft">{{ tr('libraryActions.saveACopyAndExportUse') }}</p>
       </div>
       <form v-else @submit.prevent="submit">
         <template v-if="mode === 'name'">
           <label
-            >曲名<input ref="field" v-model="input" maxlength="90" required :disabled="busy"
+            >{{ tr('compositionFiles.title')
+            }}<input ref="field" v-model="input" maxlength="90" required :disabled="busy"
           /></label>
-          <p v-if="hasDraft">
-            此曲还有未保存的修改。重命名后，旧版草稿需要另存副本。也可以取消，在编辑器中一起修改曲名和曲谱。
-          </p>
+          <p v-if="hasDraft">{{ tr('libraryActions.thisScoreHasUnsavedChangesIf') }}</p>
         </template>
         <template v-else-if="mode === 'category'">
           <label
-            >曲谱分类<input
+            >{{ tr('libraryActions.scoreCategory')
+            }}<input
               ref="field"
               v-model="input"
               list="library-categories"
               maxlength="40"
-              placeholder="输入或选择分类，留空可清除"
+              :placeholder="tr('libraryActions.enterOrSelectACategoryLeave')"
               :disabled="busy"
           /></label>
           <datalist id="library-categories">
-            <option v-for="category in categories" :key="category" :value="category" />
+            <option
+              v-for="category in categories"
+              :key="category"
+              :value="category"
+              :label="categoryLabel(category)"
+            />
           </datalist>
-          <p v-if="entry?.work">内置谱例仍保留「{{ entry.work.grade }}」难度。</p>
-          <p v-if="hasDraft">此曲还有未保存的修改。更改分类后，旧版草稿需要另存副本。</p>
+          <p v-if="entry?.work">
+            {{
+              tr('libraryActions.theBuiltInExampleKeepsIts', { v0: categoryLabel(entry.work.grade) })
+            }}
+          </p>
+          <p v-if="hasDraft">{{ tr('libraryActions.thisScoreHasUnsavedChangesAfter') }}</p>
         </template>
         <template v-else-if="mode === 'introduction'">
-          <p class="sheet-name">{{ sheet.name }}</p>
+          <p class="sheet-name">{{ scoreTitle(sheet) }}</p>
           <IntroductionField
             ref="introductionField"
             v-model="input"
             :fallback="fallback"
             :disabled="busy"
           />
-          <p v-if="!entry?.local">保存后会在本机保留这首内置谱例，曲库中仍只显示一份。</p>
+          <p v-if="!entry?.local">{{ tr('libraryActions.savingKeepsALocalCopyOf') }}</p>
         </template>
         <template v-else>
-          <p>
-            确定删除「{{
-              sheet.name
-            }}」的本机曲谱？书签和历史评分会一起删除，录音和未保存的草稿会保留。此操作无法撤销。
-          </p>
-          <p v-if="entry?.work">内置谱例将恢复到原始版本。</p>
+          <p>{{ tr('libraryActions.deleteTheLocalScoreThisAlso', { v0: scoreTitle(sheet) }) }}</p>
+          <p v-if="entry?.work">{{ tr('libraryActions.theBuiltInExampleWillRevert') }}</p>
         </template>
         <footer>
-          <button type="button" :disabled="busy" @click="close">取消</button>
+          <button type="button" :disabled="busy" @click="close">{{ tr('common.cancel') }}</button>
           <button v-if="mode !== 'delete'" class="save" type="submit" :disabled="busy || !changed">
             {{ labels[mode] }}
           </button>
-          <button v-else class="danger" type="submit" :disabled="busy">确认删除曲谱</button>
+          <button v-else class="danger" type="submit" :disabled="busy">
+            {{ tr('libraryActions.confirmScoreDeletion') }}
+          </button>
         </footer>
       </form>
       <p v-if="problem" role="alert">{{ problem }}</p>

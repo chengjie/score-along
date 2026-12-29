@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import {
   computed,
   ref,
@@ -286,26 +287,31 @@ onBeforeUnmount(() => {
         v-if="!editedNotes"
         class="mode"
         @click="emit('legacy')"
-        title="切换到横向滚动的谱面"
-        aria-label="单行滚动"
+        :title="tr('scorePaper.switchToHorizontalScrolling')"
+        :aria-label="tr('scorePaper.singleLineScrolling')"
       >
-        <Rows3 :size="15" />单行
+        <Rows3 :size="15" />{{ tr('scorePaper.singleLine') }}
       </button>
-      <div class="scale-group" role="group" aria-label="谱面大小">
+      <div class="scale-group" role="group" :aria-label="tr('scorePaper.scoreSize')">
         <button
-          aria-label="缩小谱面"
-          title="缩小谱面 · −"
+          :aria-label="tr('composer.zoomOut')"
+          :title="tr('scorePaper.zoomOut')"
           :disabled="zoom === zoomLevels[0]"
           @click="changeZoom(-1)"
         >
           <Minus :size="15" />
         </button>
-        <button class="zoom" title="恢复 100% · 0" aria-label="恢复谱面大小" @click="changeZoom(0)">
+        <button
+          class="zoom"
+          :title="tr('scorePaper.resetTo1000')"
+          :aria-label="tr('composer.resetZoom')"
+          @click="changeZoom(0)"
+        >
           {{ zoom }}%
         </button>
         <button
-          aria-label="放大谱面"
-          title="放大谱面 · +"
+          :aria-label="tr('composer.zoomIn')"
+          :title="tr('scorePaper.zoomIn')"
           :disabled="zoom === zoomLevels.at(-1)"
           @click="changeZoom(1)"
         >
@@ -315,21 +321,38 @@ onBeforeUnmount(() => {
       <button
         class="locate"
         :class="{ detached: manual }"
-        aria-label="回到当前行"
-        :title="manual ? '恢复自动跟随' : '当前行与下一行自动跟随'"
+        :aria-label="tr('scorePaper.backToCurrentLine')"
+        :title="
+          manual ? tr('scorePaper.resumeAutoFollow') : tr('scorePaper.followTheCurrentAndNextLines')
+        "
         @click="follow"
       >
-        <LocateFixed :size="15" />{{ manual ? '回到当前行' : '跟随' }}
+        <LocateFixed :size="15" />{{
+          manual ? tr('scorePaper.backToCurrentLine') : tr('scorePaper.follow')
+        }}
       </button>
-      <div class="page-group" role="group" aria-label="翻谱">
-        <button aria-label="向上翻谱" title="向上翻谱 · Page Up" :disabled="atTop" @click="turn(-1)">
+      <div class="page-group" role="group" :aria-label="tr('scorePaper.turnPage')">
+        <button
+          :aria-label="tr('scorePaper.pageUp')"
+          :title="tr('scorePaper.pageUpPageUp')"
+          :disabled="atTop"
+          @click="turn(-1)"
+        >
           <ChevronUp :size="17" />
         </button>
-        <span
-          >{{ firstVisible + 1 }}{{ firstVisible === lastVisible ? '' : '–' + (lastVisible + 1) }} /
-          {{ layout.length }} 行</span
+        <span>{{
+          tr('scorePaper.lines', {
+            v0: firstVisible + 1,
+            v1: firstVisible === lastVisible ? '' : '–' + (lastVisible + 1),
+            v2: layout.length,
+          })
+        }}</span>
+        <button
+          :aria-label="tr('scorePaper.pageDown')"
+          :title="tr('scorePaper.pageDownPageDown')"
+          :disabled="atEnd"
+          @click="turn(1)"
         >
-        <button aria-label="向下翻谱" title="向下翻谱 · Page Down" :disabled="atEnd" @click="turn(1)">
           <ChevronDown :size="17" />
         </button>
       </div>
@@ -340,7 +363,7 @@ onBeforeUnmount(() => {
       tabindex="0"
       ref="viewport"
       role="region"
-      aria-label="多行曲谱"
+      :aria-label="tr('scorePaper.multiLineScore')"
       v-on="gestures"
       @click.capture="beforeClick"
       @scroll.passive="locate"

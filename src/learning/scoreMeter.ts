@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Step } from './score'
 
 export type Division = 1 | 2 | 3 | 4
@@ -80,7 +81,7 @@ function append(
     if (time >= end || time >= limit - epsilon) break
     if (time < begin) continue
     // Even the largest valid score should be scheduled in short windows.
-    if (out.length >= 131072) throw RangeError('请分段读取节拍')
+    if (out.length >= 131072) throw RangeError(tr('scoreMeter.readTheBeatsInSections'))
     const sub = i % d
     out.push({ ...describe(m, Math.floor(i / d), bar, sub), time, sub })
   }

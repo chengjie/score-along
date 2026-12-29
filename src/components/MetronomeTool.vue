@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import {
   ChevronDown,
@@ -29,7 +30,7 @@ const props = defineProps<{ mode: Mode; night: boolean; blocked: boolean }>()
 const emit = defineEmits<{ mode: [mode: Mode]; close: [] }>()
 const key = 'studio.metronome.v1'
 const settings = ref(readMetronome(localStorage.getItem(key)))
-const labels = ['不细分', ...divisions.slice(1)]
+const labels = computed(() => [tr('metronomeTool.noSubdivision'), ...divisions.slice(1).map(uiLabel)])
 const dialog = ref<HTMLDialogElement>()
 const needle = ref<SVGGElement>()
 const advanced = ref(false)
@@ -59,7 +60,13 @@ const state = computed<StripState>(() => ({
   night: props.night,
   blocked: props.blocked,
   clock: clock.value,
-  notice: props.blocked ? '占用中' : failure.value ? '打开查看' : done.value ? '已结束' : '',
+  notice: props.blocked
+    ? tr('metronomeTool.inUse')
+    : failure.value
+      ? tr('metronomeTool.view')
+      : done.value
+        ? tr('metronomeTool.finished')
+        : '',
 }))
 const uniform = computed(() =>
   settings.value.divisions.every((d) => d === settings.value.divisions[0])
@@ -194,7 +201,7 @@ async function pin() {
     strip.send(state.value)
     emit('mode', 'pinned')
   } catch {
-    failure.value = '无法置顶，已保留应用内迷你条。'
+    failure.value = tr('metronomeTool.couldnTPinTheMiniBar')
   } finally {
     connecting = false
   }
@@ -203,7 +210,7 @@ function unpin() {
   const handle = strip
   strip = undefined
   void handle?.close().catch(() => {
-    failure.value = '迷你窗口未响应，请关闭后重试。'
+    failure.value = tr('metronomeTool.miniWindowUnresponsiveCloseItAnd')
   })
 }
 function action(value: StripAction) {
@@ -243,7 +250,7 @@ onBeforeUnmount(() => {
   <dialog
     v-if="mode === 'panel'"
     ref="dialog"
-    aria-label="节拍器"
+    :aria-label="tr('common.metronome')"
     @keydown.stop="keydown"
     @cancel.prevent="emit('close')"
     @click.self="emit('close')"
@@ -251,22 +258,31 @@ onBeforeUnmount(() => {
     <div class="layout" :class="{ expanded: advanced }">
       <div class="face">
         <div class="heading">
-          <h2 tabindex="-1" autofocus><Metronome :size="21" />节拍器</h2>
-          <button :aria-label="settings.volume ? '静音' : '恢复声音'" @click="mute">
+          <h2 tabindex="-1" autofocus><Metronome :size="21" />{{ tr('common.metronome') }}</h2>
+          <button
+            :aria-label="settings.volume ? tr('metronomeBeats.mute') : tr('metronomeStrip.unmute')"
+            @click="mute"
+          >
             <component :is="settings.volume ? Volume2 : VolumeX" :size="17" />
           </button>
           <input
             type="range"
             min="0"
             max="100"
-            aria-label="节拍音量"
+            :aria-label="tr('metronomeTool.clickVolume')"
             v-model.number="settings.volume"
           />
           <span>{{ settings.volume }}%</span>
-          <button class="shrink" aria-label="迷你模式" @click="emit('mode', 'mini')">
-            <PictureInPicture2 :size="16" />迷你
+          <button
+            class="shrink"
+            :aria-label="tr('metronomeTool.miniMode')"
+            @click="emit('mode', 'mini')"
+          >
+            <PictureInPicture2 :size="16" />{{ tr('metronomeTool.mini') }}
           </button>
-          <button aria-label="关闭节拍器" @click="emit('close')"><X :size="18" /></button>
+          <button :aria-label="tr('metronomeStrip.closeMetronome')" @click="emit('close')">
+            <X :size="18" />
+          </button>
         </div>
         <svg class="pendulum" viewBox="0 0 350 138" aria-hidden="true">
           <path
@@ -308,52 +324,65 @@ onBeforeUnmount(() => {
         </div>
         <div class="controls">
           <label
-            >拍号
-            <select aria-label="拍号" v-model="settings.meter" @change="setMeter">
+            >{{ tr('composer.timeSignature') }}
+            <select
+              :aria-label="tr('composer.timeSignature')"
+              v-model="settings.meter"
+              @change="setMeter"
+            >
               <option v-for="m in ['2/4', '3/4', '4/4', '6/8']" :key="m">{{ m }}</option>
             </select>
           </label>
           <label
-            >每拍细分
+            >{{ tr('metronomeTool.subdivision') }}
             <select
-              aria-label="每拍细分"
+              :aria-label="tr('metronomeTool.subdivision')"
               :value="uniform"
               @change="settings.divisions.fill(Number(($event.target as HTMLSelectElement).value))"
             >
-              <option v-if="!uniform" value="0" disabled>逐拍设置</option>
-              <option v-for="(label, i) in labels" :key="i" :value="i + 1">{{ label }}</option>
+              <option v-if="!uniform" value="0" disabled>{{ tr('metronomeTool.perBeat') }}</option>
+              <option v-for="(label, i) in labels" :key="i" :value="i + 1">{{ uiLabel(label) }}</option>
             </select>
           </label>
           <label
-            >音色
-            <select aria-label="节拍音色" v-model="settings.click">
-              <option v-for="(label, id) in clicks" :key="id" :value="id">{{ label }}</option>
+            >{{ tr('metronomeTool.tone') }}
+            <select :aria-label="tr('metronomeTool.clickSound')" v-model="settings.click">
+              <option v-for="(label, id) in clicks" :key="id" :value="id">{{ uiLabel(label) }}</option>
             </select>
           </label>
         </div>
         <div class="info">
-          <span v-if="blocked">请先停止跟奏、评分或录音</span>
+          <span v-if="blocked">{{ tr('metronomeTool.stopPlayAlongScoringOrRecording') }}</span>
           <span v-else-if="failure" role="alert">{{ failure }}</span>
-          <span v-else-if="done" role="status">练习结束</span>
-          <span v-else-if="tapping">继续点按定速</span>
+          <span v-else-if="done" role="status">{{ tr('metronomeTool.practiceComplete') }}</span>
+          <span v-else-if="tapping">{{ tr('metronomeTool.keepTappingToSetTempo') }}</span>
           <span v-else-if="running || settings.timer">
-            {{ settings.timer ? '剩余 ' : '' }}{{ clock
-            }}<template v-if="bar"> · 第 {{ bar }} 小节</template>{{ silent ? ' · 静默' : '' }}
+            {{ settings.timer ? tr('metronomeTool.remaining') : '' }}{{ clock
+            }}<template v-if="bar"> {{ tr('metronomeTool.bar', { v0: bar }) }}</template
+            >{{ silent ? tr('metronomeTool.silent') : '' }}
           </span>
           <span v-else>{{
-            settings.meter === '6/8' ? '四分音符定速，八分音符打拍' : '点按拍点切换强弱或静音'
+            settings.meter === '6/8'
+              ? tr('metronomeTool.setTempoInQuarterNotesClicks')
+              : tr('metronomeTool.clickABeatToChangeIts')
           }}</span>
           <button :aria-expanded="advanced" @click="advanced = !advanced">
-            进阶练习<ChevronDown :size="15" />
+            {{ tr('metronomeAdvanced.advancedPractice') }}<ChevronDown :size="15" />
           </button>
         </div>
         <div class="actions">
-          <button :disabled="blocked" :aria-label="running ? '停止' : '开始'" @click="toggle">
+          <button
+            :disabled="blocked"
+            :aria-label="running ? tr('common.stop') : tr('common.start')"
+            @click="toggle"
+          >
             <component :is="running ? Square : Play" :size="17" fill="currentColor" />{{
-              running ? '停止' : '开始'
-            }}<kbd>空格</kbd>
+              running ? tr('common.stop') : tr('common.start')
+            }}<kbd>{{ tr('metronomeTool.space') }}</kbd>
           </button>
-          <button aria-label="点按定速" @click="tap">点按定速<kbd>T</kbd></button>
+          <button :aria-label="tr('metronomeTool.tapTempo')" @click="tap">
+            {{ tr('metronomeTool.tapTempo') }}<kbd>T</kbd>
+          </button>
         </div>
       </div>
       <MetronomeAdvanced v-if="advanced" v-model="settings" :labels="labels" />

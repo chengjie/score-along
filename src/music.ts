@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { Trace } from './learning/trace'
 import type { Signal } from './detector'
 import { midiToNoteLabel, midiToFrequency } from './utils/noteUtils'
@@ -48,7 +49,11 @@ export function scoreFingerings(midi: number, topD: boolean): Reed[] {
   return positions
 }
 export const reedText = (r: Reed) =>
-  r.hole + ' 孔 · ' + (r.draw ? '吸气' : '吹气') + ' · ' + (r.slide ? '按下' : '松开') + '推键'
+  tr('staffView.fingering', {
+    hole: r.hole,
+    breath: r.draw ? tr('common.draw') : tr('common.blow'),
+    slide: r.slide ? tr('staffView.slideIn') : tr('staffView.slideOut'),
+  })
 
 export function pitchError(hz: number, goal: number, octaves = false) {
   const cents = 1200 * Math.log2(hz / goal)

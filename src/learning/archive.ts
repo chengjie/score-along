@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { focusNames } from './instrumentNames'
 import { validHarmonicaShift } from './harmonicaShift'
 import { validVocalSettings } from './vocalShift'
@@ -75,7 +76,7 @@ type Contents = {
   banks: { id: string; source: string }[]
 }
 function requireValid(test: unknown): asserts test {
-  if (!test) throw Error('备份内容无效')
+  if (!test) throw Error(tr('archive.invalidBackupData'))
 }
 const int = (x: number, max: number) => Number.isInteger(x) && x >= 0 && x <= max
 const text = (s: string) => typeof s === 'string'

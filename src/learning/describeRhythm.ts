@@ -1,3 +1,4 @@
+import { tr, uiLabel } from '../i18n'
 import { duration, fullRest, writtenLength } from './notation'
 import type { Step } from './score'
 
@@ -9,27 +10,37 @@ export function describeRhythm(s: Step) {
   const { base, dots, quantized } = duration(s)
   const rest = s.midi === null
   const triplet = s.tuplet === 3
-  const value = values[Math.log2(base)] + (rest ? '休止符' : '音符')
-  const symbol = fullRest(s)
-    ? '整小节休止'
-    : (quantized ? '近似' : '') + ['', '附点', '双附点'][dots] + value + (triplet ? '三连音' : '')
+  let symbol = tr(rest ? 'describeRhythm.restValue' : 'describeRhythm.noteValue', {
+    v0: uiLabel(values[Math.log2(base)]),
+  })
+  if (dots) symbol = tr(dots === 1 ? 'describeRhythm.dot' : 'describeRhythm.twoDots', { v0: symbol })
+  if (triplet) symbol = tr('describeRhythm.tuplet', { v0: symbol })
+  if (quantized) symbol = tr('describeRhythm.approx') + symbol
+  if (fullRest(s)) symbol = tr('describeRhythm.fullBarRest')
   const topic = rest
-    ? '休止符'
+    ? tr('revisionEditor.rest')
     : triplet
-      ? '三连音'
+      ? tr('describeRhythm.triplet')
       : s.tieIn || s.tieOut
-        ? '延音线'
+        ? tr('describeRhythm.tie')
         : dots && !quantized
-          ? '附点'
-          : '音符时值'
+          ? tr('curriculum.dotted')
+          : tr('curriculum.noteValues')
   const unitName = values[Math.log2(4 / s.unit)]
+  const count = writtenLength(s.length / s.unit)
   return {
     items: [
-      '第 ' + s.bar + ' 小节',
-      (s.beats ?? 4) + '/' + 4 / s.unit + ' 拍',
+      tr('recorder.bar', { v0: s.bar }),
+      tr('describeRhythm.meter', { meter: (s.beats ?? 4) + '/' + 4 / s.unit }),
       symbol,
-      (unitName ? '按' + unitName + '音符计 ' : '占 ') + writtenLength(s.length / s.unit) + ' 拍',
-      s.tieIn ? '接上音，不重新起音' : s.tieOut ? '保持到下一音' : '',
+      unitName
+        ? tr('describeRhythm.beatUnits', { v0: uiLabel(unitName), v1: count })
+        : tr('describeRhythm.beats', { v0: count }),
+      s.tieIn
+        ? tr('describeRhythm.tiedFromThePreviousNoteDon')
+        : s.tieOut
+          ? tr('describeRhythm.holdThroughTheNextNote')
+          : '',
     ].filter(Boolean),
     topic,
   }

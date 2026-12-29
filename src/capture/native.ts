@@ -1,3 +1,5 @@
+import { tr } from '../i18n'
+import { nativeError } from '../i18n/native'
 import { invoke } from '@tauri-apps/api/core'
 import { maxLength, type Monitor } from './monitor'
 import { minimumFrames } from './process'
@@ -26,7 +28,8 @@ export async function nativeCapture(
       permission = await invoke<number>('capture_permission', { request: false })
     }
     signal.throwIfAborted()
-    if (permission !== 1) throw new DOMException('权限不足', 'NotAllowedError')
+    if (permission !== 1)
+      throw new DOMException(tr('native.insufficientPermissions'), 'NotAllowedError')
     await invoke('capture_open', { token, device })
     signal.throwIfAborted()
     signal.addEventListener('abort', close, { once: true })
@@ -43,7 +46,7 @@ export async function nativeCapture(
         if (offset < minimumFrames(rate)) throw e
         // A late IPC failure or queue timeout must not throw away validated
         // frames already in this session. Do not retry across a discontinuity.
-        endReason = 'Core Audio 输入已中断'
+        endReason = tr('native.coreAudioInputInterrupted')
         break
       }
       const [chunk, gap] = read
@@ -52,8 +55,9 @@ export async function nativeCapture(
         // An empty reply can wait in the WebView while the audio queue fills.
         // Confirm a stall with a read requested after the timeout.
         if (gap || requestedAt - last > (offset ? 1800 : 3500)) {
-          endReason = gap ? '音频帧不连续' : 'Core Audio 停止传送数据'
-          if (offset < minimumFrames(rate)) throw Error(endReason + '，请检查设备后重试。')
+          endReason = gap ? tr('native.gapInAudioFrames') : tr('native.coreAudioStoppedSendingData')
+          if (offset < minimumFrames(rate))
+            throw Error(endReason + tr('native.checkTheDeviceAndTryAgain'))
           break
         }
         await delay(22)
@@ -79,7 +83,7 @@ export async function nativeCapture(
     }
     return { rate, data: data.subarray(0, offset), endReason }
   } catch (e) {
-    throw e instanceof Error ? e : Error(String(e))
+    throw nativeError(e)
   } finally {
     signal.removeEventListener('abort', close)
     await close()

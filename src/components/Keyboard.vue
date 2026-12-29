@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { vReference } from '../referencePress'
 import { computed, ref, watch } from 'vue'
 import type { KeyLights } from '../learning/instruments'
@@ -56,7 +57,7 @@ watch(
 )
 </script>
 <template>
-  <div class="keys" :class="{ mapped, full }" aria-label="钢琴键盘">
+  <div class="keys" :class="{ mapped, full }" :aria-label="tr('keyboard.pianoKeyboard')">
     <button
       v-for="{ midi: m, number, black, offset } in layout.keys"
       :key="m"
@@ -65,7 +66,7 @@ watch(
       :aria-label="label(m)"
       :aria-keyshortcuts="shortcut(m)"
       :aria-pressed="!!held?.includes(m) || (lights ? lights.down.includes(m) : m === target)"
-      :title="label(m) + ' · 第 ' + number + ' 键'"
+      :title="tr('keyboard.keyAt', { note: label(m), n: number })"
       :style="
         black
           ? { left: (offset * 100) / layout.whiteCount + '%', width: 62 / layout.whiteCount + '%' }
@@ -94,15 +95,18 @@ watch(
           :aria-keyshortcuts="mapped ? '-' : undefined"
           @click="shiftOctave(-1)"
         >
-          <kbd v-if="mapped" aria-hidden="true">−</kbd>低八度
+          <kbd v-if="mapped" aria-hidden="true">−</kbd>{{ tr('compositionPiano.octaveDown') }}
         </button>
-        <span>{{ full ? '快捷键 ' : '' }}{{ label(range.low) }} – {{ label(range.high) }}</span>
+        <span
+          >{{ full ? tr('keyboard.shortcut') : '' }}{{ label(range.low) }} –
+          {{ label(range.high) }}</span
+        >
         <button
           :disabled="base >= lastPianoBase"
           :aria-keyshortcuts="mapped ? '=' : undefined"
           @click="shiftOctave(1)"
         >
-          高八度<kbd v-if="mapped" aria-hidden="true">=</kbd>
+          {{ tr('compositionPiano.octaveUp') }}<kbd v-if="mapped" aria-hidden="true">=</kbd>
         </button>
       </template>
     </div>
@@ -110,10 +114,10 @@ watch(
       <button
         :aria-pressed="full"
         :class="{ on: full }"
-        :title="full ? '返回局部键盘' : '显示完整钢琴键盘 A0 – C8'"
+        :title="full ? tr('keyboard.showFewerKeys') : tr('keyboard.showFullPianoA0C8')"
         @click="full = !full"
       >
-        88 键
+        {{ tr('keyboard.label88Keys') }}
       </button>
     </div>
   </div>

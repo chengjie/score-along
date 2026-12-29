@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { ChevronDown } from '@lucide/vue'
 import type { HarmonicaTuning, harmonicaKey } from '../learning/harmonicaPractice'
@@ -6,13 +7,21 @@ import { maxHarmonicaTranspose } from '../learning/harmonicaShift'
 
 const props = defineProps<{ tonic: ReturnType<typeof harmonicaKey>; disabled: boolean }>()
 const tuning = defineModel<HarmonicaTuning>({ required: true })
-const modes = { c: 'C 调演奏', original: '原调演奏', custom: '自定义移调' }
+const modes = computed(() => ({
+  c: tr('harmonicaKeyPicker.playInC'),
+  original: tr('harmonicaKeyPicker.originalKey'),
+  custom: tr('harmonicaKeyPicker.customShift'),
+}))
 const mode = computed({
   get: () => tuning.value.mode,
   set: (mode: HarmonicaTuning['mode']) => (tuning.value = { ...tuning.value, mode }),
 })
 const summary = computed(
-  () => '中音 1 · 谱面 ' + props.tonic.written + ' → 口琴实奏 ' + props.tonic.sounding,
+  () =>
+    tr('harmonicaKeyPicker.middle1Written') +
+    props.tonic.written +
+    tr('harmonicaKeyPicker.harmonica') +
+    props.tonic.sounding,
 )
 function transpose(event: Event) {
   const input = event.target as HTMLInputElement
@@ -25,25 +34,37 @@ function transpose(event: Event) {
 
 <template>
   <div class="harp-key" :class="{ custom: mode === 'custom' }">
-    <label class="key-mode" :title="summary + '。仅调整口琴指法、示范和评分，保留原谱。'">
+    <label
+      class="key-mode"
+      :title="summary + tr('harmonicaKeyPicker.onlyHarmonicaFingeringsTheGuideAnd')"
+    >
       <span aria-hidden="true" class="full">{{ modes[mode] }}</span>
       <span aria-hidden="true" class="compact">{{
-        mode === 'c' ? 'C 调' : mode === 'original' ? '原调' : '移调'
+        mode === 'c'
+          ? tr('harmonicaKeyPicker.keyOfC')
+          : mode === 'original'
+            ? tr('harmonicaKeyPicker.original')
+            : tr('common.transpose')
       }}</span>
       <ChevronDown :size="14" aria-hidden="true" />
-      <select v-model="mode" :disabled="disabled" aria-label="口琴演奏调性" :aria-description="summary">
+      <select
+        v-model="mode"
+        :disabled="disabled"
+        :aria-label="tr('harmonicaKeyPicker.harmonicaKey')"
+        :aria-description="summary"
+      >
         <option v-for="(name, key) in modes" :key="key" :value="key">{{ name }}</option>
       </select>
     </label>
     <label
       v-if="mode === 'custom'"
       class="transpose"
-      :title="summary + '。相对原调演奏，正数升高，负数降低。'"
+      :title="summary + tr('harmonicaKeyPicker.positiveValuesRaiseTheOriginalPitch')"
     >
       <input
         type="number"
-        aria-label="口琴移调半音"
-        aria-description="相对原调演奏，正数升高，负数降低"
+        :aria-label="tr('harmonicaKeyPicker.harmonicaTranspositionInSemitones')"
+        :aria-description="tr('harmonicaKeyPicker.relativeToTheOriginalKeyPositive')"
         :disabled="disabled"
         :min="-maxHarmonicaTranspose"
         :max="maxHarmonicaTranspose"
@@ -52,7 +73,7 @@ function transpose(event: Event) {
         @blur="transpose"
         @keydown.enter="($event.target as HTMLInputElement).blur()"
       />
-      <span>半音</span>
+      <span>{{ tr('compositionActions.semitones') }}</span>
     </label>
   </div>
 </template>

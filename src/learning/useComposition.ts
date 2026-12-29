@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { computed, ref, shallowRef } from 'vue'
 import {
   CompositionConflict,
@@ -31,7 +32,7 @@ type HistoryEntry = {
 
 export class ReviewWarning extends Error {
   constructor() {
-    super('谱面已改，旧评分仍会保留。可以另存副本，分别练习和比较两份谱。')
+    super(tr('useComposition.theScoreHasChangedPreviousResults'))
   }
 }
 
@@ -100,7 +101,7 @@ export function useComposition(
     try {
       return compositionDrafts()
     } catch {
-      message.value = '无法读取本机草稿。'
+      message.value = tr('useComposition.couldnTReadLocalDrafts')
       return []
     }
   }
@@ -111,7 +112,7 @@ export function useComposition(
     if (previous) {
       draft.value = lastStored = previous
       begin(previous)
-    } else if (resumeId) message.value = '本机草稿已移除，可以从曲库新建副本。'
+    } else if (resumeId) message.value = tr('useComposition.localDraftRemovedYouCanStart')
   }
   function configure(patch: Pick<Composition, 'instrument' | 'tuning'>) {
     if (saving.value) return
@@ -126,7 +127,7 @@ export function useComposition(
     try {
       storeComposition(next)
       lastStored = next
-      if (failed.value) message.value = '草稿已自动保存'
+      if (failed.value) message.value = tr('composer.draftAutosaved')
       failed.value = false
     } catch {
       failed.value = true
@@ -201,7 +202,7 @@ export function useComposition(
       deleteComposition(id)
       if (id === draft.value.id) open()
     } catch {
-      message.value = '删除草稿失败，请重试。'
+      message.value = tr('useComposition.couldnTDeleteTheDraftTry')
     }
   }
   function move(cursor: number, selected = false, gap = 0, end?: number) {
@@ -229,12 +230,12 @@ export function useComposition(
           next.notes.length !== m.notes.length ||
           source === 'numbers')
       )
-        throw Error('这份谱需要保留原小节，只能修改音高和时值。')
+        throw Error(tr('composition.thisScoreMustKeepItsOriginal'))
       if (draft.value.basis || entry?.length) next.ids = trackNotes(m, next, () => nextId++)
       checkMelody(next)
       prepare(next)
     } catch (e) {
-      message.value = e instanceof Error ? e.message : '请检查音高与时值。'
+      message.value = e instanceof Error ? e.message : tr('useComposition.checkThePitchAndNoteValue')
       return false
     }
     next.tonicOctave = tonicOctave.value
@@ -281,7 +282,7 @@ export function useComposition(
       const d = {
         ...draft.value,
         practice: practice ?? draft.value.practice,
-        name: name.trim() || '我的练习谱',
+        name: name.trim() || tr('compositionFiles.myPracticeScore'),
         category: category.trim() || '原创',
       }
       delete d.preview
@@ -344,7 +345,9 @@ export function useComposition(
         future.value = []
       }
       if (needsDraft) persist()
-      message.value = failed.value ? '曲谱已保存，草稿未保存。请重试保存草稿。' : '曲谱已保存'
+      message.value = failed.value
+        ? tr('useComposition.scoreSavedTrySavingTheDraft')
+        : tr('composer.scoreSaved')
       return result
     } finally {
       saving.value = false

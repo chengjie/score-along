@@ -23,6 +23,7 @@ npm run mac:dev
 
 | 目录或文件 | 职责 |
 | --- | --- |
+| [i18n](../src/i18n)、[LanguagePanel.vue](../src/components/LanguagePanel.vue) 和 [语言包](../language-packs/README.md) | 校验本地 JSON、保存语言偏好、同步窗口和提供译文 |
 | [App.vue](../src/App.vue) | 工作区切换、快捷键与未保存提示 |
 | [ScoreLibrary.vue](../src/components/ScoreLibrary.vue) 和 [ScorePractice.vue](../src/components/ScorePractice.vue) | 选曲、读谱和演奏入口 |
 | [scoreModes.ts](../src/learning/scoreModes.ts) 和 [ScoreJudge.vue](../src/components/ScoreJudge.vue) | 自由读谱、逐音练习、跟谱练习和提速训练，按模式决定麦克风用途与评分方式 |
@@ -49,6 +50,14 @@ npm run mac:dev
 | [main.rs](../src-tauri/src/main.rs) 和 [update.rs](../src-tauri/src/update.rs) | 桌面应用入口、本地更新与签名验证 |
 
 读取旧版 `studio.score.rhythm.v1` 偏好时，`readRhythm` 将 `mode: 'demo'` 映射到 `mode: 'beat'` 和 `demoEnabled: true`。示范音与节拍声分别由 `demoEnabled` 和 `audible` 控制。
+
+## 界面文案
+
+简体中文（默认）、英文和繁体中文的 [JSON 文件](../language-packs/README.md) 均随应用内置。导入的自定义译文优先显示，缺失词条按相同语言标记查找内置译文。没有对应内置包时使用内置简体中文。恢复内置版本只移除该语言的自定义包，保留当前语言选择。
+
+新文案使用稳定的分组和键名，在三个 JSON 文件中同时添加。通过 `tr('navigation.library')` 或含命名占位符的完整句子取词。历史记录、乐器参数和实际选项值保持稳定，`uiLabel` 仅用于显示既有的应用枚举。用户输入和导入曲谱的原文直接显示。导入的语言包与语言选择单独保存在 `studio.languages.v1`，不加入备份白名单。
+
+运行 `npm test -- tests/languagePacks.test.ts tests/nativeMessages.test.ts` 核对词条、占位符和原生提示。运行 `npm run build` 后用 `SCOREALONG_SLICE=languages node scripts/smoke.mjs` 检查导入、替换、删除、重启、跨窗口切换和两种窗口尺寸。
 
 ## 测试与发布前检查
 
