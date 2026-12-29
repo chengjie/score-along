@@ -23,6 +23,7 @@ import {
   X,
   ArrowLeft,
   AudioWaveform,
+  Ear,
 } from '@lucide/vue'
 import {
   Metronome,
@@ -61,6 +62,7 @@ const GuitarLab = defineAsyncComponent(() => import('./components/GuitarLab.vue'
 const ScorePractice = defineAsyncComponent(() => import('./components/ScorePractice.vue'))
 const VocalStudio = defineAsyncComponent(() => import('./components/VocalStudio.vue'))
 const Encyclopedia = defineAsyncComponent(() => import('./components/Encyclopedia.vue'))
+const EarTraining = defineAsyncComponent(() => import('./components/EarTraining.vue'))
 const Recorder = defineAsyncComponent(() => import('./components/Recorder.vue'))
 const CaptureStudio = defineAsyncComponent(() => import('./components/CaptureStudio.vue'))
 const MetronomeTool = defineAsyncComponent(() => import('./components/MetronomeTool.vue'))
@@ -73,7 +75,10 @@ const menus = [
   { id: 'play', name: '虚拟乐器', icon: PianoKeys },
   { id: 'learn', name: '乐理百科', icon: MusicBook },
   { id: 'settings', name: '偏好设置', icon: MixerSliders },
+  { id: 'ear', name: '练耳', icon: Ear },
 ] as const
+// Keep existing shortcut numbers, including ⌘6 for preferences.
+const navigation = menus.filter((menu) => menu.id !== 'settings')
 type Page = (typeof menus)[number]['id'] | 'record' | 'capture' | 'compose'
 const page = ref<Page>('library')
 const composer = ref<InstanceType<typeof Composer>>()
@@ -258,10 +263,12 @@ const recorder = ref<InstanceType<typeof Recorder>>()
 const capture = ref<InstanceType<typeof CaptureStudio>>()
 const scoreFocus = ref(false)
 const scoreView = ref<InstanceType<typeof ScorePractice>>()
+const ear = ref<InstanceType<typeof EarTraining>>()
 const metronome = ref<'panel' | 'mini' | 'pinned'>()
 const metronomeBlocked = computed(() =>
   Boolean(
     scoreView.value?.audioBusy ||
+    ear.value?.audioBusy ||
     composer.value?.audioBusy ||
     vocals.value?.audioBusy ||
     recorder.value?.audioBusy ||
@@ -278,7 +285,10 @@ function showMetronome() {
 const pendingLeave = ref<{ warning: string; run: () => void }>()
 watch([page, overlay, pendingLeave, installing], keys.reset, { flush: 'sync' })
 watch([overlay, metronome, installing], () => {
-  if (overlay.value || metronome.value === 'panel' || installing.value) composer.value?.prepareLeave()
+  if (overlay.value || metronome.value === 'panel' || installing.value) {
+    composer.value?.prepareLeave()
+    ear.value?.stop()
+  }
 })
 function guarded(run: () => void) {
   overlay.value = undefined
@@ -480,18 +490,20 @@ function keyboard(e: KeyboardEvent) {
     if (e.defaultPrevented) return
   }
   if (e.key === 'Escape') {
+    ear.value?.stop()
     keys.reset()
     stop()
     silence()
     return
   }
-  if (e.metaKey && !e.altKey && !e.shiftKey && /^[1-6]$/.test(e.key)) {
+  if (e.metaKey && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
     e.preventDefault()
     visit(menus[Number(e.key) - 1].id)
     void nextTick(() => document.querySelector<HTMLElement>('main h1')?.focus())
     return
   }
   if (page.value === 'play') keys.down(e)
+  if (page.value === 'ear') ear.value?.keydown(e)
 }
 let copyTimer = 0
 function scheduledCopy() {
@@ -592,7 +604,7 @@ onBeforeUnmount(() => {
       </button>
 
       <nav aria-label="工作区">
-        <template v-for="(m, i) in menus.slice(0, 5)" :key="m.id">
+        <template v-for="(m, i) in navigation" :key="m.id">
           <span v-if="i === 0 || i === 3" class="nav-label">{{ i ? '音乐工具' : '练习空间' }}</span>
           <button
             :aria-current="m.id === active ? 'page' : undefined"
@@ -676,6 +688,7 @@ onBeforeUnmount(() => {
           <AudioWaveform :size="16" />音色采集
         </button>
         <div v-if="atDesk" id="score-actions" />
+        <div v-if="page === 'ear'" id="ear-actions" />
       </header>
       <div v-if="problem" class="warning" role="alert">
         {{ problem }}
@@ -816,6 +829,7 @@ onBeforeUnmount(() => {
           </button>
         </template>
       </ScorePractice>
+      <EarTraining v-else-if="page === 'ear'" ref="ear" :a4="a4" />
       <Encyclopedia
         v-else-if="page === 'learn'"
         :step="atlasStep"

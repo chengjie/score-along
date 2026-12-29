@@ -1,11 +1,18 @@
 import { ref } from 'vue'
+import { validEarReview, type EarReview } from './earReview'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
 import type { Sheet } from './scoreFiles'
 import { upgradeRegisters } from './registerMigration'
 export const revision = ref(0)
 // Unversioned logs remain import-only. Reviews have a separate schema.
 export function canStore(kind: string) {
-  return kind === 'sheet' || kind === 'vocalSetup' || kind === 'tape' || kind === 'practiceReview'
+  return (
+    kind === 'sheet' ||
+    kind === 'vocalSetup' ||
+    kind === 'tape' ||
+    kind === 'practiceReview' ||
+    kind === 'earReview'
+  )
 }
 export type Item = { id: string; kind: string; time: number }
 let db: Promise<IDBDatabase> | undefined
@@ -54,6 +61,10 @@ export async function list<T extends Item>(kind?: string): Promise<T[]> {
   const data = await tx('readonly', (s) => (kind ? s.index('kind').getAll(kind) : s.getAll()))
   return data.sort((a, b) => b.time - a.time)
 }
+export async function listEarReviews(): Promise<EarReview[]> {
+  const rows = await tx('readonly', (store) => store.index('kind').getAll('earReview'))
+  return rows.filter(validEarReview).sort((a, b) => b.time - a.time)
+}
 export async function keysFor(kind: string) {
   return tx('readonly', (s) => s.index('kind').getAllKeys(kind))
 }
@@ -62,11 +73,14 @@ export async function getItem<T extends Item>(id: string): Promise<T | undefined
 }
 function writable(item: Item) {
   if (item.kind === 'practiceReview' && !validPracticeReview(item)) throw Error('评分记录无效')
+  if (item.kind === 'earReview' && !validEarReview(item)) throw Error('练耳记录无效')
   return canStore(item.kind)
 }
 export async function put(item: Item) {
   if (!writable(item)) return
-  await tx('readwrite', (s) => s.put(JSON.parse(JSON.stringify(item))))
+  // Snapshot a live round before waiting for the database to open.
+  const data = JSON.parse(JSON.stringify(item))
+  await tx('readwrite', (s) => s.put(data))
 }
 
 // Reading a sheet, checking its history and asking the player for confirmation

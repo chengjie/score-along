@@ -14,6 +14,7 @@ import { listBanks, exportBank, mergeBanks } from '../capture/library'
 import { unpack } from '../capture/bank'
 import type { Tape } from './tape'
 import { validIntroduction, type Sheet } from './scoreFiles'
+import { validEarReview, type EarReview } from './earReview'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
 import { normalizeArchive } from './registerMigration'
 import { loopCounts, restTimes } from './scoreModes'
@@ -66,7 +67,7 @@ const keys = [
   'studio.todayTab',
 ]
 export const maxArchive = 256 * 1024 * 1024
-export type ArchiveItem = NewLog | Sheet | Tape | SongSetup | PracticeReview
+export type ArchiveItem = NewLog | Sheet | Tape | SongSetup | PracticeReview | EarReview
 type Contents = {
   core: { version: 1; preferences: Preferences; attempts: Attempt[] }
   local: Record<string, string>
@@ -82,6 +83,7 @@ const validId = (s: string) => text(s) && s.length > 0 && s.length <= 128
 const score = (n: number) => int(n, 100)
 type ValidateLegacy = typeof import('./legacyAssessment').validAssessment
 function valid(r: ArchiveItem, validateLegacy?: ValidateLegacy): boolean {
+  if (r.kind === 'earReview') return validEarReview(r)
   // Reviews refer to their original score version. A later revision can
   // legitimately have fewer notes, or a saved tape may have expired.
   if (r.kind === 'practiceReview') return validPracticeReview(r)

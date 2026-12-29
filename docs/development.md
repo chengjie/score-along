@@ -39,6 +39,8 @@ npm run mac:dev
 | [useScoreCursor.ts](../src/learning/useScoreCursor.ts)、[ScorePaper.vue](../src/components/ScorePaper.vue) 和 [paperWindow.ts](../src/learning/paperWindow.ts) | 分离播放帧与拍点显示。长谱根据可视范围挂载谱行，用实测行高替代估算值 |
 | [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环及示范音与节拍器的独立播放 |
 | [MetronomeTool.vue](../src/components/MetronomeTool.vue)、[metronome.ts](../src/learning/metronome.ts) 和 [metronome.rs](../src-tauri/src/metronome.rs) | 独立节拍器、进阶练习、音频时钟和 Mac 置顶迷你条 |
+| [EarTraining.vue](../src/components/EarTraining.vue)、[earTraining.ts](../src/learning/earTraining.ts)、[useEarTraining.ts](../src/learning/useEarTraining.ts) 和 [earPlayback.ts](../src/learning/earPlayback.ts) | 三类听辨的出题、试音、首答和对比回听。题目以 MIDI 起音和数字选项表示 |
+| [earReview.ts](../src/learning/earReview.ts)、[earStats.ts](../src/learning/earStats.ts) 和 [EarHistory.vue](../src/components/EarHistory.vue) | 每轮一条版本化 earReview，复用本机存储和完整备份。仅自由和每日首答用于薄弱项分析，旧 ear 只导入 |
 | [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
 | [practiceReview.ts](../src/learning/practiceReview.ts)、[usePracticeHistory.ts](../src/learning/usePracticeHistory.ts)、[reviewAnalysis.ts](../src/learning/reviewAnalysis.ts) 和 [reviewAudio.ts](../src/learning/reviewAudio.ts) | 谱本识别、评分记录、同条件对比、长期弱点和对照回听 |
 | [VocalStudio.vue](../src/components/VocalStudio.vue) 和 [vocal](../src-tauri/src/vocal) | 歌唱、轻量分析与可选模型 |
@@ -56,6 +58,7 @@ npm run mac:dev
 | `npm run check:public` | 在 Git 仓库中检查版本、许可文件、采样清单与常见敏感文件，不读取已忽略的文件 |
 | `npm run test:ui` | 构建前端后，在隔离页面检查主要操作和旧数据兼容 |
 | `npm run test:features` | 在最近一次前端构建上运行全部专项界面检查 |
+| `SCOREALONG_SLICE=earTraining node scripts/smoke.mjs` | 验证采样、同起音对比、切页停音、分轮存储与重试、薄弱专项、自选范围、两种窗口和无开麦 |
 | `SCOREALONG_SLICE=steadyControls node scripts/smoke.mjs` | 检查演奏页切换状态后控件是否对齐，连续点击「下一句」是否仍命中同一按钮 |
 | `SCOREALONG_SLICE=editorLibrary node scripts/smoke.mjs` | 验收草稿检索与续写、原谱状态、重命名、另存、导出、删除与版本冲突 |
 | `SCOREALONG_SLICE=revision node scripts/smoke.mjs` | 验收练习进入统一编辑器、保存失败恢复、原位返回与书签重排，其他分组见 [package.json](../package.json) |

@@ -53,6 +53,8 @@ try {
       await (await import('./composition-return-smoke.mjs')).returnSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'compositionAcceptance')
       await (await import('./composition-acceptance-smoke.mjs')).acceptanceSmoke(page, click, shot)
+    else if (process.env.SCOREALONG_SLICE === 'earTraining')
+      await (await import('./ear-training-smoke.mjs')).earTrainingSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'practiceSound')
       await (await import('./practice-sound-smoke.mjs')).practiceSoundSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'steadyControls')

@@ -13,6 +13,7 @@ const tolerance = defineModel<number>('tolerance', { required: true })
 const shortcuts = [
   ['切换页面', '⌘1–5'],
   ['偏好设置', '⌘6'],
+  ['练耳', '⌘7'],
   ['搜索曲谱、标签和工具', '⌘K'],
   ['切换沉浸模式', '⌘⇧F'],
   ['使用指南', '?'],
