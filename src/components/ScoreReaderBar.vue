@@ -1,30 +1,32 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { tr, uiLabel } from '../i18n'
 import type { ScoreInstrument } from '../learning/scoreGuide'
 
 defineProps<{ names: string[]; tip?: string; hasLyrics: boolean; instrument?: ScoreInstrument }>()
-const mini = {
-  piano: ['迷你键盘', '在谱面下方显示 88 键钢琴，跟随当前音符高亮'],
-  guitar: ['迷你指板', '在谱面下方显示吉他指板，跟随当前音符标出推荐弦和品位'],
-  harmonica: ['迷你口琴', '在谱面下方显示 12 孔口琴，跟随当前音符提示孔位、吹吸和推键'],
-}
+const mini = computed(() => ({
+  piano: [tr('scoreReaderBar.miniKeyboard'), tr('scoreReaderBar.showAn88KeyPianoBelow')],
+  guitar: [tr('scoreReaderBar.miniFretboard'), tr('scoreReaderBar.showTheGuitarFretboardBelowThe')],
+  harmonica: [tr('scoreReaderBar.miniHarmonica'), tr('scoreReaderBar.showA12HoleHarmonicaBelow')],
+}))
 const showMini = defineModel<boolean | undefined>('showMini', { default: undefined })
 const lines = defineModel<boolean[]>('lines', { required: true })
 const lyrics = defineModel<boolean>('lyrics', { required: true })
 </script>
 <template>
   <div class="notation">
-    <div class="notation-parts" role="group" aria-label="谱面显示内容">
+    <div class="notation-parts" role="group" :aria-label="tr('scoreReaderBar.scoreDisplay')">
       <label
         v-for="(name, i) in names"
         :key="name"
         :class="{ checked: lines[i] }"
-        :title="i === 2 ? tip : undefined"
+        :title="i === 2 && tip ? uiLabel(tip) : undefined"
       >
         <input
           type="checkbox"
           v-model="lines[i]"
           :disabled="lines[i] && lines.filter(Boolean).length === 1"
-        />{{ name }}
+        />{{ uiLabel(name) }}
       </label>
       <label
         v-if="showMini !== undefined && instrument && instrument !== 'voice'"
@@ -34,7 +36,7 @@ const lyrics = defineModel<boolean>('lyrics', { required: true })
         <input type="checkbox" v-model="showMini" />{{ mini[instrument][0] }}
       </label>
       <label v-if="hasLyrics" :class="{ checked: lyrics }"
-        ><input type="checkbox" v-model="lyrics" />歌词</label
+        ><input type="checkbox" v-model="lyrics" />{{ tr('scoreEditor.lyrics') }}</label
       >
     </div>
     <slot />

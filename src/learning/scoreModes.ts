@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { PracticeMode } from './scorePlayback'
 
 export const practiceModes = {
@@ -51,17 +52,21 @@ type LoopSettings = { loop: boolean; repeatCount?: number; restSeconds?: number 
 
 // The card and the guide describe the passes that will actually run.
 export function practicePlan(value: LoopSettings) {
-  if (!value.loop) return '跟练 1 遍'
+  if (!value.loop) return tr('scoreModes.playAlongOnce')
   const { repeatCount, restSeconds } = readLoopPrefs(value)
-  const turns = repeatCount ? '跟练 ' + repeatCount + ' 遍' : '无限循环'
-  return turns + (restSeconds ? ' · 间隔 ' + restSeconds + ' 秒' : '')
+  const turns = repeatCount
+    ? tr('scoreModes.playAlong') + repeatCount + tr('phrasePractice.passes')
+    : tr('scoreModes.loopForever')
+  return turns + (restSeconds ? tr('scoreModes.rest') + restSeconds + tr('captureStudio.s') : '')
 }
 
 export function loopSummary(value: LoopSettings) {
   const { repeatCount, restSeconds } = readLoopPrefs(value)
-  if (!value.loop && !repeatCount && !restSeconds) return '不循环'
-  const count = repeatCount ? repeatCount + ' 遍' : '不限遍数'
-  const interval = restSeconds ? '间隔 ' + restSeconds + ' 秒' : '无间隔'
-  if (!value.loop) return '不循环（开启后 ' + count + ' · ' + interval + '）'
-  return (repeatCount ? '循环 ' + count : '无限循环') + ' · ' + interval
+  if (!value.loop && !repeatCount && !restSeconds) return tr('scoreModes.loopOff')
+  const count = repeatCount ? repeatCount + tr('phrasePractice.passes') : tr('scoreModes.unlimited')
+  const interval = restSeconds
+    ? tr('scoreModes.rest2') + restSeconds + tr('captureStudio.s')
+    : tr('scoreModes.noRest')
+  if (!value.loop) return tr('scorePractice.loopDisabled', { v0: count, v1: interval })
+  return (repeatCount ? tr('scoreModes.loop') + count : tr('scoreModes.loopForever')) + ' · ' + interval
 }

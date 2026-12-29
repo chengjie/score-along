@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { AudioLines, CircleCheck, Lightbulb, ScanLine } from '@lucide/vue'
 import type { Commentary } from '../learning/critique'
 defineProps<{ commentary: Commentary }>()
 </script>
 
 <template>
-  <div class="commentary" role="group" aria-label="演奏点评">
+  <div class="commentary" role="group" :aria-label="tr('performanceComment.performanceFeedback')">
     <div class="focus-line">
       <component :is="commentary.check ? ScanLine : AudioLines" :size="18" aria-hidden="true" />
       <b>{{ commentary.title }}</b>

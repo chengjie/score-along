@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { scoreTitle } from '../learning/repertoire'
+import { tr, locale, uiLabel } from '../i18n'
 import {
   computed,
   defineAsyncComponent,
@@ -32,7 +34,7 @@ import { selectedInput } from '../audio'
 import { label } from '../music'
 import { atBeat } from '../learning/score'
 import { catalog, edition } from '../learning/repertoire'
-import { readScore, type Sheet, type Part } from '../learning/scoreFiles'
+import { partLabel, readScore, type Sheet, type Part } from '../learning/scoreFiles'
 import { put, list } from '../learning/shelf'
 import { encodeAudio, type Tape, rate } from '../learning/tape'
 import { delayKey, latency } from '../learning/studio'
@@ -78,7 +80,7 @@ watch(autoPitch, (enabled) => {
   try {
     localStorage.setItem('studio.vocal.live', enabled ? 'auto' : 'lite')
   } catch {
-    warning.value = '未能保存音高检测偏好，本次使用所选模式。'
+    warning.value = tr('vocalStudio.couldnTSavePitchDetectionSettings')
   }
 })
 const register = computed(() => settings.value.register)
@@ -128,7 +130,7 @@ function setDelay(e: Event) {
       localStorage.setItem(delayKey(selectedInput.value), String(next))
       lag.value = next
     } catch {
-      panelError.value = '未能保存设备延迟，仍使用原补偿值。'
+      panelError.value = tr('vocalStudio.couldnTSaveDeviceLatencyThe')
     }
   }
   field.value = String(lag.value)
@@ -138,7 +140,7 @@ watch([low, high], () => {
     localStorage.setItem('voice.low', String(low.value))
     localStorage.setItem('voice.high', String(high.value))
   } catch {
-    panelError.value = '未能保存舒适音区，本次仍可使用。'
+    panelError.value = tr('vocalStudio.couldnTSaveYourComfortableRange')
   }
 })
 const selected = ref(0),
@@ -177,13 +179,16 @@ const panel = ref<'lyrics' | 'import' | 'parts' | 'settings'>()
 const scratch = ref(''),
   offset = ref(0),
   panelError = ref('')
-const metrics = [
-  ['pitch', '音准', '实唱音高与目标音有多接近，计入总分 45%。'],
-  ['rhythm', '节奏', '每个音的起唱时机与目标是否一致，计入总分 25%。'],
-  ['coverage', '完整度', '该唱的时间里，有多少检测到了人声，计入总分 15%。'],
-  ['duration', '时值', '每个音是否持续唱足，休止时有没有停下，计入总分 10%。'],
-  ['stability', '稳定性', '单音内的音高波动有多小，计入总分 5%。'],
-] as const
+const metrics = computed(
+  () =>
+    [
+      ['pitch', tr('scoreJudge.pitch'), tr('vocalStudio.howCloselyYourPitchMatchesThe')],
+      ['rhythm', tr('vocalStudio.rhythm'), tr('vocalStudio.howCloselyYouStartEachNote')],
+      ['coverage', tr('vocalStudio.coverage'), tr('vocalStudio.howMuchOfTheExpectedSinging')],
+      ['duration', tr('practiceHistory.duration'), tr('vocalStudio.howWellYouSustainEachNote')],
+      ['stability', tr('vocalStudio.stability'), tr('vocalStudio.howSteadyYourPitchIsWithin')],
+    ] as const,
+)
 let engine: VocalTransport | undefined,
   ticket = 0,
   dead = false
@@ -226,7 +231,7 @@ function stop() {
 function cancel() {
   const unfinished = live.value || phase.value === 'opening'
   stop()
-  if (unfinished) notice.value = '本轮已取消，未计分。'
+  if (unfinished) notice.value = tr('vocalStudio.roundCanceledNoScore')
 }
 function protect(action: () => void) {
   if (hasDraft.value) pendingDiscard.value = action
@@ -272,7 +277,7 @@ function changeSong(e: Event) {
 async function storeSong(s: Sheet) {
   if (saving.value) return
   if (!s.steps.some((s) => s.midi !== null)) {
-    panelError.value = warning.value = '该声部只有休止，请另选声部。'
+    panelError.value = warning.value = tr('vocalStudio.thisPartContainsOnlyRestsChoose')
     return
   }
   saving.value = true
@@ -282,9 +287,9 @@ async function storeSong(s: Sheet) {
     songs.value = [s, ...songs.value.filter((x) => x.id !== s.id)]
     close()
     selectSong(s)
-    notice.value = '已保存到本机曲谱库。'
+    notice.value = tr('vocalStudio.savedToMyScores')
   } catch {
-    panelError.value = warning.value = '保存失败，请检查可用空间。'
+    panelError.value = warning.value = tr('vocalStudio.couldnTSaveCheckAvailableSpace')
   } finally {
     saving.value = false
   }
@@ -313,7 +318,7 @@ async function readFile(e: Event, kind: 'score' | 'lyrics') {
   const id = ++ticket
   try {
     if (kind === 'lyrics') {
-      if (file.size > 200000) throw Error('歌词文件请控制在 200 KB 以内。')
+      if (file.size > 200000) throw Error(tr('vocalStudio.lyricsFilesCanBeUpTo'))
       const text = await file.text()
       if (ticket === id) {
         parseLyrics(text)
@@ -342,22 +347,24 @@ function saveConfig() {
   const config = { ...settings.value, time: Date.now() }
   configs.set(config.sheet, config)
   void put(config).catch(() => {
-    warning.value = '未能保存歌曲设置，请检查本机存储。'
+    warning.value = tr('vocalStudio.couldnTSaveSongSettingsCheck')
   })
 }
 function applyLyrics() {
   try {
     if (!Number.isFinite(offset.value) || Math.abs(offset.value) > 60)
-      throw Error('偏移范围为前后 60 秒。')
-    if (scratch.value.length > 200000) throw Error('歌词文件过大。')
+      throw Error(tr('vocalStudio.offsetMustBeWithin60Seconds'))
+    if (scratch.value.length > 200000) throw Error(tr('vocalStudio.lyricsFileTooLarge'))
     const test = timed(scratch.value, offset.value)
-    if (!test.length || test.length > 5000) throw Error('请检查歌词与曲谱的时间范围。')
+    if (!test.length || test.length > 5000) throw Error(tr('vocalStudio.checkTheTimingOfTheLyrics'))
     Object.assign(settings.value, { lrc: scratch.value, offset: offset.value })
     resetResult()
     selectLine(0)
     saveConfig()
     close()
-    notice.value = scratch.value.trim() ? '已同步歌词。' : '已恢复谱内歌词和自动分句。'
+    notice.value = scratch.value.trim()
+      ? tr('vocalStudio.lyricsSynced')
+      : tr('vocalStudio.originalLyricsAndAutomaticPhrasingRestored')
   } catch (e) {
     panelError.value = (e as Error).message
   }
@@ -367,7 +374,7 @@ function retune() {
   if (!registerFits(song.value.steps, shift.value)) {
     const previous = songConfig(song.value)
     Object.assign(settings.value, { register: previous.register, transpose: previous.transpose })
-    warning.value = '移调后超出音域，已保留上次设置。'
+    warning.value = tr('vocalStudio.transpositionOutsideRangePreviousSettingsKept')
     return
   }
   resetResult()
@@ -425,11 +432,11 @@ watch(selected, () => {
 })
 const leaveWarning = computed(() =>
   hasDraft.value
-    ? '有一条尚未确认保存的演唱录音。离开后将丢失这条录音。'
+    ? tr('vocalStudio.yourVocalRecordingHasnTBeen')
     : phase.value && record.value
-      ? '正在练习，离开将停止采集且不会保存录音。'
+      ? tr('vocalStudio.practiceInProgressLeavingStopsCapture')
       : saving.value
-        ? '仍在保存曲谱或录音。'
+        ? tr('vocalStudio.stillSavingTheScoreOrRecording')
         : '',
 )
 function prepareLeave() {
@@ -447,7 +454,7 @@ function run(
   bounds?: { start: number; end: number },
 ) {
   if (!registerFits(song.value.steps, shift.value)) {
-    warning.value = '目标超出可显示音域，请减小移调幅度。'
+    warning.value = tr('vocalStudio.targetOutsideTheVisibleRangeReduce')
     return
   }
   const whole = action !== 'echo' && all.value
@@ -456,7 +463,7 @@ function run(
   const left = atBeat(steps.value, start / period.value + 1e-9),
     right = atBeat(steps.value, end / period.value - 1e-9)
   if (!steps.value.slice(left, right + 1).some((s) => s.midi !== null)) {
-    warning.value = '这一段没有可演唱音符，请选择其他乐句。'
+    warning.value = tr('vocalStudio.noSingableNotesInThisSection')
     return
   }
   clearMessage()
@@ -542,7 +549,7 @@ function run(
           : first
       selectLine(focus)
       all.value = whole
-      if (grade === null) warning.value = '有效演唱不足，请检查麦克风或靠近一些。'
+      if (grade === null) warning.value = tr('vocalStudio.notEnoughSingingDetectedCheckThe')
     },
     failure(reason) {
       if (id === ticket) {
@@ -561,20 +568,20 @@ async function saveRecording() {
     const tape: Tape = {
       kind: 'tape',
       id: 'voice-' + crypto.randomUUID(),
-      title: song.value.name + ' · 演唱 ' + new Date().toLocaleString(),
+      title: song.value.name + tr('vocalStudio.vocals') + new Date().toLocaleString(locale.value),
       time: Date.now(),
       audio: encodeAudio(item.data),
       star: false,
-      note: '歌唱练习',
+      note: tr('navigation.vocal'),
       bpm: bpm.value,
       start: 0,
       expires: 0,
     }
     await put(tape)
     take.value = { ...item, saved: true }
-    notice.value = '演唱已保存，可在「录音回放」中收听。'
+    notice.value = tr('vocalStudio.vocalTakeSavedListenInPlayback')
   } catch {
-    warning.value = '保存失败，临时录音仍可回听。'
+    warning.value = tr('vocalStudio.couldnTSaveYouCanStill')
   } finally {
     saving.value = false
   }
@@ -588,7 +595,7 @@ function replay(onlyLine = false) {
     onlyLine ? phrase.value.end : duration.value,
   )
   if (end <= start) {
-    warning.value = '本轮没有录到这一句。'
+    warning.value = tr('vocalStudio.thisPhraseWasnTRecordedThis')
     return
   }
   run('replay', clip, { start, end })
@@ -600,7 +607,7 @@ function key(e: KeyboardEvent) {
 function hidden() {
   if (document.hidden && phase.value) {
     cancel()
-    notice.value = '窗口已隐藏，已停止播放和麦克风采集。'
+    notice.value = tr('vocalStudio.windowHiddenPlaybackAndMicrophoneCapture')
   }
 }
 async function inputs() {
@@ -626,7 +633,7 @@ onMounted(async () => {
     songs.value = [...playable, ...stock.filter((s) => !playable.some((x) => x.id === s.id))]
     for (const p of profiles) if (validSongSetup(p)) configs.set(p.sheet, p)
   } catch {
-    warning.value = '无法读取本机曲库，仍可使用内置谱例。'
+    warning.value = tr('vocalStudio.couldnTOpenMyScoresBuilt')
   }
   if (dead) return
   const message = warning.value
@@ -639,7 +646,7 @@ onMounted(async () => {
   } else {
     const preferred = localStorage.getItem(lastVocalSong) ?? stock[0].id
     selectSong(songs.value.find((s) => s.id === preferred) ?? songs.value[0])
-    warning.value = requested ? '所选声部没有可演唱的音符，请选择其他曲谱。' : message
+    warning.value = requested ? tr('vocalStudio.noSingableNotesInThisPart') : message
   }
   ready.value = true
 })
@@ -653,57 +660,62 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="vocals" aria-label="歌唱工作区">
+  <section class="vocals" :aria-label="tr('vocalStudio.singingWorkspace')">
     <div class="songbar">
       <div class="picker">
         <ScoreBooks :size="20" /><select
-          aria-label="演唱曲目"
+          :aria-label="tr('vocalStudio.song')"
           :value="song.id"
           :disabled="locked"
           @change="changeSong"
         >
-          <option v-for="s in songs" :key="s.id" :value="s.id">{{ s.name }}</option>
+          <option v-for="s in songs" :key="s.id" :value="s.id">{{ scoreTitle(s) }}</option>
         </select>
       </div>
       <label class="tool file" :class="{ disabled: locked }"
-        ><FileUp :size="15" />导入曲谱<input
-          aria-label="导入演唱曲谱"
+        ><FileUp :size="15" />{{ tr('compositionActions.importScore')
+        }}<input
+          :aria-label="tr('vocalStudio.importVocalScore')"
           type="file"
           accept=".musicxml,.mxl,.xml,.mid,.midi"
           :disabled="locked"
           @change="(e) => readFile(e, 'score')"
       /></label>
       <button class="tool" :disabled="locked" @click="protect(() => open('import'))">
-        <AudioLines :size="16" />分析音频
+        <AudioLines :size="16" />{{ tr('vocalStudio.analyzeAudio') }}
       </button>
       <button class="tool" :disabled="locked || hasDraft" @click="open('lyrics')">
-        <FileText :size="15" />歌词同步
+        <FileText :size="15" />{{ tr('vocalStudio.syncLyrics') }}
       </button>
       <button class="tool" :disabled="locked" @click="$emit('score', song)">
-        <PracticeNotes :size="16" />打开演奏练习
+        <PracticeNotes :size="16" />{{ tr('vocalStudio.openPractice') }}
       </button>
     </div>
     <div class="vstage">
       <div class="options">
-        <select v-model="guide" aria-label="演唱提示" :disabled="locked">
-          <option v-for="(name, id) in guideNames" :key="id" :value="id">{{ name }}</option>
+        <select v-model="guide" :aria-label="tr('vocalStudio.singingTips')" :disabled="locked">
+          <option v-for="(name, id) in guideNames" :key="id" :value="id">{{ uiLabel(name) }}</option>
         </select>
         <select
           v-model="settings.register"
-          aria-label="演唱八度"
+          :aria-label="tr('scoreJudge.vocalOctave2')"
           :disabled="locked || hasDraft"
           @change="retune"
         >
-          <option v-for="(name, id) in registers" :key="id" :value="id">{{ name }}</option>
+          <option v-for="(name, id) in registers" :key="id" :value="id">{{ uiLabel(name) }}</option>
         </select>
         <select
-          aria-label="演唱移调"
+          :aria-label="tr('vocalStudio.vocalTranspose')"
           v-model.number="settings.transpose"
           :disabled="locked || hasDraft"
           @change="retune"
         >
           <option v-for="n in 25" :key="n" :value="n - 13">
-            {{ n === 13 ? '不移调' : (n > 13 ? '+' : '') + (n - 13) + ' 半音' }}
+            {{
+              n === 13
+                ? tr('scoreJudge.noShift')
+                : (n > 13 ? '+' : '') + (n - 13) + tr('scoreJudge.semitones')
+            }}
           </option>
         </select>
         <label class="tempo"
@@ -711,7 +723,7 @@ onBeforeUnmount(() => {
             type="number"
             min="30"
             max="200"
-            aria-label="演唱速度"
+            :aria-label="tr('vocalStudio.vocalTempo')"
             :value="bpm"
             @change="setTempo"
             :disabled="locked || hasDraft"
@@ -719,14 +731,19 @@ onBeforeUnmount(() => {
           BPM</label
         >
         <button class="fit" :disabled="locked || hasDraft" @click="open('settings')">
-          <VoiceMic :size="16" />{{ fit ? '音域匹配 ' + fit.fit(shift) + '%' : '音域与输入' }}
+          <VoiceMic :size="16" />{{
+            fit ? tr('vocalStudio.rangeMatch') + fit.fit(shift) + '%' : tr('vocalStudio.rangeInput')
+          }}
         </button>
       </div>
       <div class="lane-info">
-        <div v-if="phase === 'prepare'" class="count">预备　{{ countdown }}</div>
+        <div v-if="phase === 'prepare'" class="count">
+          {{ tr('vocalStudio.ready', { v0: countdown }) }}
+        </div>
         <div v-else-if="guide !== 'lyrics'" class="legend">
-          <i></i>目标 <b>{{ active?.midi != null ? active.name : '休止' }}</b>
-          <i class="self"></i>实唱
+          <i></i>{{ tr('practiceTools.target') }}
+          <b>{{ active?.midi != null ? active.name : tr('common.rest') }}</b>
+          <i class="self"></i>{{ tr('scoreJudge.sungPitch') }}
           <b>{{ latest?.midi != null ? label(Math.round(latest.midi)) : '—' }}</b>
           <span
             v-if="diff !== null"
@@ -734,17 +751,18 @@ onBeforeUnmount(() => {
             >{{ diff > 0 ? '+' : '' }}{{ diff }} ¢</span
           >
         </div>
-        <span v-else>歌词练习</span>
-        <span class="status" v-if="phase === 'opening'">准备中…</span>
-        <span class="status" v-else-if="phase === 'listen'">正在示范</span>
-        <span class="status" v-else-if="phase === 'replay'">回听演唱</span>
+        <span v-else>{{ tr('vocalStudio.lyricPractice') }}</span>
+        <span class="status" v-if="phase === 'opening'">{{ tr('vocalStudio.preparing') }}</span>
+        <span class="status" v-else-if="phase === 'listen'">{{ tr('vocalStudio.playingGuide') }}</span>
+        <span class="status" v-else-if="phase === 'replay'">{{ tr('vocalStudio.playVocalTake') }}</span>
         <span class="status" v-else-if="live"
-          ><meter min="-80" max="0" :value="db" aria-label="演唱输入电平"></meter
-          >{{ db < -48 ? '等待歌声' : '演唱中' }} ·
+          ><meter min="-80" max="0" :value="db" :aria-label="tr('vocalStudio.vocalInputLevel')"></meter
+          >{{ db < -48 ? tr('vocalStudio.waitingForVocals') : tr('vocalStudio.singing2') }} ·
           {{ activeDetector === 'tiny' ? 'Tiny + Pitchy' : 'Pitchy' }}</span
         >
         <span v-else-if="guide === 'lane'" class="legend minor"
-          ><i class="sharp"></i>偏高 <i class="flat"></i>偏低</span
+          ><i class="sharp"></i>{{ tr('scoreJudge.sharp') }} <i class="flat"></i
+          >{{ tr('scoreJudge.flat') }}</span
         >
         <span>{{ fmtTime(clock) }} / {{ fmtTime(duration) }}</span>
       </div>
@@ -763,14 +781,14 @@ onBeforeUnmount(() => {
       />
       <div class="lyric-band" :class="{ big: guide === 'lyrics' }">
         <button
-          aria-label="上一乐句"
+          :aria-label="tr('vocalStudio.prevPhrase')"
           :disabled="locked || selected === 0"
           @click="selectLine(selected - 1)"
         >
           <ChevronLeft />
         </button>
         <div v-if="phrase">
-          <strong v-if="phrase.words?.length" aria-label="当前歌词"
+          <strong v-if="phrase.words?.length" :aria-label="tr('vocalStudio.currentLyrics')"
             ><span
               v-for="(w, i) in phrase.words"
               :key="i"
@@ -782,55 +800,79 @@ onBeforeUnmount(() => {
               >{{ w.text }}</span
             ></strong
           >
-          <strong v-else aria-label="当前歌词">{{ phrase.text }}</strong>
-          <small>{{ nextLine ? '下一句　' + nextLine.text : '最后一句' }} </small>
+          <strong v-else :aria-label="tr('vocalStudio.currentLyrics')">{{ phrase.text }}</strong>
+          <small
+            >{{ nextLine ? tr('vocalStudio.next') + nextLine.text : tr('vocalStudio.lastPhrase') }}
+          </small>
         </div>
-        <strong v-else>本谱没有可演唱的音符</strong>
-        <button aria-label="下一乐句" :disabled="locked || !nextLine" @click="selectLine(selected + 1)">
+        <strong v-else>{{ tr('vocalStudio.noSingableNotesInThisScore') }}</strong>
+        <button
+          :aria-label="tr('vocalStudio.nextPhrase')"
+          :disabled="locked || !nextLine"
+          @click="selectLine(selected + 1)"
+        >
           <ChevronRight />
         </button>
       </div>
       <div class="progress"><span :style="{ width: progress + '%' }"></span></div>
       <div class="controls">
-        <button class="sing" v-if="phase" @click="cancel"><Square :size="15" />停止</button>
+        <button class="sing" v-if="phase" @click="cancel">
+          <Square :size="15" />{{ tr('common.stop') }}
+        </button>
         <button class="sing" v-else :disabled="locked || !phrase" @click="play('sing')">
-          <VoiceMic :size="17" />开始演唱
+          <VoiceMic :size="17" />{{ tr('vocalStudio.startSinging') }}
         </button>
         <button
           :disabled="locked || !phrase"
           @click="play('echo')"
-          title="开启麦克风，先听当前句，再预备两拍跟唱"
+          :title="tr('vocalStudio.turnOnTheMicHearThis')"
         >
-          <ChevronsRight :size="17" />听后跟唱
+          <ChevronsRight :size="17" />{{ tr('vocalStudio.listenSing') }}
         </button>
-        <button :disabled="locked || !phrase" @click="play('preview')" title="只试听有权播放的乐谱">
-          <Volume2 :size="16" />听示范
+        <button
+          :disabled="locked || !phrase"
+          @click="play('preview')"
+          :title="tr('vocalStudio.onlyPreviewScoresYouHavePermission')"
+        >
+          <Volume2 :size="16" />{{ tr('scorePractice.hearGuide') }}
         </button>
-        <div class="scope" role="group" aria-label="演唱范围">
-          <button :disabled="locked" :aria-pressed="!all" @click="all = false">单句</button>
-          <button :disabled="locked" :aria-pressed="all" @click="all = true">全曲</button>
+        <div class="scope" role="group" :aria-label="tr('vocalStudio.singingRange')">
+          <button :disabled="locked" :aria-pressed="!all" @click="all = false">
+            {{ tr('vocalStudio.onePhrase') }}
+          </button>
+          <button :disabled="locked" :aria-pressed="all" @click="all = true">
+            {{ tr('common.entirePiece') }}
+          </button>
         </div>
         <label class="record"
-          ><input type="checkbox" :disabled="locked" v-model="record" />录下演唱</label
+          ><input type="checkbox" :disabled="locked" v-model="record" />{{
+            tr('vocalStudio.recordVocals')
+          }}</label
         >
       </div>
     </div>
     <div class="feedback" v-if="warning || notice" :role="warning ? 'alert' : 'status'">
       {{ warning || notice
-      }}<button aria-label="关闭消息" @click="clearMessage"><X :size="15" /></button>
+      }}<button :aria-label="tr('vocalStudio.dismiss')" @click="clearMessage"><X :size="15" /></button>
     </div>
     <div v-if="take && hasDraft" class="draft">
-      <span>临时录音 · {{ fmtTime(take.data.length / rate) }}</span>
-      <button :disabled="locked" @click="replay()"><Headphones :size="15" />回听录音</button>
-      <button :disabled="locked" @click="saveRecording"><Save :size="15" />保存演唱</button>
+      <span>{{ tr('vocalStudio.temporaryRecording', { v0: fmtTime(take.data.length / rate) }) }}</span>
+      <button :disabled="locked" @click="replay()">
+        <Headphones :size="15" />{{ tr('captureStudio.playRecording') }}
+      </button>
+      <button :disabled="locked" @click="saveRecording">
+        <Save :size="15" />{{ tr('vocalStudio.saveVocals') }}
+      </button>
       <button :disabled="locked" @click="protect(() => clearMessage())">
-        <Trash2 :size="15" />放弃录音
+        <Trash2 :size="15" />{{ tr('recorder.discardTake') }}
       </button>
     </div>
     <div class="under">
       <section class="vcard">
         <div class="card-head">
-          <h2><ListMusic :size="18" />乐句 <small>{{ phrases.length }}</small></h2>
+          <h2>
+            <ListMusic :size="18" />{{ tr('vocalStudio.phrase') }} <small>{{ phrases.length }}</small>
+          </h2>
         </div>
         <div class="lines" ref="lineBox">
           <button
@@ -848,20 +890,29 @@ onBeforeUnmount(() => {
       </section>
       <section class="vcard">
         <div class="card-head">
-          <h2><ChartNoAxesColumn :size="18" />本次演唱</h2>
-          <b v-if="songGrade !== null">全曲 {{ songGrade }} 分</b>
+          <h2><ChartNoAxesColumn :size="18" />{{ tr('vocalStudio.thisTake') }}</h2>
+          <b v-if="songGrade !== null">{{ tr('vocalStudio.fullSongPoints', { v0: songGrade }) }}</b>
         </div>
         <template v-if="currentGrade">
           <div class="phrase-summary">
-            <b
-              >第 {{ selected + 1 }} 句　{{
-                currentGrade.score == null ? '未计分' : currentGrade.score + ' 分'
-              }}</b
-            >
+            <b>{{
+              tr('vocalStudio.phrase2', {
+                v0: selected + 1,
+                v1:
+                  currentGrade.score == null
+                    ? tr('vocalStudio.notScored')
+                    : currentGrade.score + tr('practiceHistory.pts2'),
+              })
+            }}</b>
             <span
               v-if="currentGrade.score !== null"
-              title="音分 ¢ 负值偏低、正值偏高。100 音分等于一个半音。"
-              >平均偏差 {{ currentGrade.bias > 0 ? '+' : '' }}{{ currentGrade.bias }} ¢</span
+              :title="tr('vocalStudio.pitchInCentsNegativeMeansFlat')"
+              >{{
+                tr('vocalStudio.averageDeviation', {
+                  v0: currentGrade.bias > 0 ? '+' : '',
+                  v1: currentGrade.bias,
+                })
+              }}</span
             >
           </div>
           <div class="metrics" v-if="currentGrade.score !== null">
@@ -873,26 +924,36 @@ onBeforeUnmount(() => {
             v-if="currentGrade.vibratoHz || currentGrade.slideCents || currentGrade.earlyMs"
             class="tech"
           >
-            {{ currentGrade.vibratoHz ? '颤音 ' + currentGrade.vibratoHz + ' Hz　' : ''
-            }}{{ currentGrade.slideCents ? '滑音 ' + currentGrade.slideCents + ' ¢　' : ''
-            }}{{ currentGrade.earlyMs ? '提前收音 ' + currentGrade.earlyMs + ' ms' : '' }}
+            {{
+              currentGrade.vibratoHz
+                ? tr('vocalStudio.vibrato') + currentGrade.vibratoHz + ' Hz　'
+                : ''
+            }}{{
+              currentGrade.slideCents ? tr('vocalStudio.slide') + currentGrade.slideCents + ' ¢　' : ''
+            }}{{
+              currentGrade.earlyMs ? tr('vocalStudio.earlyRelease') + currentGrade.earlyMs + ' ms' : ''
+            }}
           </small>
           <p v-for="tip in currentGrade.tips" :key="tip">{{ tip }}</p>
           <div class="review-tools">
-            <button :disabled="locked" @click="play('echo')">重练这句</button>
-            <button v-if="take" :disabled="locked" @click="replay(true)">回听这句</button>
+            <button :disabled="locked" @click="play('echo')">
+              {{ tr('vocalStudio.retryPhrase') }}
+            </button>
+            <button v-if="take" :disabled="locked" @click="replay(true)">
+              {{ tr('vocalStudio.playPhrase') }}
+            </button>
           </div>
         </template>
         <template v-else>
           <p class="guidance">
-            <Headphones :size="16" />先听一句，预备两拍后再唱。戴耳机可以减少示范音串入麦克风。
+            <Headphones :size="16" />{{ tr('vocalStudio.listenToAPhraseThenSing') }}
           </p>
           <p class="guidance">
             <AudioLines :size="16" />
             {{
               record
-                ? '演唱后可回听，确认保存后才写入录音库。'
-                : '音准和节奏反馈仅在本次显示，不保存演唱成绩或音高轨迹。'
+                ? tr('vocalStudio.listenBackAfterSingingOnlySaved')
+                : tr('vocalStudio.pitchAndRhythmFeedbackAppliesTo')
             }}
           </p>
         </template>
@@ -903,7 +964,7 @@ onBeforeUnmount(() => {
       class="voice-dialog"
       :class="{ compact: panel !== 'import' }"
       @cancel.prevent="close"
-      aria-label="歌唱工具"
+      :aria-label="tr('vocalStudio.singingTools')"
     >
       <p role="alert" class="feedback" v-if="panelError">{{ panelError }}</p>
       <VocalImport v-if="panel === 'import'" :a4="a4" @close="close" @save="storeSong" />
@@ -915,33 +976,40 @@ onBeforeUnmount(() => {
             <ListMusic v-else :size="18" />
             {{
               {
-                settings: '音域与输入',
-                parts: '选择演唱声部',
-                lyrics: '歌词同步',
+                settings: tr('vocalStudio.rangeInput'),
+                parts: tr('vocalStudio.chooseVocalPart'),
+                lyrics: tr('vocalStudio.syncLyrics'),
               }[panel]
             }}
           </h2>
-          <button aria-label="关闭歌唱工具" @click="close"><X :size="17" /></button>
+          <button :aria-label="tr('vocalStudio.closeSingingTools')" @click="close">
+            <X :size="17" />
+          </button>
         </div>
         <template v-if="panel === 'settings'">
           <div class="input-settings">
             <div class="vocal-bounds">
-              <span>舒适音区</span>
-              <select v-model="low" aria-label="舒适最低音">
+              <span>{{ tr('vocalStudio.comfortableRange') }}</span>
+              <select v-model="low" :aria-label="tr('vocalStudio.lowestComfortableNote')">
                 <option v-for="n in rangeNotes.filter((n) => n <= high)" :key="n" :value="n">
                   {{ label(n) }}
                 </option>
               </select>
-              至
-              <select v-model="high" aria-label="舒适最高音">
+              {{ tr('vocalStudio.to') }}
+              <select v-model="high" :aria-label="tr('vocalStudio.highestComfortableNote')">
                 <option v-for="n in rangeNotes.filter((n) => n >= low)" :key="n" :value="n">
                   {{ label(n) }}
                 </option>
               </select>
             </div>
             <p v-if="fit">
-              歌曲原音域　{{ label(fit.min) }} – {{ label(fit.max) }}　·　当前设置覆盖
-              {{ fit.fit(shift) }}% 的演唱时长
+              {{
+                tr('vocalStudio.originalRangeCurrentSettingsCoverOf', {
+                  v0: label(fit.min),
+                  v1: label(fit.max),
+                  v2: fit.fit(shift),
+                })
+              }}
             </p>
             <div v-if="fit" class="review-tools">
               <button
@@ -950,42 +1018,44 @@ onBeforeUnmount(() => {
                   close()
                 "
               >
-                采用建议 ·
                 {{
-                  fit.best === 0
-                    ? '原谱八度'
-                    : fit.best === 12
-                      ? '高八度'
-                      : fit.best === -12
-                        ? '低八度'
-                        : (fit.best > 0 ? '+' : '') + fit.best + ' 半音'
+                  tr('vocalStudio.useSuggestion', {
+                    v0:
+                      fit.best === 0
+                        ? tr('vocalStudio.writtenOctave')
+                        : fit.best === 12
+                          ? tr('compositionPiano.octaveUp')
+                          : fit.best === -12
+                            ? tr('compositionPiano.octaveDown')
+                            : (fit.best > 0 ? '+' : '') + fit.best + tr('scoreJudge.semitones'),
+                  })
                 }}
               </button>
             </div>
           </div>
           <div class="input-settings">
             <label
-              ><span>麦克风</span
-              ><select v-model="selectedInput" aria-label="演唱输入设备">
-                <option value="">系统默认</option>
+              ><span>{{ tr('inputDevice.microphone') }}</span
+              ><select v-model="selectedInput" :aria-label="tr('vocalStudio.vocalInputDevice')">
+                <option value="">{{ tr('inputDevice.systemDefault') }}</option>
                 <option v-for="(d, i) in devices" :value="d.deviceId" :key="d.deviceId">
-                  {{ d.label || '输入 ' + (i + 1) }}
+                  {{ d.label || tr('inputDevice.input') + (i + 1) }}
                 </option>
               </select></label
             >
             <label v-if="tinyAvailable"
-              ><span>实时音高</span>
-              <select v-model="autoPitch" aria-label="演唱音高检测">
-                <option :value="true">自动 · CREPE Tiny + Pitchy</option>
-                <option :value="false">轻量 · Pitchy</option>
+              ><span>{{ tr('vocalStudio.livePitch') }}</span>
+              <select v-model="autoPitch" :aria-label="tr('vocalStudio.vocalPitchDetection')">
+                <option :value="true">{{ tr('vocalStudio.autoCrepeTinyPitchy') }}</option>
+                <option :value="false">{{ tr('vocalStudio.basicPitchy') }}</option>
               </select>
             </label>
-            <p v-else>实时音高使用本机 Pitchy 检测。</p>
+            <p v-else>{{ tr('vocalStudio.pitchyDetectsLivePitchLocally') }}</p>
             <label
-              ><span>延迟补偿</span>
+              ><span>{{ tr('recorder.latencyCompensation') }}</span>
               <input
                 type="number"
-                aria-label="演唱延迟补偿"
+                :aria-label="tr('vocalStudio.vocalLatencyCompensation')"
                 min="0"
                 max="500"
                 :value="lag"
@@ -993,35 +1063,36 @@ onBeforeUnmount(() => {
               />
               ms
             </label>
-            <p>可在「录音回放」测量设备延迟。自由八度仅折叠音高偏差，显示实际演唱音高。</p>
+            <p>{{ tr('vocalStudio.measureDeviceLatencyInPlaybackFree') }}</p>
           </div>
         </template>
         <template v-else-if="panel === 'lyrics'">
-          <p>导入或粘贴有权使用的 LRC 歌词。逐行时间会自动分句，带字词时间的增强 LRC 支持逐字高亮。</p>
+          <p>{{ tr('vocalStudio.importOrPasteLrcLyricsYou') }}</p>
           <FilePicker
-            label="导入 LRC"
+            :label="tr('vocalStudio.importLrc')"
             accept=".lrc,.txt"
-            aria-label="导入歌词文件"
+            :aria-label="tr('vocalStudio.importLyricsFile')"
             @change="(e) => readFile(e, 'lyrics')"
           />
           <textarea
-            aria-label="同步歌词"
+            :aria-label="tr('vocalStudio.syncLyrics2')"
             maxlength="200000"
             rows="9"
             v-model="scratch"
-            placeholder="[00:00.00] 在这里输入第一句"
+            :placeholder="tr('vocalStudio.label000000EnterTheFirst')"
           ></textarea>
           <label
-            >整体延后（秒）<input
+            >{{ tr('vocalStudio.delayAllS')
+            }}<input
               type="number"
               min="-60"
               max="60"
               step="0.1"
               v-model.number="offset"
-              aria-label="歌词偏移"
+              :aria-label="tr('vocalStudio.lyricsOffset')"
           /></label>
           <div class="review-tools">
-            <button class="primary" @click="applyLyrics">应用歌词</button
+            <button class="primary" @click="applyLyrics">{{ tr('vocalStudio.applyLyrics') }}</button
             ><button
               @click="
                 scratch = '';
@@ -1029,21 +1100,21 @@ onBeforeUnmount(() => {
                 applyLyrics()
               "
             >
-              恢复谱内歌词
+              {{ tr('vocalStudio.restoreScoreLyrics') }}
             </button>
           </div>
         </template>
         <template v-else-if="panel === 'parts'">
           <button v-for="(p, i) in parts" :key="i" @click="usePart(p)">
-            {{ p.name }} · {{ p.steps.length }} 个音符
+            {{ tr('scoreLibrary.notes', { v0: partLabel(p), v1: p.steps.length }) }}
           </button>
         </template>
       </div>
     </dialog>
     <LeaveDialog
       v-if="pendingDiscard"
-      warning="当前演唱录音还没保存。放弃后将无法回听。"
-      discard-label="放弃录音并继续"
+      :warning="tr('vocalStudio.yourCurrentVocalTakeHasnT')"
+      :discard-label="tr('scorePractice.discardAudioAndContinue')"
       @discard="discard"
       @stay="pendingDiscard = undefined"
     />

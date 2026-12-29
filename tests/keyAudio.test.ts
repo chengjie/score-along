@@ -13,9 +13,11 @@ vi.mock('vue', async () => ({
   ...(await vi.importActual<typeof import('vue')>('vue')),
   onBeforeUnmount: vi.fn(),
 }))
-vi.mock('../src/tonePreference', async () => {
-  const { ref } = await import('vue')
-  return { level: ref('normal'), playbackInfo: ref(''), toneChoice: ref('auto') }
+// Load real tone preferences so the translated playback labels are tested too.
+const storage = vi.hoisted(() => {
+  const mock = { getItem: () => null, setItem: vi.fn() }
+  vi.stubGlobal('localStorage', mock)
+  return mock
 })
 vi.mock('../src/capture/library', () => ({ personal: vi.fn() }))
 vi.mock('../src/samples', async () => ({
@@ -66,6 +68,7 @@ function setup() {
     },
     createBuffer: () => ({ duration: 2, copyToChannel }),
   }
+  vi.stubGlobal('localStorage', storage)
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('document', new EventTarget())
   vi.stubGlobal('navigator', {})

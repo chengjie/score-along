@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { ref, computed } from 'vue'
 import { Search, SlidersHorizontal, X } from '@lucide/vue'
 import { label } from '../music'
+import { categoryLabel } from '../learning/repertoire'
 import { pianoLow, pianoHigh } from '../learning/piano'
 import { initialFilters, rangeError, type LibraryFilters } from '../learning/scoreLibrary'
 
@@ -38,13 +40,17 @@ function resetAdvanced() {
         <Search :size="16" aria-hidden="true" />
         <input
           ref="query"
-          :placeholder="graded ? '搜索曲名、介绍、标签或作曲家' : '搜索曲名、介绍、分类或标签'"
-          :aria-label="graded ? '分级筛选' : '搜索曲谱'"
+          :placeholder="
+            graded
+              ? tr('repertoire.searchTitleDescriptionTagsOrComposer')
+              : tr('repertoire.searchTitleDescriptionCategoryOrTags')
+          "
+          :aria-label="graded ? tr('repertoire.filterByLevel') : tr('app.searchScores')"
           v-model="filters.query"
         />
         <button
           v-if="filters.query"
-          aria-label="清空搜索"
+          :aria-label="tr('libraryDrafts.clearSearch')"
           @click="
             filters.query = '';
             query?.focus()
@@ -53,42 +59,64 @@ function resetAdvanced() {
           <X :size="14" />
         </button>
       </div>
-      <select :aria-label="graded ? '曲谱难度' : '分类筛选'" v-model="filters.category">
-        <option value="">{{ graded ? '全部难度' : '全部分类' }}</option>
-        <option v-for="s in categories" :key="s">{{ s }}</option>
+      <select
+        :aria-label="graded ? tr('repertoire.difficulty') : tr('repertoire.filterByCategory')"
+        v-model="filters.category"
+      >
+        <option value="">
+          {{ graded ? tr('repertoire.allLevels') : tr('repertoire.allCategories') }}
+        </option>
+        <option v-for="s in categories" :key="s" :value="s">{{ categoryLabel(s) }}</option>
       </select>
       <template v-if="graded">
-        <select aria-label="曲库乐器" v-model="filters.instrument" @change="resetRange">
-          <option value="">全部乐器</option>
-          <option v-for="v in ['口琴', '钢琴', '人声', '吉他']" :key="v">{{ v }}</option>
+        <select
+          :aria-label="tr('repertoire.filterByInstrument')"
+          v-model="filters.instrument"
+          @change="resetRange"
+        >
+          <option value="">{{ tr('repertoire.allInstruments') }}</option>
+          <option v-for="v in ['口琴', '钢琴', '人声', '吉他']" :key="v" :value="v">
+            {{ uiLabel(v) }}
+          </option>
         </select>
         <button class="tune" :aria-expanded="advanced" @click="advanced = !advanced">
-          <SlidersHorizontal :size="16" aria-hidden="true" />音域与速度
+          <SlidersHorizontal :size="16" aria-hidden="true" />{{ tr('repertoire.rangeTempo') }}
         </button>
       </template>
       <slot />
     </div>
     <div v-if="graded && advanced" class="limits">
-      <label>最低 MIDI<input type="number" min="0" max="127" v-model.number="filters.low" /></label>
-      <label>最高 MIDI<input type="number" min="0" max="127" v-model.number="filters.high" /></label>
       <label
-        >速度上限<input
+        >{{ tr('repertoire.minMidi')
+        }}<input type="number" min="0" max="127" v-model.number="filters.low"
+      /></label>
+      <label
+        >{{ tr('repertoire.maxMidi')
+        }}<input type="number" min="0" max="127" v-model.number="filters.high"
+      /></label>
+      <label
+        >{{ tr('repertoire.maxTempo')
+        }}<input
           type="number"
-          aria-label="速度上限"
+          :aria-label="tr('repertoire.maxTempo')"
           min="30"
           max="200"
           v-model.number="filters.speed"
         />BPM</label
       >
-      <button class="link" :disabled="!custom" @click="resetAdvanced">恢复默认</button>
+      <button class="link" :disabled="!custom" @click="resetAdvanced">
+        {{ tr('introductionField.restoreDefault') }}
+      </button>
     </div>
     <button
       v-else-if="graded && custom && !rangeError(filters)"
       class="applied"
       @click="resetAdvanced"
-      title="清除音域和速度筛选"
+      :title="tr('repertoire.clearRangeAndTempoFilters')"
     >
-      {{ label(filters.low) }} – {{ label(filters.high) }} · 最高 {{ filters.speed }} BPM
+      {{
+        tr('repertoire.upToBpm', { v0: label(filters.low), v1: label(filters.high), v2: filters.speed })
+      }}
       <X :size="14" aria-hidden="true" />
     </button>
   </div>

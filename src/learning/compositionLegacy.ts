@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import {
   checkMelody,
   compositionDrafts,
@@ -76,10 +77,10 @@ export function importEditorDraft() {
     try {
       storeComposition(draft)
     } catch {
-      return '旧版曲谱编辑草稿未能转入，请释放本机空间后重试。原草稿已保留。'
+      return tr('compositionLegacy.couldnTImportAnOlderEditing')
     }
     return ''
   } catch {
-    return '无法读取旧版曲谱编辑草稿，原草稿已保留。'
+    return tr('compositionLegacy.couldnTReadTheOlderEditing')
   }
 }

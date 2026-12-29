@@ -31,6 +31,9 @@ export async function platformSmoke(page, click, shot) {
   await click('安装 1.0.1')
   await click('确认安装并重启')
   await page.getByText(/更新未完成/).waitFor()
+  await page.evaluate(() =>
+    localStorage.setItem('studio.languages.v1', JSON.stringify({ active: 'zh-Hans', packs: [] })),
+  )
   await click('导出完整备份')
   await page
     .locator('.full')
@@ -44,6 +47,7 @@ export async function platformSmoke(page, click, shot) {
   assert.deepEqual(data.core.attempts, [])
   assert(!('studio.score.resume' in data.local))
   assert(!('studio.updates' in data.local))
+  assert(!('studio.languages.v1' in data.local))
   const put = (buffer) =>
     page
       .locator('.full input[type=file]')

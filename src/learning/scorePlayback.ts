@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { DemoVoice } from './demo'
 import type { PhraseRecorder } from './phraseRecorder'
 import { prepareInput } from './tape'
@@ -537,7 +538,7 @@ export class ScorePlayer {
         const pendingTail = this.options.recorder?.pendingTail
         if (pendingTail) {
           if ((current - end) * this.period >= pendingTail)
-            return this.fail('录音末尾未收完整，请检查麦克风。')
+            return this.fail(tr('scorePlayback.theRecordingCutOffAtThe'))
           this.frame = requestAnimationFrame(this.tick)
           return
         }

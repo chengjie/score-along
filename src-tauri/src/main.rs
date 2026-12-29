@@ -57,6 +57,8 @@ fn main() {
         }
         builder = builder.append_invoke_initialization_script(r#"
           ;(() => {
+            // Keep launch checks independent of installed language packs and user preferences.
+            Object.defineProperty(window, 'localStorage', { value: window.sessionStorage })
             const fail = (cause) => window.__TAURI_INTERNALS__.invoke("mounted", {failure: String(cause).slice(0,300)})
             window.addEventListener("error", e => fail(e.message || "script unavailable"))
             window.addEventListener("unhandledrejection", e => fail(e.reason))

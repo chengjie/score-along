@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { AudioLines, ChevronDown } from '@lucide/vue'
 import { toneChoice } from '../tonePreference'
 import { resolveTone, toneLabels, readTone } from '../tones'
@@ -11,10 +12,17 @@ function change(event: Event) {
 </script>
 <template>
   <label class="tone-picker">
-    <AudioLines :size="16" aria-hidden="true" />音色
-    <select aria-label="试听音色" :disabled="disabled" :value="toneChoice" @change="change">
-      <option value="auto">自动 · {{ toneLabels[resolveTone('auto', instrument)] }}</option>
-      <option v-for="(name, id) in toneLabels" :key="id" :value="id">{{ name }}</option>
+    <AudioLines :size="16" aria-hidden="true" />{{ tr('metronomeTool.tone') }}
+    <select
+      :aria-label="tr('tonePanel.previewSound')"
+      :disabled="disabled"
+      :value="toneChoice"
+      @change="change"
+    >
+      <option value="auto">
+        {{ tr('tonePicker.auto', { v0: uiLabel(toneLabels[resolveTone('auto', instrument)]) }) }}
+      </option>
+      <option v-for="(name, id) in toneLabels" :key="id" :value="id">{{ uiLabel(name) }}</option>
     </select>
     <ChevronDown :size="14" aria-hidden="true" />
   </label>

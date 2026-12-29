@@ -1,18 +1,23 @@
+import { tr } from '../i18n'
 import { parseMusicXML, type Step } from './score'
 import { harmonyXML, readHarmony } from './scoreMarks'
 import type { Part } from './scoreFiles'
 import { toXml } from './editor'
 import { canLowerSteps, lowerPart } from './scoreRegister'
+// Source hints travel with in-memory copies. Symbol keys stay out of saved
+// scores, backups, and revision comparisons, which use the original name.
+export const partOrigin = Symbol('partOrigin')
+
 export const escapeXml = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 // A part with independent voices uses backup/forward to move the measure cursor.
 // Rebuild one staff per voice, preserving leading gaps and common measure lengths.
 export function separate(xml: string, name: string, bpm: number): Part[] {
   if (xml.length > 2e6 || /<!ENTITY|<!DOCTYPE[^>]*\[/i.test(xml))
-    throw Error('不支持自定义实体或大型文件')
+    throw Error(tr('parts.customEntitiesAndLargeFilesAren'))
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
   const parts = [...doc.querySelectorAll('score-partwise > part')]
-  if (!parts.length || doc.querySelector('parsererror')) throw Error('无法读取 MusicXML')
+  if (!parts.length || doc.querySelector('parsererror')) throw Error(tr('parts.canTReadMusicxml'))
   const octave = doc
     .querySelector(
       'score-partwise > identification > miscellaneous > miscellaneous-field[name="score-along-tonic-octave"]',
@@ -25,12 +30,12 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
     const voice = (n: Element) =>
       JSON.stringify([staff(n), n.querySelector('voice')?.textContent?.trim() || '1'])
     const ids = [...new Set([...part.querySelectorAll('note')].map(voice))]
-    if (!ids.length || ids.length + out.length > 16) throw Error('请选择 1 到 16 个声部')
+    if (!ids.length || ids.length + out.length > 16) throw Error(tr('parts.choose116Parts'))
     const tracks = ids.map((id) => JSON.parse(id) as [string, string])
     const multipleStaves = new Set(tracks.map(([staff]) => staff)).size > 1
-    const partName =
-      [...doc.querySelectorAll('score-part')].find((x) => x.id === part.id)?.querySelector('part-name')
-        ?.textContent || '声部 ' + (pi + 1)
+    const partName = [...doc.querySelectorAll('score-part')]
+      .find((x) => x.id === part.id)
+      ?.querySelector('part-name')?.textContent
     const measures = Array<string>(ids.length).fill('')
     let divisions = 0
     for (const m of part.querySelectorAll('measure')) {
@@ -92,7 +97,7 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
         if (!['note', 'forward', 'backup'].includes(tag)) continue
         const d = Number(e.querySelector('duration')?.textContent ?? 0)
         if (!Number.isFinite(d) || (e.querySelector('grace') ? d !== 0 : d <= 0))
-          throw Error('无效时值，请检查 duration。')
+          throw Error(tr('parts.invalidNoteValueCheckTheDuration'))
         if (tag === 'backup' || tag === 'forward') {
           lastLane = -1
           cursor += tag === 'backup' ? -d : d
@@ -100,9 +105,9 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
           const index = ids.indexOf(voice(e))
           const lane = lanes[index]
           if (e.querySelector('chord')) {
-            if (lastLane !== index) throw Error('暂不支持多声部中缺少首音或位置不符的和弦。')
+            if (lastLane !== index) throw Error(tr('parts.aChordInAMultipartScore'))
           } else {
-            if (cursor < lane.pos) throw Error('声部重叠，请为各声部编号')
+            if (cursor < lane.pos) throw Error(tr('parts.overlappingPartsNumberEachVoice'))
             lane.notes += space(cursor - lane.pos)
             cursor += d
             lane.pos = cursor
@@ -110,7 +115,7 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
           lastLane = index
           lane.notes += e.outerHTML
         }
-        if (cursor < 0) throw Error('小节时间越界')
+        if (cursor < 0) throw Error(tr('parts.timingOutsideTheBar'))
         end = Math.max(end, cursor)
       }
       lanes.forEach((l, i) => {
@@ -123,19 +128,24 @@ export function separate(xml: string, name: string, bpm: number): Part[] {
           l.notes +
           space(end - l.pos) +
           '</measure>'
-        if (measures[i].length > 2e6) throw Error('声部过长')
+        if (measures[i].length > 2e6) throw Error(tr('parts.partTooLong'))
       })
     }
     for (const [i, s] of measures.entries()) {
       const steps = parseMusicXML('<score-partwise><part>' + s + '</part></score-partwise>')
+      const single = parts.length === 1 && ids.length === 1
+      const staff = multipleStaves ? tracks[i][0] : ''
+      const voice = ids.length > 1 ? ' · ' + tracks[i][1] : ''
+      const title = single
+        ? name
+        : (partName || '声部 ' + (pi + 1)) + (staff ? ' · 谱表 ' + staff : '') + voice
       out.push({
         ...(octave === '5' ? { tonicOctave: 5 } : {}),
-        name:
-          parts.length === 1 && ids.length === 1
-            ? name
-            : partName +
-              (multipleStaves ? ' · 谱表 ' + tracks[i][0] : '') +
-              (ids.length > 1 ? ' · ' + tracks[i][1] : ''),
+        name: title,
+        ...(!single &&
+          (!partName || staff) && {
+            [partOrigin]: { title, partName, number: pi + 1, staff, voice },
+          }),
         steps,
         bpm,
       })

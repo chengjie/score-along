@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { activeKey, pack, selectSlot, type Bank, type Entry } from './bank'
 import type { Level } from '../samples'
 import type { Reed } from '../music'
@@ -48,7 +49,7 @@ async function transaction<T>(
     const tx = db.transaction(['banks', 'takes'], mode)
     let result: T
     tx.oncomplete = () => resolve(result)
-    tx.onabort = () => reject(tx.error ?? Error('音色库更新失败'))
+    tx.onabort = () => reject(tx.error ?? Error(tr('library.couldnTUpdateSoundLibrary')))
     try {
       run(tx.objectStore('banks'), tx.objectStore('takes'), (v) => {
         result = v

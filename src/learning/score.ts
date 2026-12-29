@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { readHarmony, transposeHarmony } from './scoreMarks'
 
 export type Marking = {
@@ -66,7 +67,7 @@ function numberOf(el: Element, path: string, fallback: number) {
   const raw = el.querySelector(path)?.textContent?.trim()
   if (raw === undefined) return fallback
   const n = Number(raw)
-  if (!raw || !Number.isFinite(n)) throw Error('谱面数值无效')
+  if (!raw || !Number.isFinite(n)) throw Error(tr('score.invalidScoreValue'))
   return n
 }
 export function pitch(step: string, alter: number, octave: number) {
@@ -76,9 +77,9 @@ export function pitch(step: string, alter: number, octave: number) {
     Math.abs(alter) > 2 ||
     !Number.isInteger(octave)
   )
-    throw Error('音符缺少有效音高或使用微分音')
+    throw Error(tr('score.aNoteHasAnInvalidPitch'))
   const midi = 12 * (octave + 1) + natural[step] + alter
-  if (midi < 0 || midi > 127) throw Error('音符超出 MIDI 范围')
+  if (midi < 0 || midi > 127) throw Error(tr('score.noteOutsideTheMidiRange'))
   return { midi, name: step + ['𝄫', '♭', '', '♯', '𝄪'][alter + 2] + octave }
 }
 // A spelling is valid only for the pitch it describes. Edits and old archives
@@ -106,7 +107,7 @@ function transposition(el: Element): Transposition {
   const degrees = numberOf(el, 'diatonic', semitones === 0 ? 0 : NaN)
   const octaves = numberOf(el, 'octave-change', 0)
   if (el.querySelector('double') || ![degrees, semitones, octaves].every(Number.isSafeInteger))
-    throw Error('移调谱需要完整的整数音级与半音数，暂不支持八度叠奏。请导出实音谱。')
+    throw Error(tr('score.transposedScoresNeedWholeNumbersFor'))
   return { semitones: semitones + 12 * octaves, degrees: degrees + 7 * octaves }
 }
 const accidentals = new Map([
@@ -125,8 +126,7 @@ function readPitch(el: Element, move: Transposition) {
   const alter = numberOf(el, 'pitch > alter', 0)
   const written = pitch(step, alter, octave)
   const mark = el.querySelector('accidental')?.textContent?.trim()
-  if (mark && accidentals.get(mark) !== alter)
-    throw Error('升降记号与实际音高不一致或暂不支持，请检查音符的 alter 和 accidental。')
+  if (mark && accidentals.get(mark) !== alter) throw Error(tr('score.theAccidentalDoesnTMatchThe'))
 
   // Convert both coordinates. Semitones alone cannot distinguish e.g. a
   // sounding B-flat from A-sharp when transposing a clarinet part.
@@ -144,12 +144,12 @@ function readClef(el: Element): Step['clef'] {
   const sign = el.querySelector('sign')?.textContent?.trim()
   const line = numberOf(el, 'line', sign === 'G' ? 2 : sign === 'F' ? 4 : 3)
   if (numberOf(el, 'clef-octave-change', 0) !== 0)
-    throw Error('暂不支持八度谱号，请导出常规谱号的实音谱。')
+    throw Error(tr('score.octaveClefsArenTSupportedExport'))
   if (sign === 'G' && line === 2) return 'treble'
   if (sign === 'F' && line === 4) return 'bass'
   if (sign === 'C' && line === 3) return 'alto'
   if (sign === 'C' && line === 4) return 'tenor'
-  throw Error('暂不支持该谱号或线位，请使用高音、低音、中音或次中音谱号。')
+  throw Error(tr('score.unsupportedClefOrLineUseTreble'))
 }
 
 function sameChord(a: Step, b: Step) {
@@ -162,23 +162,24 @@ function readTuplet(note: Element) {
   if (!ratio && !note.querySelector('notations > tuplet')) return 1
   if (ratio && numberOf(ratio, 'actual-notes', 0) === 3 && numberOf(ratio, 'normal-notes', 0) === 2)
     return 3
-  throw Error('暂只支持三个音占两个音时值的三连音，请检查连音比例。')
+  throw Error(tr('score.only3In2TripletsAre'))
 }
 export function parseMusicXML(xml: string): Step[] {
   if (xml.length > 2_000_000 || /<!ENTITY|<!DOCTYPE[^>]*\[/i.test(xml))
-    throw Error('不支持大型谱面或自定义实体')
+    throw Error(tr('score.largeScoresAndCustomEntitiesAren'))
   const root = new DOMParser().parseFromString(xml, 'application/xml').documentElement
   if (root.localName !== 'score-partwise' || root.querySelector('parsererror'))
-    throw Error('请选择未压缩的 score-partwise MusicXML')
+    throw Error(tr('score.chooseAnUncompressedScorePartwiseMusicxml'))
   if (
     root.querySelectorAll('part').length !== 1 ||
     root.querySelector('backup') ||
     new Set([...root.querySelectorAll('note > voice')].map((v) => v.textContent?.trim())).size > 1
   )
-    throw Error('暂不支持多声部或和弦，请单独导出一条旋律声部。')
-  if (root.querySelector('unpitched')) throw Error('暂不支持无固定音高的打击乐谱。')
-  if (root.querySelector('repeat, ending, measure-repeat')) throw Error('请先展开反复记号。')
-  if (root.querySelector('octave-shift')) throw Error('暂不支持八度移位线，请导出实音谱。')
+    throw Error(tr('score.multipleVoicesAndChordsArenT'))
+  if (root.querySelector('unpitched')) throw Error(tr('score.unpitchedPercussionScoresArenTSupported'))
+  if (root.querySelector('repeat, ending, measure-repeat'))
+    throw Error(tr('score.expandTheRepeatsFirst'))
+  if (root.querySelector('octave-shift')) throw Error(tr('score.octaveLinesArenTSupportedExport'))
   const result: Step[] = []
   let marks: Marking = {}
   let start = 0,
@@ -205,9 +206,10 @@ export function parseMusicXML(xml: string): Step[] {
     for (const el of measure.children) {
       if (el.localName === 'attributes') {
         div = numberOf(el, 'divisions', div)
-        if (el.querySelector('divisions') && div <= 0) throw Error('divisions 必须为正数')
+        if (el.querySelector('divisions') && div <= 0)
+          throw Error(tr('score.theDivisionsValueMustBePositive'))
         if (['time', 'key', 'clef', 'transpose'].some((tag) => el.querySelectorAll(tag).length > 1))
-          throw Error('同一谱表有多个拍号、调号、谱号或移调设置，请分声部导出。')
+          throw Error(tr('score.oneStaffHasMultipleTimeSignatures'))
         const key = el.querySelector('key')
         if (key) {
           writtenFifths = numberOf(key, 'fifths', NaN)
@@ -216,14 +218,14 @@ export function parseMusicXML(xml: string): Step[] {
             Math.abs(writtenFifths) > 7 ||
             key.querySelector('key-step, key-octave')
           )
-            throw Error('暂只支持七个升降号以内的常规调号。')
+            throw Error(tr('score.useAStandardKeySignatureWith'))
         }
         const transpose = el.querySelector('transpose')
         if (transpose) move = transposition(transpose)
         // One fifth is seven semitones and four diatonic steps. Octave
         // changes therefore cancel out of the key-signature calculation.
         fifths = writtenFifths + 7 * move.semitones - 12 * move.degrees
-        if (Math.abs(fifths) > 7) throw Error('移调后超出七个升降号，请换用等音调号或导出实音谱。')
+        if (Math.abs(fifths) > 7) throw Error(tr('score.transpositionRequiresMoreThanSevenSharps'))
         const time = el.querySelector('time')
         if (time) {
           if (
@@ -232,7 +234,7 @@ export function parseMusicXML(xml: string): Step[] {
             time.querySelector('senza-misura, interchangeable') ||
             time.querySelector('beats')?.textContent?.includes('+')
           )
-            throw Error('暂不支持混合或自由拍号，请分段导出单一拍号。')
+            throw Error(tr('score.mixedOrFreeMeterIsnT'))
           beats = numberOf(time, 'beats', NaN)
           const denominator = numberOf(time, 'beat-type', NaN)
           if (
@@ -241,7 +243,7 @@ export function parseMusicXML(xml: string): Step[] {
             beats > 64 ||
             ![1, 2, 4, 8, 16, 32, 64].includes(denominator)
           )
-            throw Error('拍号无效，请检查每小节拍数和拍号分母。')
+            throw Error(tr('score.invalidTimeSignatureCheckTheBeats'))
           unit = 4 / denominator
         }
         const sign = el.querySelector('clef')
@@ -272,14 +274,15 @@ export function parseMusicXML(xml: string): Step[] {
       if (el.localName !== 'note' && el.localName !== 'forward') continue
       if (el.querySelector('grace')) {
         if (marks.grace !== undefined || el.querySelector('chord, rest'))
-          throw Error('暂不支持连续倚音或倚音和弦，请先展开装饰音。')
+          throw Error(tr('score.consecutiveGraceNotesAndGraceNote'))
         marks.grace = readPitch(el, move).midi
         continue
       }
       const length = numberOf(el, 'duration', 0) / div
-      if (!(div > 0 && length >= 1e-7 && length <= 256)) throw Error('时值或 divisions 无效')
+      if (!(div > 0 && length >= 1e-7 && length <= 256))
+        throw Error(tr('score.invalidDurationOrDivisions'))
       const silent = el.localName === 'forward' || !!el.querySelector('rest')
-      if (silent && el.querySelector('pitch')) throw Error('同一音符不能同时包含音高和休止符。')
+      if (silent && el.querySelector('pitch')) throw Error(tr('score.aNoteCanTContainBoth'))
       const data = silent ? { name: '休止', midi: null } : readPitch(el, move)
       const tieIn = !!el.querySelector('tie[type="stop"], tied[type="stop"], tied[type="continue"]')
       const tieOut = !!el.querySelector('tie[type="start"], tied[type="start"], tied[type="continue"]')
@@ -295,13 +298,13 @@ export function parseMusicXML(xml: string): Step[] {
           prev.bar !== bar ||
           Math.abs(prev.length - length) > 1e-6
         )
-          throw Error('暂不支持多声部中缺少首音或时值不等的和弦。')
+          throw Error(tr('score.aMultipartChordIsMissingIts'))
         if (tieIn !== prev.tieIn || tieOut !== prev.tieOut)
-          throw Error('暂不支持和弦中只有部分音延音，请拆分声部。')
+          throw Error(tr('score.onlySomeNotesInAChord'))
         if (el.querySelector('time-modification') && tuplet !== prev.tuplet)
-          throw Error('同一和弦内的连音比例必须相同。')
+          throw Error(tr('score.allNotesInAChordMust'))
         prev.chord ??= []
-        if (prev.chord.length >= 11) throw Error('和弦超过 12 音')
+        if (prev.chord.length >= 11) throw Error(tr('score.chordExceeds12Notes'))
         prev.chord.push(data.midi)
         prev.chordNames ??= []
         prev.chordNames.push(data.name)
@@ -325,7 +328,7 @@ export function parseMusicXML(xml: string): Step[] {
         !!prev?.tieOut !== tieIn ||
         (tieIn && (data.midi === null || prev?.midi !== data.midi))
       )
-        throw Error('延音线的音高或起止位置不匹配')
+        throw Error(tr('score.tiedPitchesOrTieEndpointsDon'))
       result.push({
         ...data,
         ...marks,
@@ -344,7 +347,7 @@ export function parseMusicXML(xml: string): Step[] {
       })
       marks = {}
       start += length
-      if (result.length > 5000) throw Error('请分段导入，每段不超过 5000 个音符')
+      if (result.length > 5000) throw Error(tr('score.importSectionsOfUpTo5'))
     }
     let triplet = 0
     for (let i = first; i < result.length; i++) {
@@ -352,13 +355,13 @@ export function parseMusicXML(xml: string): Step[] {
       const symbol = symbols.get(at(note.offset))
       if (symbol) note.harmony = symbol
       if (note.tieIn && !sameChord(result[i - 1], note))
-        throw Error('延音线两端的和弦音高不一致，请拆分声部。')
+        throw Error(tr('score.chordPitchesDifferAcrossATie'))
       if (note.tuplet === 3) triplet = (triplet + 1) % 3
       if (triplet && (note.tuplet !== 3 || i === result.length - 1))
-        throw Error('当前仅支持小节内连续三个音符或休止符组成的三连音。')
+        throw Error(tr('score.aTripletMustContainThreeConsecutive'))
     }
   }
-  if (!result.length || result.at(-1)?.tieOut) throw Error('谱面为空或延音线未结束')
+  if (!result.length || result.at(-1)?.tieOut) throw Error(tr('score.emptyScoreOrUnclosedTie'))
   return result
 }
 export function advance(

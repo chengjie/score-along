@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { draftWidth, flatten, layout, type Draft } from './editor'
 import { keyFor, performanceName, performanceSteps } from './notation'
 import { keepPractice } from './compositionMapping'
@@ -74,7 +75,7 @@ export type Composition = {
 export function newComposition(): Composition {
   return {
     id: 'composition-' + crypto.randomUUID(),
-    name: '我的练习谱',
+    name: tr('compositionFiles.myPracticeScore'),
     category: '原创',
     modified: 0,
     music: { notes: [], beats: 4, root: 60, bpm: 80, cursor: 0, selected: false, gap: 0 },
@@ -128,7 +129,7 @@ type LayoutInput = Pick<Melody, 'notes' | 'beats' | 'root' | 'grid' | 'labels'>
 // second fragment still operates on the complete event in the draft.
 export function compositionLayout({ notes, beats, root, grid, labels }: LayoutInput) {
   if (grid) {
-    if (grid.length !== notes.length) throw Error('这份谱需要保留原小节，只能修改音高和时值。')
+    if (grid.length !== notes.length) throw Error(tr('composition.thisScoreMustKeepItsOriginal'))
     const changes = new Map<number, ScoreChange>()
     for (const [i, n] of notes.entries()) {
       if (n.midi !== grid[i].midi || n.length !== grid[i].length)
@@ -340,9 +341,9 @@ export function checkMelody(music: Melody) {
       (!validPart({ name: '', steps: grid, bpm }) || grid.length !== notes.length)) ||
     !notes.every((n) => validNote(n, !!grid))
   )
-    throw Error('请检查音高、时值、拍号与速度。')
+    throw Error(tr('composition.checkPitchDurationTimeSignatureAnd'))
   if (parts !== undefined && (!Array.isArray(parts) || parts.length >= 16 || !parts.every(validPart)))
-    throw Error('请检查附加声部。')
+    throw Error(tr('composition.checkTheExtraParts'))
 }
 function validIds(ids: number[]) {
   return (
@@ -409,7 +410,7 @@ export function deleteComposition(id: string, expected?: Composition) {
 }
 
 export class CompositionConflict extends Error {
-  constructor(message = '曲库版本已变化，请另存副本。') {
+  constructor(message = tr('composition.theSavedVersionChangedSaveA')) {
     super(message)
   }
 }
@@ -421,7 +422,7 @@ export function compositionSheet(draft: Composition, source?: Sheet): Sheet {
   const tonicOctave = draft.music.tonicOctave ?? 4
   const plan = compositionLayout(draft.music)
   const { steps } = plan
-  if (!steps.some((s) => s.midi !== null)) throw Error('请先写入一个旋律音。')
+  if (!steps.some((s) => s.midi !== null)) throw Error(tr('composition.enterAMelodyNoteFirst'))
   if (
     draft.savedAt !== existing?.time ||
     (existing &&
@@ -440,7 +441,7 @@ export function compositionSheet(draft: Composition, source?: Sheet): Sheet {
     originalIntroduction !== (existing.introduction ?? '') &&
     (introduction ?? '') !== (existing.introduction ?? '')
   )
-    throw new CompositionConflict('曲库中的介绍已修改，请另存副本。')
+    throw new CompositionConflict(tr('composition.theSavedDescriptionChangedSaveA'))
   // Imported scores may omit defaults, use named bars, or include ordinary
   // tuplet ratios of 1. A metadata-only save must keep their original steps.
   const written = JSON.stringify(steps)
@@ -462,7 +463,7 @@ export function compositionSheet(draft: Composition, source?: Sheet): Sheet {
           )))
   const metadata = existing && !same ? keepPractice(existing, draft.basis, draft.music, plan) : existing
   if (existing && !metadata)
-    throw new CompositionConflict('无法保留原有书签或练习标记的位置，请另存副本。')
+    throw new CompositionConflict(tr('composition.existingBookmarksOrPracticeMarksCan'))
   const { name, category } = draft
   const { bpm, parts } = draft.music
   const sameParts =

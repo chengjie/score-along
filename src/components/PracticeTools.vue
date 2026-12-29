@@ -17,6 +17,7 @@ export type DrillRequest = {
 type Choice = PracticeRange & {
   title: string
   manual?: boolean
+  hintIndex?: number
   tip?: string
   exact?: boolean
   source?: 'score' | 'mark'
@@ -39,6 +40,7 @@ export type ToolSelection = {
 </script>
 
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { targetName } from '../learning/follow'
 import { harmonicaShiftLabel } from '../learning/harmonicaShift'
@@ -64,7 +66,7 @@ import { practicePlan, breathHints, drillTempo, practiceHints } from '../learnin
 import { inspect } from '../learning/analysis'
 import { scoreMeter } from '../learning/scoreMeter'
 import { segments } from '../learning/repertoire'
-import { noteGuide, type ScoreInstrument } from '../learning/scoreGuide'
+import { barRangeLabel, noteRangeLabel, noteGuide, type ScoreInstrument } from '../learning/scoreGuide'
 import type { Commentary } from '../learning/critique'
 import type { Sheet } from '../learning/scoreFiles'
 import type { Reed } from '../music'
@@ -111,13 +113,16 @@ const emit = defineEmits<{
   atlas: [index: number]
 }>()
 
-const tabs = [
-  ['focus', '专项', '专项练习'],
-  ['sections', '分段', '分段练习'],
-  ['instrument', '乐器', '乐器辅助'],
-  ['backing', '伴奏', '伴奏与回听'],
-  ['history', '回顾', '练习回顾'],
-] as const
+const tabs = computed(
+  () =>
+    [
+      ['focus', tr('practiceTools.drills'), tr('practiceTools.targetedPractice')],
+      ['sections', tr('practiceTools.sections'), tr('practiceTools.sectionPractice')],
+      ['instrument', tr('practiceTools.instrument'), tr('practiceTools.instrumentAids')],
+      ['backing', tr('common.backing'), tr('practiceTools.backingAndPlayback')],
+      ['history', tr('practiceTools.review'), tr('practiceHistory.practiceReview')],
+    ] as const,
+)
 const tab = ref<ToolTab>(props.initial)
 const browsingHistory = computed(() => tab.value === 'history')
 const historyView = ref<InstanceType<typeof PracticeHistory>>()
@@ -145,16 +150,16 @@ const grid = computed(() => scoreMeter(steps.value, 0, steps.value.length - 1))
 const measure = (i: number) => steps.value[i].bar
 function where(i: number) {
   const s = steps.value[i]
-  return '第 ' + s.bar + ' 小节第 ' + grid.value.at(s.start - grid.value.start).beat + ' 拍'
+  return tr('scorePractice.atBeat', { v0: s.bar, v1: grid.value.at(s.start - grid.value.start).beat })
 }
 function bars(r: PracticeRange) {
   const l = measure(r.left),
     end = measure(r.right)
-  return '第 ' + l + (l === end ? '' : '–' + end) + ' 小节'
+  return barRangeLabel(l, end)
 }
 function describe(r: PracticeRange) {
   if (r.left === r.right) return where(r.left)
-  return bars(r) + ' · 第 ' + (r.left + 1) + '–' + (r.right + 1) + ' 音'
+  return bars(r) + ' · ' + noteRangeLabel(r.left, r.right)
 }
 const parts = computed(() => props.sections.filter(inScope))
 const firstNumber = computed(() => props.sections.indexOf(parts.value[0]) + 1)
@@ -221,7 +226,7 @@ function mine(manual = true) {
     {
       left: props.left,
       right: props.right,
-      title: '我的选段',
+      title: tr('practiceTools.mySelection'),
       exact: !!props.bookmark || props.right - props.left > 1,
     },
     manual,
@@ -231,7 +236,7 @@ function currentPhrase(manual = true) {
   const r =
     parts.value.find((v) => v.left <= props.current && v.right >= props.current) ?? parts.value[0]
   if (r) {
-    select({ ...r, title: '当前乐句', exact: true }, manual)
+    select({ ...r, title: tr('practiceTools.currentPhrase'), exact: true }, manual)
     anchor.value = props.current
   } else pick.value = undefined
 }
@@ -284,7 +289,8 @@ function point(i: number, end = i) {
     {
       left,
       right: end,
-      title: single && left !== i ? '两音衔接' : '手选位置',
+      title:
+        single && left !== i ? tr('practiceTools.noteTransition') : tr('practiceTools.manualSelection'),
       exact: !single,
     },
     !single,
@@ -300,8 +306,8 @@ function seam(i: number) {
   select({
     left: l,
     right: next.left,
-    title: '第 ' + (i + firstNumber.value - 1) + '、' + (i + firstNumber.value) + ' 句衔接',
-    tip: '从前一句的尾音连到下一句，保留中间的休止。',
+    title: tr('practiceTools.seam', { v0: i + firstNumber.value - 1, v1: i + firstNumber.value }),
+    tip: tr('practiceTools.connectTheLastNoteOfOne'),
   })
 }
 function series(index: number) {
@@ -310,18 +316,18 @@ function series(index: number) {
   if (!start) return
   select({
     ...start,
-    title: '逐句累加',
+    title: tr('practiceTools.buildByPhrase'),
     cumulative: true,
     exact: true,
     next: list.slice(1).map((r) => ({ left: start.left, right: r.right })),
-    tip: '每练完一遍，可以从第一句开始多接一句。',
+    tip: tr('practiceTools.afterEachPassStartFromThe'),
   })
 }
 function chooseMark(mark: Mark, chain = false) {
   select({
     left: mark.left,
     right: mark.right,
-    title: chain ? '难点串练' : mark.name,
+    title: chain ? tr('practiceTools.chainDifficultSpots') : mark.name,
     mark,
     exact: true,
     source: 'mark',
@@ -334,7 +340,7 @@ function randomPart() {
     (p) => p.left !== pick.value?.left || p.right !== pick.value?.right,
   )
   const g = choices[Math.floor(Math.random() * choices.length)] ?? groups.value[0]
-  if (g) select({ ...g, title: '随机起点', exact: true })
+  if (g) select({ ...g, title: tr('practiceTools.randomStart'), exact: true })
 }
 function calculate(withContext: boolean) {
   const c = pick.value
@@ -361,12 +367,12 @@ const positions = computed(() => {
     target = plan.value?.target
   if (!range || !target) return []
   const spans = []
-  if (range.left < target.left) spans.push(['带入', where(range.left)])
+  if (range.left < target.left) spans.push([tr('practiceTools.leadIn'), where(range.left)])
   spans.push([
-    '目标',
+    tr('practiceTools.target'),
     where(target.left) + (target.right !== target.left ? ' → ' + where(target.right) : ''),
   ])
-  if (range.right > target.right) spans.push(['收尾', where(range.right)])
+  if (range.right > target.right) spans.push([tr('practiceTools.ending'), where(range.right)])
   return spans
 })
 const preview = computed(() => {
@@ -488,39 +494,58 @@ watch([all, tab, size], () => {
 })
 </script>
 <template>
-  <section class="tool-dock" :class="{ 'dock-left': dockLeft }" ref="dock" aria-label="练习工具">
+  <section
+    class="tool-dock"
+    :class="{ 'dock-left': dockLeft }"
+    ref="dock"
+    :aria-label="tr('practiceTools.practiceTools')"
+  >
     <div class="tool-heading">
-      <h3>练习工具</h3>
+      <h3>{{ tr('practiceTools.practiceTools') }}</h3>
       <button
-        title="预览并复制到创作草稿，保留当前曲谱"
-        :aria-label="copyRange ? '用选段创作' : '用副本创作'"
+        :title="tr('practiceTools.previewAndCopyToAnEditor')"
+        :aria-label="
+          copyRange
+            ? tr('compositionSource.composeFromSelection')
+            : tr('compositionSource.composeFromCopy')
+        "
         aria-haspopup="dialog"
         @click="emit('compose', copyRange)"
       >
-        <PenLine :size="14" />{{ copyRange ? '用选段创作' : '用副本创作' }}
+        <PenLine :size="14" />{{
+          copyRange
+            ? tr('compositionSource.composeFromSelection')
+            : tr('compositionSource.composeFromCopy')
+        }}
       </button>
       <button
-        :aria-label="dockLeft ? '移到右侧' : '移到左侧'"
-        :title="dockLeft ? '移到右侧' : '移到左侧'"
+        :aria-label="dockLeft ? tr('practiceTools.moveRight') : tr('practiceTools.moveLeft')"
+        :title="dockLeft ? tr('practiceTools.moveRight') : tr('practiceTools.moveLeft')"
         @click="dockLeft = !dockLeft"
       >
         <PanelRight v-if="dockLeft" :size="15" />
         <PanelLeft v-else :size="15" />
-        <span v-if="!copyRange">{{ dockLeft ? '移到右侧' : '移到左侧' }}</span>
+        <span v-if="!copyRange">{{
+          dockLeft ? tr('practiceTools.moveRight') : tr('practiceTools.moveLeft')
+        }}</span>
       </button>
       <button
         v-if="preparing && practice"
-        aria-label="收起工具"
-        title="暂时收起，保留当前预览"
+        :aria-label="tr('practiceTools.collapseTools')"
+        :title="tr('practiceTools.hideToolsAndKeepThisPreview')"
         @click="emit('collapse')"
       >
         <Minus :size="17" />
       </button>
-      <button aria-label="返回跟谱控制" title="关闭工具 · Esc" @click="emit('close')">
+      <button
+        :aria-label="tr('practiceTools.backToPlayAlongControls')"
+        :title="tr('practiceTools.closeToolsEsc')"
+        @click="emit('close')"
+      >
         <X :size="17" />
       </button>
     </div>
-    <div class="tool-tabs" role="group" aria-label="选择练习工具">
+    <div class="tool-tabs" role="group" :aria-label="tr('practiceTools.choosePracticeTool')">
       <button
         v-for="[id, text, label] in tabs"
         :key="id"
@@ -551,29 +576,40 @@ watch([all, tab, size], () => {
       />
       <template v-else>
         <div class="tool-line limits">
-          <span>查看范围</span>
-          <select v-if="!full" aria-label="查看范围" v-model="all">
-            <option :value="false">当前选段 · {{ bars({ left, right }) }}</option>
-            <option :value="true">全曲</option>
+          <span>{{ tr('practiceTools.viewRange') }}</span>
+          <select v-if="!full" :aria-label="tr('practiceTools.viewRange')" v-model="all">
+            <option :value="false">
+              {{ tr('practiceTools.selection', { v0: bars({ left, right }) }) }}
+            </option>
+            <option :value="true">{{ tr('common.entirePiece') }}</option>
           </select>
-          <b v-else>全曲 · {{ sections.length }} 句</b>
+          <b v-else>{{ tr('practiceTools.entirePiecePhrases', { v0: sections.length }) }}</b>
         </div>
         <div v-if="instrument === 'harmonica' && badNotes.length" class="range-advice">
-          <p>{{ badNotes.length }} 个音超出口琴音域。{{ warning }}</p>
+          <p>
+            {{
+              tr('practiceTools.notesOutsideTheHarmonicaSRange', { v0: badNotes.length, v1: warning })
+            }}
+          </p>
           <button v-if="tab !== 'instrument'" @click="tab = 'instrument'">
-            查看音域<ChevronRight :size="14" />
+            {{ tr('practiceTools.viewRange2') }}<ChevronRight :size="14" />
           </button>
           <template v-else>
             <button v-for="i in badNotes.slice(0, volume)" :key="i" @click="anchor = i">
               {{ where(i) }} · {{ soundingName(i) }}
             </button>
-            <button v-if="badNotes.length > volume" @click="volume += 12">查看更多位置</button>
+            <button v-if="badNotes.length > volume" @click="volume += 12">
+              {{ tr('practiceTools.moreSpots') }}
+            </button>
           </template>
         </div>
         <template v-if="tab === 'focus'">
           <div v-if="source" class="review">
             <div class="tool-line">
-              <b>本遍点评</b><small>{{ source.check ? '先核对' : assessment?.bpm + ' BPM' }}</small>
+              <b>{{ tr('practiceTools.thisAttempt') }}</b
+              ><small>{{
+                source.check ? tr('practiceTools.checkFirst') : assessment?.bpm + ' BPM'
+              }}</small>
             </div>
             <button
               v-if="reviewed"
@@ -585,12 +621,19 @@ watch([all, tab, size], () => {
                 ><strong>{{ source.title }}</strong><small>{{ source.observation }}</small></span
               >
             </button>
-            <p v-else>{{ source.title }}。{{ source.suggestion }}</p>
+            <p v-else>{{ tr('practiceTools.comment', { v0: source.title, v1: source.suggestion }) }}</p>
           </div>
-          <div class="tool-line section-name"><b>我的练习</b><small>可在谱上点选或拖选</small></div>
+          <div class="tool-line section-name">
+            <b>{{ tr('practiceTools.myPractice') }}</b
+            ><small>{{ tr('practiceTools.clickOrDragOnTheScore') }}</small>
+          </div>
           <div class="tool-actions">
-            <button @click="currentPhrase()"><ListMusic :size="15" />当前乐句</button>
-            <button v-if="explicit" @click="mine()"><ScanLine :size="15" />我的选段</button>
+            <button @click="currentPhrase()">
+              <ListMusic :size="15" />{{ tr('practiceTools.currentPhrase') }}
+            </button>
+            <button v-if="explicit" @click="mine()">
+              <ScanLine :size="15" />{{ tr('practiceTools.mySelection') }}
+            </button>
             <button
               v-else-if="parts.length > 1"
               @click="
@@ -602,13 +645,15 @@ watch([all, tab, size], () => {
                 )
               "
             >
-              练衔接
+              {{ tr('practiceTools.practiceTransition') }}
             </button>
           </div>
           <details v-if="difficult.length">
-            <summary>难点书签 · {{ difficult.length }} 处</summary>
+            <summary>
+              {{ tr('practiceTools.difficultSpotsBookmarks', { v0: difficult.length }) }}
+            </summary>
             <button v-if="difficult.length > 1" class="plain" @click="chooseMark(difficult[0], true)">
-              串练全部难点
+              {{ tr('practiceTools.chainAllDifficultSpots') }}
             </button>
             <button
               v-for="(m, i) in difficult"
@@ -623,63 +668,89 @@ watch([all, tab, size], () => {
               >
             </button>
           </details>
-          <div class="tool-line section-name"><b>谱面提示</b><small>{{ hints.length }} 项</small></div>
-          <p v-if="!hints.length">这段没有明显的音型提示。试试练这一句或在谱上选一处。</p>
+          <div class="tool-line section-name">
+            <b>{{ tr('practiceTools.scoreTips') }}</b
+            ><small>{{ tr('practiceTools.items', { v0: hints.length }) }}</small>
+          </div>
+          <p v-if="!hints.length">{{ tr('practiceTools.noClearPatternsInThisPassage') }}</p>
           <div v-for="(h, i) in hints.slice(0, volume)" :key="i" class="hint">
             <button
               class="tool-row"
-              @click="select(h)"
-              :aria-pressed="pick?.title === h.title && pick.left === h.left"
+              @click="select({ ...h, hintIndex: i })"
+              :aria-pressed="pick?.hintIndex === i && pick.left === h.left"
             >
               <component
                 :is="h.kind === 'leap' ? ArrowUpRight : h.kind === 'motif' ? ListMusic : AudioLines"
                 :size="17"
               />
               <span
-                ><strong>{{ h.title }}{{ h.crossing ? ' · 跨选段' : '' }}</strong
+                ><strong
+                  >{{ h.title }}{{ h.crossing ? tr('practiceTools.beyondSelection') : '' }}</strong
                 ><small>{{ h.detail }}</small></span
               >
-              <Check v-if="pick?.title === h.title && pick.left === h.left" :size="14" />
+              <Check v-if="pick?.hintIndex === i && pick.left === h.left" :size="14" />
             </button>
-            <div v-if="pick?.title === h.title && h.related" class="tool-actions variants">
+            <div v-if="pick?.hintIndex === i && h.related" class="tool-actions variants">
               <button
                 v-for="r in h.related.slice(0, volume)"
                 :key="r.left"
                 :aria-pressed="pick.left === r.left"
-                @click="select({ ...r, title: h.title })"
+                @click="select({ ...r, title: h.title, hintIndex: i })"
               >
-                对照 · 第 {{ measure(r.left) }} 小节
+                {{ tr('practiceTools.compareBar', { v0: measure(r.left) }) }}
               </button>
             </div>
           </div>
-          <button v-if="hints.length > volume" class="plain" @click="volume += 12">更多谱面提示</button>
+          <button v-if="hints.length > volume" class="plain" @click="volume += 12">
+            {{ tr('practiceTools.moreScoreTips') }}
+          </button>
           <details>
-            <summary>音域与拍号 · {{ stats.notes }} 次起音 · {{ stats.rests }} 处休止</summary>
-            <p>调号仅提示关系大小调候选。</p>
+            <summary>
+              {{ tr('practiceTools.rangeAndMeterOnsetsRests', { v0: stats.notes, v1: stats.rests }) }}
+            </summary>
+            <p>{{ tr('practiceTools.theKeySignatureOnlySuggestsPossible') }}</p>
             <button
               class="plain"
               v-for="s in stats.signatures"
               :key="s.left"
               @click="point(scope.left + s.left)"
             >
-              第 {{ s.bar }} 小节 · {{ s.key }} · {{ s.meter }}
+              {{ tr('practiceTools.bar', { v0: s.bar, v1: uiLabel(s.key), v2: s.meter }) }}
             </button>
             <div v-if="stats.high >= 0" class="tool-actions">
               <button v-for="(n, j) in [stats.high, stats.low]" :key="j" @click="point(scope.left + n)">
-                {{ j ? '最低' : '最高' }} {{ clipped[n].name }} · {{ clipped[n].bar }} 小节
+                {{
+                  tr('practiceTools.bars', {
+                    v0: j ? tr('practiceTools.lowest') : tr('practiceTools.highest'),
+                    v1: clipped[n].name,
+                    v2: clipped[n].bar,
+                  })
+                }}
               </button>
             </div>
           </details>
         </template>
         <template v-else-if="tab === 'sections'">
-          <div class="tool-line section-name"><b>自然分句</b><small>按休止与换气划分</small></div>
+          <div class="tool-line section-name">
+            <b>{{ tr('practiceTools.naturalPhrases') }}</b
+            ><small>{{ tr('practiceTools.splitAtRestsAndBreathMarks') }}</small>
+          </div>
           <div class="tool-actions">
             <button
-              @click="select({ left: 0, right: steps.length - 1, title: '整首练习', exact: true })"
+              @click="
+                select({
+                  left: 0,
+                  right: steps.length - 1,
+                  title: tr('practiceTools.practiceEntirePiece'),
+                  exact: true,
+                })
+              "
             >
-              整首练习
+              {{ tr('practiceTools.practiceEntirePiece') }}
             </button>
-            <button v-if="parts.length > 1" @click="series(parts.length - 1)">逐句累加</button>
+            <button v-if="parts.length > 1" @click="series(parts.length - 1)">
+              {{ tr('practiceTools.buildByPhrase') }}
+            </button>
           </div>
           <div v-for="(r, i) in parts.slice(0, volume)" :key="r.left" class="part-row">
             <button
@@ -688,76 +759,98 @@ watch([all, tab, size], () => {
               @click="
                 select({
                   ...r,
-                  title: '第 ' + (i + firstNumber) + ' 句',
+                  title: tr('practiceTools.phrase', { v0: i + firstNumber }),
                   exact: true,
                   next: parts.slice(i + 1),
                 })
               "
             >
-              <strong>第 {{ i + firstNumber }} 句</strong><small>{{ bars(r) }}</small>
+              <strong>{{ tr('practiceTools.phrase', { v0: i + firstNumber }) }}</strong
+              ><small>{{ bars(r) }}</small>
             </button>
             <button
               v-if="i"
               class="plain"
-              :aria-label="'练第 ' + (i + firstNumber - 1) + '、' + (i + firstNumber) + ' 句衔接'"
+              :aria-label="
+                tr('practiceTools.playSeam', { v0: i + firstNumber - 1, v1: i + firstNumber })
+              "
               @click="seam(i)"
             >
-              练衔接
+              {{ tr('practiceTools.practiceTransition') }}
             </button>
           </div>
-          <button class="plain" v-if="parts.length > volume" @click="volume += 12">更多乐句</button>
+          <button class="plain" v-if="parts.length > volume" @click="volume += 12">
+            {{ tr('practiceTools.morePhrases') }}
+          </button>
           <div class="tool-line section-name">
-            <b>按小节分段</b>
-            <select aria-label="分句长度" v-model="size">
-              <option v-for="n in [1, 2, 4, 8, 16]" :key="n" :value="n">每段 {{ n }} 小节</option>
+            <b>{{ tr('practiceTools.splitByBars') }}</b>
+            <select :aria-label="tr('practiceTools.phraseLength')" v-model="size">
+              <option v-for="n in [1, 2, 4, 8, 16]" :key="n" :value="n">
+                {{ tr('practiceTools.barsPerSection', { v0: n }) }}
+              </option>
             </select>
           </div>
-          <button class="plain" @click="randomPart"><Shuffle :size="15" />随机起点</button>
+          <button class="plain" @click="randomPart">
+            <Shuffle :size="15" />{{ tr('practiceTools.randomStart') }}
+          </button>
           <button
             class="tool-row"
             v-for="(r, i) in groups.slice(0, volume)"
             :key="r.left"
             :aria-pressed="pick?.left === r.left && pick?.right === r.right"
-            @click="select({ ...r, title: '第 ' + (i + 1) + ' 段', exact: true })"
+            @click="select({ ...r, title: tr('practiceTools.section', { v0: i + 1 }), exact: true })"
           >
-            第 {{ i + 1 }} 段 · 小节 {{ r.bar }}
+            {{ tr('practiceTools.sectionBar', { v0: i + 1, v1: r.bar }) }}
           </button>
-          <button v-if="groups.length > volume" class="plain" @click="volume += 12">更多分段</button>
+          <button v-if="groups.length > volume" class="plain" @click="volume += 12">
+            {{ tr('practiceTools.moreSections') }}
+          </button>
         </template>
         <template v-else>
           <div class="tool-line section-name">
-            <b>{{ where(anchor) }}</b><strong>{{ steps[anchor].name }}</strong>
+            <b>{{ where(anchor) }}</b><strong>{{ uiLabel(steps[anchor].name) }}</strong>
           </div>
           <p v-if="instrumentNote">{{ instrumentNote }}</p>
           <p v-else-if="instrument === 'harmonica' && steps[anchor].midi !== null">
-            口琴实奏 {{ soundingName(anchor) }} · {{ harmonicaShiftLabel(shift) }}
+            {{
+              tr('practiceTools.harmonicaPitch', {
+                v0: soundingName(anchor),
+                v1: harmonicaShiftLabel(shift),
+              })
+            }}
           </p>
-          <p v-else>点选谱面上的音符查看或调整换气位置。</p>
+          <p v-else>{{ tr('practiceTools.selectANoteOnTheScore') }}</p>
           <template v-if="canBreathe">
             <button class="breath-button" :disabled="blocked" @click="emit('breath', anchor)">
-              <Wind :size="16" />{{ marked ? '取消换气点' : '在此音前换气' }}
+              <Wind :size="16" />{{
+                marked
+                  ? tr('practiceTools.removeBreathMark')
+                  : tr('practiceTools.breatheBeforeThisNote')
+              }}
             </button>
             <p>
               {{
                 blocked
-                  ? '请选择起音，不能在休止或延音中间换气。'
-                  : '确认后保存到曲谱库，并用于划分乐句。'
+                  ? tr('practiceTools.selectANoteOnsetYouCan')
+                  : tr('practiceTools.confirmToSaveToYourLibrary')
               }}
             </p>
             <template v-if="instrument === 'harmonica'">
               <div class="tool-line section-name">
-                <b>换气提醒</b><small>{{ air.length }} 处 · {{ bpm }} BPM</small>
+                <b>{{ tr('practiceTools.breathReminders') }}</b
+                ><small>{{ tr('practiceTools.spotsBpm', { v0: air.length, v1: bpm }) }}</small>
               </div>
               <label class="tool-line limit"
-                >连续用气时长<input
-                  aria-label="连续用气时长"
+                >{{ tr('practiceTools.timeBetweenBreaths')
+                }}<input
+                  :aria-label="tr('practiceTools.timeBetweenBreaths')"
                   type="range"
                   min="2"
                   max="10"
                   v-model.number="span"
-                />{{ span }} 秒</label
+                />{{ tr('practiceTools.s', { v0: span }) }}</label
               >
-              <p>根据谱面和练习速度估算。调整速度后重新计算。</p>
+              <p>{{ tr('practiceTools.estimatedFromTheScoreAndPractice') }}</p>
               <button
                 v-for="r in air.slice(0, volume)"
                 :key="r.right"
@@ -770,7 +863,7 @@ watch([all, tab, size], () => {
                 >
               </button>
               <button v-if="air.length > volume" class="plain" @click="volume += 12">
-                更多换气提醒
+                {{ tr('practiceTools.moreBreathReminders') }}
               </button>
             </template>
             <template v-else>
@@ -780,12 +873,12 @@ watch([all, tab, size], () => {
                 class="tool-row"
                 @click="anchor = i"
               >
-                {{ where(i) }} · 已标记换气
+                {{ tr('practiceTools.breathMarked', { v0: where(i) }) }}
               </button>
             </template>
           </template>
           <button v-if="steps[anchor].midi !== null" class="plain" @click="emit('atlas', anchor)">
-            <BookOpen :size="15" />查这个音
+            <BookOpen :size="15" />{{ tr('practiceTools.lookUpThisNote') }}
           </button>
         </template>
       </template>
@@ -800,21 +893,29 @@ watch([all, tab, size], () => {
         </div>
         <small v-if="audioError" class="warn" role="alert">{{ audioError }}</small>
         <small v-if="pick.tip">{{ pick.tip }}</small>
-        <small v-if="wider" class="warn">本次练习将包含原选段外的音。</small>
-        <small v-if="peak" class="warn"
-          >预计连续用气 {{ Number(peak.toFixed(1)) }} 秒，可调速或缩短选段。</small
-        >
+        <small v-if="wider" class="warn">{{
+          tr('practiceTools.practiceWillIncludeNotesOutsideThe')
+        }}</small>
+        <small v-if="peak" class="warn">{{
+          tr('practiceTools.estimatedTimeBetweenBreathsIsS', { v0: Number(peak.toFixed(1)) })
+        }}</small>
         <label class="tool-line lead" v-if="adjustable">
-          <span><input type="checkbox" v-model="context" />带上前后拍</span>
+          <span
+            ><input type="checkbox" v-model="context" />{{
+              tr('practiceTools.includeSurroundingBeats')
+            }}</span
+          >
           <small>{{ describe(practice).split(' · ').at(-1) }}</small>
         </label>
       </template>
-      <p v-else>请在谱面选择包含起音的片段。</p>
+      <p v-else>{{ tr('practiceTools.selectAPassageContainingAtLeast') }}</p>
       <div class="tool-actions shortcuts" v-if="tab === 'focus'">
         <button v-if="steps[anchor].midi !== null" @click="emit('atlas', anchor)">
-          <BookOpen :size="14" />查这个音
+          <BookOpen :size="14" />{{ tr('practiceTools.lookUpThisNote') }}
         </button>
-        <button @click="emit('record')"><CassetteTape :size="14" />录音回放</button>
+        <button @click="emit('record')">
+          <CassetteTape :size="14" />{{ tr('navigation.recordings') }}
+        </button>
       </div>
     </div>
   </section>

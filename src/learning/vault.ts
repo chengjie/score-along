@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import type { Preferences } from './preferences'
@@ -10,7 +11,7 @@ export async function vault(
   salt = crypto.getRandomValues(new Uint8Array(16)),
   opening = false,
 ): Promise<Vault> {
-  if (password.length < 10) throw Error('口令至少 10 个字符')
+  if (password.length < 10) throw Error(tr('vault.useAtLeast10CharactersFor'))
   const seed = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, [
     'deriveKey',
   ])
@@ -62,7 +63,7 @@ export async function sealAuto(source: string, r: Recipient) {
   raw.fill(0)
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const len = r.protectedKey.length
-  if (len > 7500 || wrapped.length !== 384) throw Error('密钥格式不符')
+  if (len > 7500 || wrapped.length !== 384) throw Error(tr('vault.invalidKeyFormat'))
   const header = new Uint8Array([
     ...autoMagic,
     len >> 8,
@@ -85,7 +86,7 @@ export async function unlock(bytes: Uint8Array<ArrayBuffer>, password: string) {
   if (!autoMagic.every((v, i) => bytes[i] === v)) return unlockDirect(bytes, password)
   const end = 10 + (bytes[8] << 8) + bytes[9]
   const at = end + 384 + 12
-  if (end < 62 || end > 7510 || bytes.length < at + 16) throw Error('文件格式不符')
+  if (end < 62 || end > 7510 || bytes.length < at + 16) throw Error(tr('vault.invalidFileFormat'))
   const jwk = JSON.parse(await unlockDirect(bytes.slice(10, end), password))
   const priv = await crypto.subtle.importKey('jwk', jwk, rsa, false, ['decrypt'])
   const raw = await crypto.subtle.decrypt(rsa, priv, bytes.subarray(end, end + 384))
@@ -99,7 +100,8 @@ export async function unlock(bytes: Uint8Array<ArrayBuffer>, password: string) {
   return new TextDecoder('utf-8', { fatal: true }).decode(result)
 }
 async function unlockDirect(bytes: Uint8Array<ArrayBuffer>, password: string) {
-  if (bytes.length < 52 || !magic.every((v, i) => bytes[i] === v)) throw Error('文件格式不符')
+  if (bytes.length < 52 || !magic.every((v, i) => bytes[i] === v))
+    throw Error(tr('vault.invalidFileFormat'))
   const { key } = await vault(password, bytes.slice(8, 24), true)
   return new TextDecoder('utf-8', { fatal: true }).decode(
     await crypto.subtle.decrypt(
@@ -170,7 +172,7 @@ export async function autoBackup(p: Preferences, set?: Vault | null) {
       await remembered(null)
       localStorage.removeItem(last)
       lastCopy.value = 0
-      backupStatus.value = '已停用，原备份保留'
+      backupStatus.value = tr('vault.disabledExistingBackupsAreSafe')
       return
     }
     const v = set ? await recipient(set) : await remembered()
@@ -179,9 +181,9 @@ export async function autoBackup(p: Preferences, set?: Vault | null) {
     if (set) await remembered(v)
     lastCopy.value = Date.now()
     localStorage.setItem(last, String(lastCopy.value))
-    backupStatus.value = '已保存 ' + file
+    backupStatus.value = tr('captureStudio.saved') + file
   } catch {
-    backupStatus.value = '自动备份未完成，请检查空间、桌面权限或重新启用。'
+    backupStatus.value = tr('vault.automaticBackupDidnTFinishCheck')
   } finally {
     busy = false
   }

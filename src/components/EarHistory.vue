@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, locale, uiLabel } from '../i18n'
 import { computed } from 'vue'
 import { ChartNoAxesColumn, History } from '@lucide/vue'
 import type { EarReview } from '../learning/earReview'
@@ -9,113 +10,148 @@ const props = defineProps<{ reviews: readonly EarReview[]; config: EarConfig }>(
 const emit = defineEmits<{ train: [pair: number[]] }>()
 const overview = computed(() => earOverview(props.reviews))
 const stats = computed(() => earStats(props.reviews, props.config))
-const sourceNames = { free: '自由练习', daily: '每日练耳', weak: '薄弱专项' }
-const when = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-})
+const sourceNames = {
+  free: 'earHistory.freePractice',
+  daily: 'earHistory.dailyEarTraining',
+  weak: 'earHistory.targetedDrills',
+}
+const when = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }),
+)
 function percent({ total, correct }: { total: number; correct: number }) {
   return total ? Math.round((1000 * correct) / total) / 10 + '%' : '—'
 }
-const heading = (c: EarConfig) => earModes[c.mode] + ' · ' + earLevels[c.mode][c.level]
+const heading = (c: EarConfig) =>
+  uiLabel(earModes[c.mode]) + ' · ' + uiLabel(earLevels[c.mode][c.level])
 </script>
 
 <template>
-  <section class="ear-history" aria-label="练耳历史统计">
+  <section class="ear-history" :aria-label="tr('earHistory.earTrainingHistory')">
     <div v-if="!reviews.length" class="panel empty">
       <History :size="22" />
-      <h2>还没有练耳记录</h2>
-      <p>答完第一题后，这里会显示正确率和容易混淆的选项。</p>
+      <h2>{{ tr('earHistory.noEarTrainingHistoryYet') }}</h2>
+      <p>{{ tr('earHistory.answerAQuestionToSeeAccuracy') }}</p>
     </div>
     <template v-else>
-      <dl class="panel overview" aria-label="全部题型">
+      <dl class="panel overview" :aria-label="tr('earHistory.allTypes')">
         <div>
-          <dt>累计练习</dt>
-          <dd>{{ overview.days }} 天</dd>
+          <dt>{{ tr('earHistory.daysPracticed') }}</dt>
+          <dd>
+            {{
+              overview.days === 1
+                ? tr('earHistory.oneDay')
+                : tr('earHistory.days', { v0: overview.days })
+            }}
+          </dd>
         </div>
         <div>
-          <dt>累计答题</dt>
-          <dd>{{ overview.total }} 题</dd>
+          <dt>{{ tr('earHistory.questionsAnswered') }}</dt>
+          <dd>
+            {{
+              overview.total === 1
+                ? tr('earHistory.oneQuestion')
+                : tr('earHistory.questions', { v0: overview.total })
+            }}
+          </dd>
         </div>
         <div>
-          <dt>首答正确率</dt>
+          <dt>{{ tr('earHistory.firstTryAccuracy') }}</dt>
           <dd>{{ percent(overview.first) }}</dd>
         </div>
         <div>
-          <dt>加练正确率</dt>
+          <dt>{{ tr('earHistory.drillAccuracy') }}</dt>
           <dd>{{ percent(overview.practice) }}</dd>
         </div>
       </dl>
       <section class="panel analysis">
         <div class="row">
           <h2><ChartNoAxesColumn :size="17" />{{ heading(config) }}</h2>
-          <small v-if="stats.total">首答累计 {{ stats.correct }} / {{ stats.total }} 题正确</small>
+          <small v-if="stats.total">{{
+            tr('earHistory.ofCorrectOnTheFirstTry', { v0: stats.correct, v1: stats.total })
+          }}</small>
         </div>
-        <p v-if="!stats.total">当前范围还没有首答记录，请先进行自由练习或每日练耳。</p>
+        <p v-if="!stats.total">{{ tr('earHistory.noFirstAttemptsInThisRange') }}</p>
         <template v-else>
-          <p>
-            按当前范围最近 {{ stats.recent }} 题的首答统计，合并不同调性、音区和音色。加练单独计分。
-          </p>
+          <p>{{ tr('earHistory.basedOnYourLastFirstAttempts', { v0: stats.recent }) }}</p>
           <div class="columns">
             <section>
-              <h3>分项正确率</h3>
+              <h3>{{ tr('earHistory.accuracyByItem') }}</h3>
               <div class="breakdown">
                 <div v-for="item in stats.breakdown" :key="item.answer" class="rate">
                   <span>{{ earLabel(config, item.answer) }}</span>
                   <span class="bar" aria-hidden="true">
                     <i v-if="item.total" :style="{ width: percent(item) }" />
                   </span>
-                  <small>{{ item.total ? item.correct + ' / ' + item.total : '未练' }}</small>
+                  <small>{{
+                    item.total ? item.correct + ' / ' + item.total : tr('earHistory.untried')
+                  }}</small>
                   <strong>{{ percent(item) }}</strong>
-                  <span v-if="stats.weak.includes(item.answer)" class="weak">薄弱</span>
-                  <span v-else-if="stats.mastered.includes(item.answer)" class="mastered">掌握</span>
+                  <span v-if="stats.weak.includes(item.answer)" class="weak">{{
+                    tr('earHistory.weak')
+                  }}</span>
+                  <span v-else-if="stats.mastered.includes(item.answer)" class="mastered">{{
+                    tr('earHistory.mastered')
+                  }}</span>
                   <span v-else />
                 </div>
               </div>
             </section>
             <section>
-              <h3>容易混淆</h3>
-              <p v-if="!stats.pairs.length">当前选项之间暂无混淆记录。</p>
+              <h3>{{ tr('earHistory.commonMixUps') }}</h3>
+              <p v-if="!stats.pairs.length">{{ tr('earHistory.noMixUpsBetweenTheseOptions') }}</p>
               <div
                 v-for="pair in stats.pairs.slice(0, 3)"
                 :key="pair.answer + '/' + pair.choice"
                 class="row pair"
               >
                 <span>
-                  把 <b>{{ earLabel(config, pair.answer) }}</b> 听成
-                  <b>{{ earLabel(config, pair.choice) }}</b>
-                  <small>{{ pair.count }} 次</small>
+                  {{ tr('earHistory.heard') }} <b>{{ earLabel(config, pair.answer) }}</b>
+                  {{ tr('earHistory.as') }} <b>{{ earLabel(config, pair.choice) }}</b>
+                  <small>{{
+                    pair.count === 1
+                      ? tr('earHistory.once')
+                      : tr('earHistory.times', { v0: pair.count })
+                  }}</small>
                 </span>
                 <button
                   class="link"
                   :aria-label="
-                    '加练 ' + earLabel(config, pair.answer) + ' 和 ' + earLabel(config, pair.choice)
+                    tr('earHistory.drill') +
+                    earLabel(config, pair.answer) +
+                    tr('earHistory.and') +
+                    earLabel(config, pair.choice)
                   "
                   @click="emit('train', [pair.answer, pair.choice])"
                 >
-                  加练
+                  {{ tr('earHistory.drill2') }}
                 </button>
               </div>
             </section>
           </div>
-          <p>正确率低于 80% 记为薄弱。答满 3 题且正确率达到 80% 记为掌握。</p>
+          <p>{{ tr('earHistory.below80AccuracyCountsAsWeak') }}</p>
         </template>
       </section>
       <section class="panel latest">
-        <h2><History :size="17" />最近练习</h2>
+        <h2><History :size="17" />{{ tr('earHistory.recentSessions') }}</h2>
         <div v-for="row in reviews.slice(0, 6)" :key="row.id" class="session">
           <small>{{ when.format(row.time) }}</small>
-          <span>{{ sourceNames[row.source] }}</span>
+          <span>{{ tr(sourceNames[row.source]) }}</span>
           <span>{{ heading(row.config) }}</span>
-          <small>{{ row.tone === 'piano' ? '钢琴' : '口琴' }}</small>
-          <strong
-            >答对 {{ row.answers.filter((a) => a.answer === a.choice).length }} /
-            {{ row.answers.length }}</strong
-          >
+          <small>{{ row.tone === 'piano' ? tr('common.piano') : tr('common.harmonica') }}</small>
+          <strong>{{
+            tr('earHistory.ofCorrect', {
+              v0: row.answers.filter((a) => a.answer === a.choice).length,
+              v1: row.answers.length,
+            })
+          }}</strong>
         </div>
       </section>
     </template>
@@ -128,6 +164,7 @@ const heading = (c: EarConfig) => earModes[c.mode] + ' · ' + earLevels[c.mode][
   gap: 14px;
   font-variant-numeric: tabular-nums;
   font-size: 13px;
+  container: ear-history / inline-size;
 }
 .panel {
   padding: clamp(14px, 1.6vw, 20px);
@@ -176,7 +213,7 @@ h3 {
 }
 .breakdown {
   display: grid;
-  grid-template-columns: max-content 1fr max-content 3.5em 2em;
+  grid-template-columns: max-content 1fr max-content 3.5em max-content;
   gap: 0 10px;
   align-items: center;
 }
@@ -215,7 +252,7 @@ h3 {
 }
 .session {
   display: grid;
-  grid-template-columns: 10em 5em 1fr 3em 7em;
+  grid-template-columns: max-content 1fr 2fr 1fr max-content;
   align-items: center;
   gap: 12px;
   padding-block: 10px;
@@ -229,5 +266,10 @@ h3 {
 }
 .session:last-child {
   padding-bottom: 0;
+}
+@container ear-history (max-width: 760px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

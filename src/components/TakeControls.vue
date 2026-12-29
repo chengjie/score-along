@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { AudioLines, Check, Play, Square } from '@lucide/vue'
 import { computed } from 'vue'
 import type { PracticeRecordingState } from '../learning/usePracticeRecording'
@@ -14,16 +15,20 @@ const playing = computed(
 )
 const description = computed(() => {
   const take = props.recording
-  const status = take.saved ? '已保存到录音库' : take.previousScore ? '未保存' : '临时录音'
+  const status = take.saved
+    ? tr('takeControls.savedToRecordings')
+    : take.previousScore
+      ? tr('recorder.unsaved')
+      : tr('takeControls.temporaryRecording')
   return (
-    (take.previousScore ? '上次录音 · ' : '') +
+    (take.previousScore ? tr('takeControls.lastTake') : '') +
     status +
-    (take.partial && take.scored ? '（片段）' : '') +
+    (take.partial && take.scored ? tr('takeControls.clip') : '') +
     ' · ' +
     take.range +
     ' · ' +
     take.seconds.toFixed(1) +
-    ' 秒'
+    tr('captureStudio.s')
   )
 })
 defineEmits<{ replay: []; save: []; dismiss: [] }>()
@@ -36,14 +41,14 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
       <strong v-if="noteReplay" class="note-replay" role="status">
         {{
           recording.replayIndex === null
-            ? '点音符回听原声'
-            : '正在回听第 ' + (recording.replayIndex + 1) + ' 音'
+            ? tr('takeControls.clickANoteToHearYour')
+            : tr('takeControls.playingNote') + (recording.replayIndex + 1) + tr('practiceHistory.notes')
         }}
       </strong>
     </div>
     <button class="replay-audio" :disabled="disabled || recording.active" @click="$emit('replay')">
       <Square v-if="playing" :size="14" /><Play v-else :size="15" />{{
-        playing ? '停止回放' : '回放录音'
+        playing ? tr('takeControls.stopPlayback') : tr('takeControls.playRecording')
       }}
     </button>
     <button
@@ -53,10 +58,16 @@ defineEmits<{ replay: []; save: []; dismiss: [] }>()
       @click="$emit('save')"
     >
       <Check v-if="recording.saved" :size="15" aria-hidden="true" />
-      {{ recording.saved ? '已保存' : recording.saving ? '正在保存…' : '保存到录音库' }}
+      {{
+        recording.saved
+          ? tr('scorePractice.saved2')
+          : recording.saving
+            ? tr('compositionFiles.saving')
+            : tr('takeControls.saveToRecordings')
+      }}
     </button>
     <button v-if="!report" class="link" :disabled="recording.saving" @click="$emit('dismiss')">
-      {{ recording.saved ? '收起录音' : '放弃录音' }}
+      {{ recording.saved ? tr('takeControls.collapseRecording') : tr('recorder.discardTake') }}
     </button>
   </div>
 </template>

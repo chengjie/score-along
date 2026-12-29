@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { tr, uiLabel, locale } from '../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Check, ChevronRight, History, Trash2 } from '@lucide/vue'
 import type { ReviewBook } from '../learning/usePracticeHistory'
 import type { PracticeReview } from '../learning/practiceReview'
 import type { Step } from '../learning/score'
-import type { ScoreInstrument } from '../learning/scoreGuide'
+import { noteRangeLabel, type ScoreInstrument } from '../learning/scoreGuide'
 import {
   compareReviews,
   harmonicaDifference,
@@ -13,7 +14,7 @@ import {
   weakSpots,
 } from '../learning/reviewAnalysis'
 import { scoreMeter } from '../learning/scoreMeter'
-import { noteAdvice, noteComparison, scoreFeedback } from '../learning/scoreFeedback'
+import { issueList, noteAdvice, noteComparison, scoreFeedback } from '../learning/scoreFeedback'
 import { vocalLabel } from '../learning/vocalShift'
 import { harmonicaShiftLabel } from '../learning/harmonicaShift'
 import { targetName, targetShift } from '../learning/follow'
@@ -34,14 +35,22 @@ const emit = defineEmits<{
   clear: []
   storeSheet: []
 }>()
-const instruments = { harmonica: '口琴', voice: '人声', piano: '钢琴', guitar: '吉他' }
-const dimensions = [
-  ['pitch', '音高'],
-  ['timing', '起音'],
-  ['duration', '时值'],
-  ['missed', '漏音'],
-  ['extra', '多奏'],
-] as const
+const instruments = computed(() => ({
+  harmonica: tr('common.harmonica'),
+  voice: tr('common.voice'),
+  piano: tr('common.piano'),
+  guitar: tr('common.guitar'),
+}))
+const dimensions = computed(
+  () =>
+    [
+      ['pitch', tr('practiceHistory.pitch')],
+      ['timing', tr('practiceHistory.onset')],
+      ['duration', tr('practiceHistory.duration')],
+      ['missed', tr('practiceHistory.missed')],
+      ['extra', tr('practiceHistory.extra')],
+    ] as const,
+)
 const audio = ref<InstanceType<typeof ReviewAudio>>()
 function stop() {
   audio.value?.stop()
@@ -57,7 +66,7 @@ const deleting = ref<'one' | 'all'>()
 const limit = ref(6)
 const grid = computed(() => scoreMeter(props.steps, 0, props.steps.length - 1))
 const when = (t: number) =>
-  new Date(t).toLocaleString('zh-CN', {
+  new Date(t).toLocaleString(locale.value, {
     year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -68,14 +77,11 @@ const when = (t: number) =>
   })
 function where(index: number) {
   const s = props.steps[index]
-  return (
-    '第 ' +
-    s.bar +
-    ' 小节第 ' +
-    grid.value.at(s.start - grid.value.start).beat +
-    ' 拍 · ' +
-    targetName(s, selected.value ?? {})
-  )
+  return tr('scoreJudge.barBeat', {
+    v0: s.bar,
+    v1: grid.value.at(s.start - grid.value.start).beat,
+    v2: uiLabel(targetName(s, selected.value ?? {})),
+  })
 }
 const rows = computed(() => {
   const { saved, live, recorded } = props.book
@@ -109,26 +115,32 @@ const previous = computed(() => {
 const invalid = computed(() => {
   const r = selected.value
   if (!r) return ''
-  if (r.version !== props.book.version)
-    return '这条记录来自其他谱本或声部。可查看原分数，无法在当前谱面定位或对比。'
-  if (!reliable(props.steps, r)) return '这次评分需要核对，已排除在分析之外。'
+  if (r.version !== props.book.version) return tr('practiceHistory.thisResultBelongsToAnotherScore')
+  if (!reliable(props.steps, r)) return tr('practiceHistory.thisResultNeedsReviewAndIs')
   return ''
 })
 const playbackWarning = computed(() => {
   const r = selected.value
   if (!r) return ''
   if (r.instrument !== props.instrument)
-    return '切换跟谱对象到' + instruments[r.instrument] + '后即可练习。'
+    return (
+      tr('practiceHistory.switchThePracticeInstrumentTo') +
+      instruments.value[r.instrument] +
+      tr('practiceHistory.toPractice')
+    )
   if (r.instrument === 'harmonica') {
-    if (r.topD !== props.topD) return '当前口琴末孔与记录不同，请先核对。'
+    if (r.topD !== props.topD) return tr('practiceHistory.theLastHarmonicaHoleDiffersFrom')
     const difference = harmonicaDifference(r.harmonicaShift, props.shift)
-    if (difference) return '当前' + difference + '与记录不同，可回顾分数和录音。'
+    if (difference)
+      return (
+        tr('practiceHistory.current') + difference + tr('practiceHistory.differsFromTheSavedSettingYou')
+      )
   }
   if (
     r.instrument === 'voice' &&
     ((r.register === 'free') !== props.freeOctave || targetShift(r) !== props.shift)
   )
-    return '切回记录中的人声音区和移调后即可练习。'
+    return tr('practiceHistory.restoreTheSavedVocalRangeAnd')
   return ''
 })
 const display = computed(() =>
@@ -152,20 +164,17 @@ const analysis = computed(() => {
 function label(r: PracticeReview) {
   const temp = r.id === props.book.live?.id && !props.book.recorded
   return (
-    (temp ? '未保存 · ' : '') +
+    (temp ? tr('practiceHistory.unsaved') : '') +
     when(r.time) +
     ' · ' +
     r.score +
-    '分 · ' +
+    tr('practiceHistory.pts') +
     r.bpm +
     ' BPM · ' +
-    instruments[r.instrument] +
+    instruments.value[r.instrument] +
     (r.instrument === 'harmonica' ? ' · ' + harmonicaShiftLabel(r.harmonicaShift) : '') +
-    ' · 第 ' +
-    (r.left + 1) +
-    '–' +
-    (r.right + 1) +
-    ' 音'
+    ' · ' +
+    noteRangeLabel(r.left, r.right)
   )
 }
 function info(r: PracticeReview) {
@@ -173,22 +182,24 @@ function info(r: PracticeReview) {
     r.instrument === 'voice'
       ? vocalLabel(r)
       : r.instrument === 'harmonica'
-        ? harmonicaShiftLabel(r.harmonicaShift) + ' · 末孔吸推 ' + (r.topD ? 'D7' : 'C7')
+        ? harmonicaShiftLabel(r.harmonicaShift) +
+          tr('practiceHistory.lastHoleSlideInDraw') +
+          (r.topD ? 'D7' : 'C7')
         : ''
   return [
-    instruments[r.instrument],
-    r.mode === '智能提速' ? '提速训练' : '跟谱练习',
+    instruments.value[r.instrument],
+    r.mode === '智能提速' ? tr('common.speedTraining') : tr('common.playAlong'),
     config,
     'A4 ' + r.a4 + ' Hz',
-    '±' + r.tolerance + ' 音分',
+    '±' + r.tolerance + tr('practiceHistory.cents'),
   ]
     .filter(Boolean)
     .join(' · ')
 }
 function issues(values: string[]) {
-  return values.length ? values.join('、') : '达标'
+  return values.length ? issueList(values) : tr('practiceHistory.onTarget')
 }
-function point(i: number, title = '对照这一音', tip?: string) {
+function point(i: number, title = tr('practiceHistory.compareThisNote'), tip?: string) {
   const a = selected.value
   if (!a || invalid.value || playbackWarning.value || i < a.left || i > a.right) return
   const n = a.notes[i - a.left]
@@ -231,9 +242,13 @@ async function remove() {
 }
 </script>
 <template>
-  <section class="history" aria-label="练习回顾">
+  <section class="history" :aria-label="tr('practiceHistory.practiceReview')">
     <div class="row top">
-      <strong><History :size="15" />本曲已存 {{ book.saved.length }} 遍</strong>
+      <strong
+        ><History :size="15" />{{
+          tr('practiceHistory.attemptsSavedForThisPiece', { v0: book.saved.length })
+        }}</strong
+      >
       <button
         v-if="book.saved.length"
         class="text"
@@ -243,7 +258,7 @@ async function remove() {
           deleting = undefined
         "
       >
-        {{ manage ? '收起' : '管理记录' }}
+        {{ manage ? tr('common.collapse') : tr('practiceHistory.manageHistory') }}
       </button>
     </div>
     <div class="row save-line" v-if="book.canStore">
@@ -253,7 +268,7 @@ async function remove() {
           :checked="book.enabled"
           :disabled="book.busy"
           @change="book.toggle(($event.target as HTMLInputElement).checked)"
-        />自动记录本曲评分</label
+        />{{ tr('practiceHistory.autoSaveResultsForThisPiece') }}</label
       >
       <button
         class="text"
@@ -261,50 +276,70 @@ async function remove() {
         :disabled="book.busy"
         @click="book.save()"
       >
-        保存本次评分
+        {{ tr('practiceHistory.saveThisResult') }}
       </button>
     </div>
-    <button v-else class="store" @click="emit('storeSheet')">先保存曲谱，再记录评分</button>
+    <button v-else class="store" @click="emit('storeSheet')">
+      {{ tr('practiceHistory.saveTheScoreBeforeSavingResults') }}
+    </button>
     <p v-if="book.error" role="alert">{{ book.error }}</p>
     <p v-if="book.enabled || !rows.length || manage">
       {{
-        book.enabled ? '从下一遍起自动记录有效评分。' : '仅保留手动保存的评分。'
-      }}录音需另存，均留在本机。
+        tr('practiceHistory.recordingsMustBeSavedSeparatelyBoth', {
+          v0: book.enabled
+            ? tr('practiceHistory.validResultsWillBeSavedAutomatically')
+            : tr('practiceHistory.onlyResultsYouSaveManuallyWill'),
+        })
+      }}
     </p>
     <div v-if="manage" class="manage">
-      <p>包含本曲所有谱本和乐器。删除评分不会删除录音。清空后自动记录也会关闭。</p>
+      <p>{{ tr('practiceHistory.includesAllVersionsAndInstrumentsFor') }}</p>
       <div v-if="!deleting" class="row">
         <button
           v-if="selected && book.saved.some((r) => r.id === selected?.id)"
           @click="deleting = 'one'"
         >
-          <Trash2 :size="14" />删除选中记录
+          <Trash2 :size="14" />{{ tr('practiceHistory.deleteSelectedResult') }}
         </button>
-        <button @click="deleting = 'all'">清空本曲记录</button>
+        <button @click="deleting = 'all'">
+          {{ tr('practiceHistory.clearAllResultsForThisPiece') }}
+        </button>
       </div>
       <template v-else>
         <p role="alert">
           {{
             deleting === 'all'
-              ? '清空本曲 ' + book.saved.length + ' 条评分记录？'
-              : '删除 ' + when(selected!.time) + ' 的评分？'
+              ? tr('practiceHistory.clearAll') +
+                book.saved.length +
+                tr('practiceHistory.resultsForThisPiece')
+              : tr('practiceHistory.deleteTheResultFrom') +
+                when(selected!.time) +
+                tr('practiceHistory.forThisPiece')
           }}
         </p>
         <div class="row">
-          <button @click="deleting = undefined">取消</button>
-          <button @click="remove" :disabled="book.busy">确认删除</button>
+          <button @click="deleting = undefined">{{ tr('common.cancel') }}</button>
+          <button @click="remove" :disabled="book.busy">
+            {{ tr('captureStudio.confirmDeletion') }}
+          </button>
         </div>
       </template>
     </div>
     <div class="history-tabs">
-      <button :aria-pressed="mode === 'compare'" @click="mode = 'compare'">跨次对比</button>
-      <button :aria-pressed="mode === 'long'" @click="mode = 'long'">长期弱点</button>
+      <button :aria-pressed="mode === 'compare'" @click="mode = 'compare'">
+        {{ tr('practiceHistory.compareAttempts') }}
+      </button>
+      <button :aria-pressed="mode === 'long'" @click="mode = 'long'">
+        {{ tr('practiceHistory.recurringIssues') }}
+      </button>
     </div>
     <template v-if="selected">
       <label class="choice"
-        ><span>{{ mode === 'compare' ? '本次' : '参照' }}</span>
+        ><span>{{
+          mode === 'compare' ? tr('practiceHistory.current2') : tr('practiceHistory.reference')
+        }}</span>
         <select
-          aria-label="选择本次评分"
+          :aria-label="tr('practiceHistory.chooseCurrentResult')"
           :title="label(selected)"
           :value="selected.id"
           @change="chosen = ($event.target as HTMLSelectElement).value"
@@ -313,9 +348,9 @@ async function remove() {
         </select>
       </label>
       <label v-if="mode === 'compare' && previous" class="choice"
-        ><span>前次</span>
+        ><span>{{ tr('practiceHistory.previous') }}</span>
         <select
-          aria-label="选择前次评分"
+          :aria-label="tr('practiceHistory.choosePreviousResult')"
           :title="label(previous)"
           :value="previous.id"
           @change="baseline = ($event.target as HTMLSelectElement).value"
@@ -326,32 +361,40 @@ async function remove() {
         </select>
       </label>
       <p class="condition">
-        {{ info(selected) }} · {{ selected.bpm }} BPM · 第 {{ selected.left + 1 }}–{{
-          selected.right + 1
+        {{
+          tr('practiceHistory.bpmNotes', {
+            v0: info(selected),
+            v1: selected.bpm,
+            v2: selected.left + 1,
+            v3: selected.right + 1,
+          })
         }}
-        音
       </p>
       <p v-if="invalid" role="status">{{ invalid }}</p>
       <template v-else>
         <p v-if="playbackWarning" role="status">{{ playbackWarning }}</p>
         <template v-if="mode === 'compare'">
-          <div v-if="previous && difference" role="group" aria-label="跨次对比">
+          <div
+            v-if="previous && difference"
+            role="group"
+            :aria-label="tr('practiceHistory.compareAttempts')"
+          >
             <div class="comparison">
-              <div><small>前次</small><b>{{ previous.score }}</b></div>
+              <div><small>{{ tr('practiceHistory.previous') }}</small><b>{{ previous.score }}</b></div>
               <ChevronRight :size="18" />
-              <div><small>本次</small><b>{{ selected.score }}</b></div>
+              <div><small>{{ tr('practiceHistory.current2') }}</small><b>{{ selected.score }}</b></div>
               <span>{{
                 difference.delta === 0
-                  ? '持平'
-                  : (difference.delta > 0 ? '+' : '') + difference.delta + ' 分'
+                  ? tr('practiceHistory.noChange')
+                  : (difference.delta > 0 ? '+' : '') + difference.delta + tr('practiceHistory.pts2')
               }}</span>
             </div>
             <table>
               <thead>
                 <tr>
-                  <th>达标 / 应奏</th>
-                  <th>前次</th>
-                  <th>本次</th>
+                  <th>{{ tr('practiceHistory.onTargetExpected') }}</th>
+                  <th>{{ tr('practiceHistory.previous') }}</th>
+                  <th>{{ tr('practiceHistory.current2') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -361,7 +404,11 @@ async function remove() {
                     {{ difference[side][key]
                     }}<template v-if="key !== 'missed' && key !== 'extra'">
                       / {{ difference[side].total }}</template
-                    ><template v-else> {{ key === 'missed' ? '个' : '次' }}</template>
+                    ><template v-else>
+                      {{
+                        key === 'missed' ? tr('practiceHistory.notes2') : tr('practiceHistory.times')
+                      }}</template
+                    >
                   </td>
                 </tr>
               </tbody>
@@ -375,11 +422,13 @@ async function remove() {
               @playing="emit('playing', $event)"
             />
             <div class="row subtitle">
-              <b>逐音变化 · {{ difference.changes.length }}</b>
-              <button v-if="focus !== undefined" class="text" @click="emit('clear')">回到整段</button>
+              <b>{{ tr('practiceHistory.noteChanges', { v0: difference.changes.length }) }}</b>
+              <button v-if="focus !== undefined" class="text" @click="emit('clear')">
+                {{ tr('practiceHistory.backToFullPassage') }}
+              </button>
             </div>
             <p v-if="!difference.changes.length">
-              两遍的问题标记相同。可在谱上点选音符，核对具体偏差。
+              {{ tr('practiceHistory.bothAttemptsShowTheSameIssues') }}
             </p>
             <button
               v-for="c in difference.changes.slice(0, limit)"
@@ -387,7 +436,7 @@ async function remove() {
               class="spot"
               :disabled="!!playbackWarning"
               :aria-pressed="focus === c.index"
-              @click="point(c.index, '逐音变化')"
+              @click="point(c.index, tr('practiceHistory.noteChanges2'))"
             >
               <span
                 >{{ where(c.index) }}<small>{{ issues(c.before) }} → {{ issues(c.after) }}</small></span
@@ -395,78 +444,114 @@ async function remove() {
               <Check v-if="!c.after.length" :size="16" /><ChevronRight v-else :size="16" />
             </button>
             <button v-if="difference.changes.length > limit" class="text" @click="limit += 6">
-              更多变化
+              {{ tr('practiceHistory.moreChanges') }}
             </button>
             <div v-if="focus !== undefined" class="measure">
               <b>{{ where(focus) }}</b>
-              <p>前次　{{ detail(previous, focus) }}</p>
-              <p>本次　{{ detail(selected, focus) }}</p>
+              <p>{{ tr('practiceHistory.previous2', { v0: detail(previous, focus) }) }}</p>
+              <p>{{ tr('practiceHistory.current3', { v0: detail(selected, focus) }) }}</p>
             </div>
           </div>
           <div v-else class="empty">
-            <b>本次 {{ selected.score }} 分</b>
+            <b>{{ tr('practiceHistory.currentPts', { v0: selected.score }) }}</b>
             <template v-if="previous">
-              <p>{{ mismatch(previous, selected) || '有效证据不足' }}，这两遍只展示各自结果。</p>
-              <b>前次 {{ previous.score }} 分 · {{ previous.bpm }} BPM</b>
-              <p>{{ info(previous) }} · 第 {{ previous.left + 1 }}–{{ previous.right + 1 }} 音</p>
+              <p>
+                {{
+                  tr('practiceHistory.resultsAreShownSeparatelyForThese', {
+                    v0: mismatch(previous, selected) || tr('practiceHistory.insufficientEvidence'),
+                  })
+                }}
+              </p>
+              <b>{{
+                tr('practiceHistory.previousPtsBpm', { v0: previous.score, v1: previous.bpm })
+              }}</b>
+              <p>
+                {{
+                  tr('practiceHistory.notes3', {
+                    v0: info(previous),
+                    v1: previous.left + 1,
+                    v2: previous.right + 1,
+                  })
+                }}
+              </p>
             </template>
-            <p v-else>还没有更早的记录。下次按相同条件再练一遍，就能和已保存的评分对比。</p>
+            <p v-else>{{ tr('practiceHistory.noEarlierResultsPracticeAgainUnder') }}</p>
           </div>
         </template>
         <template v-else-if="analysis">
           <div class="row subtitle">
-            <b>最近 30 天</b><span>{{ analysis.days }} 天 · {{ analysis.total }} 遍</span>
+            <b>{{ tr('practiceHistory.last30Days') }}</b
+            ><span>{{
+              tr('practiceHistory.daysAttempts', { v0: analysis.days, v1: analysis.total })
+            }}</span>
           </div>
-          <p>
-            只看与参照同条件的最近 10 遍已存评分。同一处问题至少出现 3 遍，占比至少 50%，且跨 2
-            天，才列为反复。
-          </p>
+          <p>{{ tr('practiceHistory.usesTheLast10SavedAttempts') }}</p>
           <div v-if="!analysis.spots.length" class="empty">
-            <b v-if="analysis.days < 2 || analysis.total < 3">还需要跨日练习</b>
-            <b v-else>暂未发现反复出现的问题</b>
+            <b v-if="analysis.days < 2 || analysis.total < 3">{{
+              tr('practiceHistory.practiceOnAnotherDay')
+            }}</b>
+            <b v-else>{{ tr('practiceHistory.noRecurringIssuesFound') }}</b>
             <p v-if="analysis.days < 2 || analysis.total < 3">
-              至少需要 2 天、3 遍同条件的有效记录。当天重复练习只算一天。
+              {{ tr('practiceHistory.atLeast3ValidAttemptsUnder') }}
             </p>
           </div>
-          <p v-else>由早到晚　● 出现　– 未出现</p>
+          <p v-else>{{ tr('practiceHistory.oldestToNewestPresentAbsent') }}</p>
           <button
             v-for="spot in analysis.spots.slice(0, limit)"
             :key="spot.index + spot.issue"
             :disabled="!!playbackWarning"
             class="weak-spot spot"
             :aria-pressed="focus === spot.index"
-            @click="point(spot.index, spot.issue, spot.advice)"
+            @click="point(spot.index, uiLabel(spot.issue), spot.advice)"
           >
             <span>
-              <b>{{ spot.resolved ? '已改善' : '反复' }} · {{ spot.issue }}</b>
+              <b
+                >{{ spot.resolved ? tr('practiceHistory.improved') : tr('practiceHistory.recurring') }}
+                · {{ uiLabel(spot.issue) }}</b
+              >
               <small>{{ where(spot.index) }}</small>
-              <small>{{ spot.total }} 遍中出现 {{ spot.hits }} 遍 · 跨 {{ spot.days }} 天</small>
+              <small>{{
+                tr('practiceHistory.ofAttemptsHadThisIssueAcross', {
+                  v0: spot.total,
+                  v1: spot.hits,
+                  v2: spot.days,
+                })
+              }}</small>
               <span class="observations">
                 <span
                   v-for="(o, i) in spot.observations"
                   :key="i"
                   :class="{ hit: o.hit }"
-                  :title="when(o.time) + (o.hit ? ' · ' + spot.issue : ' · 未出现')"
+                  :title="
+                    when(o.time) + (o.hit ? ' · ' + uiLabel(spot.issue) : tr('practiceHistory.absent'))
+                  "
                   >{{ o.hit ? '●' : '–' }}</span
                 >
-                <small>最近一次 {{ when(spot.last).split(' ')[0] }}</small>
+                <small>{{
+                  tr('practiceHistory.latest', {
+                    v0: new Date(spot.last).toLocaleDateString(locale, {
+                      month: '2-digit',
+                      day: '2-digit',
+                    }),
+                  })
+                }}</small>
               </span>
               <small>{{ spot.advice }}</small>
             </span>
             <ChevronRight :size="16" />
           </button>
           <button v-if="analysis.spots.length > limit" class="text" @click="limit += 6">
-            更多位置
+            {{ tr('practiceHistory.moreSpots') }}
           </button>
         </template>
       </template>
     </template>
     <div v-else class="empty">
-      <b>{{ book.busy ? '正在读取评分…' : '还没有评分记录' }}</b>
-      <p>
-        先在「跟谱练习」开启评分，演奏后在「演奏点评」中保存本次评分。逐音练习和免麦跟练不计入分析。
-      </p>
-      <p v-if="mode === 'long'">至少跨 2 天、同条件记录 3 遍，才判断哪些位置反复出错。</p>
+      <b>{{
+        book.busy ? tr('practiceHistory.loadingResults') : tr('practiceHistory.noSavedResultsYet')
+      }}</b>
+      <p>{{ tr('practiceHistory.turnOnScoreInPlayAlong') }}</p>
+      <p v-if="mode === 'long'">{{ tr('practiceHistory.recurringIssuesRequireAtLeast3') }}</p>
     </div>
   </section>
 </template>

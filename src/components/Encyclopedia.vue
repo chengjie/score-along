@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, watch } from 'vue'
 import { Search, X } from '@lucide/vue'
 import { categories, lookupTerms } from '../learning/encyclopedia'
@@ -36,26 +37,30 @@ watch(
 <template>
   <div class="encyclopedia">
     <div class="directory">
-      <div class="subjects" role="group" aria-label="百科分类">
-        <button :aria-pressed="!section && !searching" @click="browse()">音符对照</button>
+      <div class="subjects" role="group" :aria-label="tr('encyclopedia.theoryCategories')">
+        <button :aria-pressed="!section && !searching" @click="browse()">
+          {{ tr('encyclopedia.noteReference') }}
+        </button>
         <button
           v-for="name of categories"
           :key="name"
           :aria-pressed="section === name && !searching"
           @click="browse(name)"
         >
-          {{ name }}
+          {{ uiLabel(name) }}
         </button>
       </div>
       <div class="lookup">
         <Search :size="16" aria-hidden="true" />
         <input
           v-model="query"
-          aria-label="搜索乐理百科"
-          placeholder="查术语或符号"
+          :aria-label="tr('encyclopedia.searchMusicTheory')"
+          :placeholder="tr('encyclopedia.findTermsOrSymbols')"
           @keydown.esc.stop="query = ''"
         />
-        <button v-if="query" aria-label="清除检索" @click="query = ''"><X :size="15" /></button>
+        <button v-if="query" :aria-label="tr('encyclopedia.clearSearch')" @click="query = ''">
+          <X :size="15" />
+        </button>
       </div>
     </div>
     <NoteAtlas
@@ -78,17 +83,23 @@ watch(
       <div class="results" v-if="searching" role="status">
         {{
           results.length
-            ? '找到 ' + results.length + ' 个词条'
-            : '没有找到对应的词条，试试「附点」或「推键」。'
+            ? tr('encyclopedia.resultCount', { v0: results.length })
+            : tr('encyclopedia.noEntriesFoundTryDottedOr')
         }}
-        <button class="link" @click="query = ''">返回{{ section ?? '音符对照' }}</button>
+        <button class="link" @click="query = ''">
+          {{
+            tr('encyclopedia.backTo', {
+              v0: section ? uiLabel(section) : tr('encyclopedia.noteReference'),
+            })
+          }}
+        </button>
       </div>
       <div class="panel glossary" v-if="results.length">
         <article v-for="item in results" :key="item.title">
-          <strong aria-hidden="true">{{ item.mark }}</strong>
+          <strong aria-hidden="true">{{ uiLabel(item.mark) }}</strong>
           <div>
-            <h3>{{ item.title }}<small v-if="searching">{{ item.group }}</small></h3>
-            <p>{{ item.detail }}</p>
+            <h3>{{ uiLabel(item.title) }}<small v-if="searching">{{ uiLabel(item.group) }}</small></h3>
+            <p>{{ uiLabel(item.detail) }}</p>
           </div>
         </article>
       </div>

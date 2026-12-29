@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { tr, locale } from '../i18n'
 import { computed, ref, shallowRef, nextTick } from 'vue'
 import { Plus, Trash2, X } from '@lucide/vue'
 import { CompositionConflict, type Composition } from '../learning/composition'
+import { compositionTitle } from '../learning/compositionSource'
+import { categoryLabel } from '../learning/repertoire'
 import { ReviewWarning, type useComposition } from '../learning/useComposition'
 import type { Sheet } from '../learning/scoreFiles'
 import type { ScoreInstrument } from '../learning/scoreGuide'
@@ -97,7 +100,8 @@ function remove() {
   if (!removing.value) return
   props.editor.remove(removing.value.id)
   browse()
-  if (drafts.value.some((d) => d.id === removing.value?.id)) error.value = '未能删除草稿。'
+  if (drafts.value.some((d) => d.id === removing.value?.id))
+    error.value = tr('compositionFiles.couldNotDeleteTheDraft')
 }
 function fork() {
   const previous = fallback.value
@@ -117,8 +121,8 @@ async function submit(quick = false) {
   error.value = ''
   try {
     const result = await props.editor.save(
-      name.value,
-      category.value,
+      !copy.value && name.value === compositionTitle(draft.value) ? draft.value.name : name.value,
+      category.value === categoryLabel(draft.value.category) ? draft.value.category : category.value,
       copy.value,
       practice.value ? instrument.value : undefined,
       reviewed,
@@ -136,9 +140,7 @@ async function submit(quick = false) {
     if (e instanceof CompositionConflict) warning.value = 'conflict'
     else if (e instanceof ReviewWarning) warning.value = 'review'
     error.value =
-      warning.value && e instanceof Error
-        ? e.message
-        : '未能存入曲库，草稿仍在。请检查本机存储空间后重试。'
+      warning.value && e instanceof Error ? e.message : tr('compositionFiles.couldNotSaveToTheLibrary')
   }
 }
 async function save(openPractice: boolean, asCopy: boolean, choose = false) {
@@ -147,8 +149,10 @@ async function save(openPractice: boolean, asCopy: boolean, choose = false) {
   practice.value = openPractice
   copy.value = asCopy
   instrument.value = draft.value.practice ?? draft.value.instrument ?? 'piano'
-  name.value = asCopy ? (draft.value.name + ' · 副本').slice(0, 90) : draft.value.name
-  category.value = draft.value.category
+  const draftTitle = compositionTitle(draft.value)
+  const suffix = tr('compositionFiles.copy').slice(0, 90)
+  name.value = asCopy ? draftTitle.slice(0, 90 - suffix.length) + suffix : draftTitle
+  category.value = categoryLabel(draft.value.category)
   mode.value = 'save'
   error.value = ''
   if (
@@ -175,47 +179,58 @@ defineExpose({ browse, save, introduce })
     @cancel.prevent="!saving && dialog?.close()"
   >
     <div class="row">
-      <h2 v-if="mode === 'introduction'" id="composition-files-title">编辑介绍</h2>
+      <h2 v-if="mode === 'introduction'" id="composition-files-title">
+        {{ tr('composer.editDescription') }}
+      </h2>
       <h2 v-else id="composition-files-title">
         {{
           mode === 'drafts'
-            ? '我的草稿'
+            ? tr('composer.myDrafts')
             : mode === 'delete'
-              ? '删除草稿'
+              ? tr('compositionFiles.deleteDraft')
               : copy
-                ? '另存副本'
+                ? tr('composer.saveACopy')
                 : practice
                   ? fromPractice
-                    ? '保存并返回练习'
-                    : '练习'
-                  : '保存曲谱'
+                    ? tr('composer.saveAndReturnToPractice')
+                    : tr('composer.practice')
+                  : tr('common.saveScore')
         }}
       </h2>
-      <button aria-label="关闭" :disabled="saving" @click="dialog?.close()"><X :size="17" /></button>
+      <button :aria-label="tr('common.close')" :disabled="saving" @click="dialog?.close()">
+        <X :size="17" />
+      </button>
     </div>
     <template v-if="mode === 'drafts'">
-      <p>草稿仅保存在本机。需要随曲库备份，请先存入曲库。</p>
+      <p>{{ tr('compositionFiles.draftsStayOnThisDeviceSave') }}</p>
       <p v-if="editor.legacyWarning.value" role="alert">{{ editor.legacyWarning.value }}</p>
       <div class="row">
-        <button class="primary" @click="open()"><Plus :size="16" />新建曲谱</button>
-        <button :disabled="!canSave || failed" @click="save(false, true)">另存副本</button>
+        <button class="primary" @click="open()"><Plus :size="16" />{{ tr('common.newScore') }}</button>
+        <button :disabled="!canSave || failed" @click="save(false, true)">
+          {{ tr('composer.saveACopy') }}
+        </button>
       </div>
       <button v-if="canSave" class="practice-choice" @click="save(true, false, true)">
-        选择练习对象并保存
+        {{ tr('compositionFiles.chooseAnInstrumentAndSave') }}
       </button>
       <ul>
         <li v-for="d in drafts" :key="d.id">
           <button class="draft" @click="open(d)">
-            <b>{{ d.name || '未命名' }}</b>
-            <small
-              >{{ d.id === draft.id ? '当前 · ' : '' }}{{ d.legacy ? '旧版编辑草稿 · ' : ''
-              }}{{ d.savedAt ? '已关联曲库 · ' : '' }}{{ d.raw ? '有待插入简谱 · ' : ''
-              }}{{ d.music.notes.length }} 个音符 · {{ new Date(d.modified).toLocaleString() }}</small
-            >
+            <b>{{ compositionTitle(d) || tr('composer.untitled') }}</b>
+            <small>{{
+              tr(d.music.notes.length === 1 ? 'compositionFiles.draftNote' : 'compositionFiles.notes', {
+                v0: d.id === draft.id ? tr('compositionFiles.current') : '',
+                v1: d.legacy ? tr('compositionFiles.legacyDraft') : '',
+                v2: d.savedAt ? tr('compositionFiles.linkedToLibrary') : '',
+                v3: d.raw ? tr('compositionFiles.pendingNumberedNotation') : '',
+                v4: d.music.notes.length,
+                v5: new Date(d.modified).toLocaleString(locale),
+              })
+            }}</small>
           </button>
           <button
             class="trash"
-            :aria-label="'删除草稿 ' + d.name"
+            :aria-label="tr('compositionFiles.deleteDraft2') + compositionTitle(d)"
             :disabled="failed"
             @click="
               removing = d;
@@ -226,39 +241,50 @@ defineExpose({ browse, save, introduce })
           </button>
         </li>
       </ul>
-      <p v-if="!drafts.length">写下第一个音后，草稿将自动保存在这里。</p>
-      <p v-if="failed" role="alert">草稿未保存，内容仍在。切换前可以重试或导出。</p>
+      <p v-if="!drafts.length">{{ tr('compositionFiles.yourDraftWillAppearHereAutomatically') }}</p>
+      <p v-if="failed" role="alert">{{ tr('compositionFiles.draftUnsavedYourWorkIsStill') }}</p>
     </template>
     <template v-else-if="mode === 'delete'">
-      <p>确定删除「{{ removing?.name || '未命名' }}」的本机草稿？已存入曲库的作品会保留。</p>
+      <p>
+        {{
+          tr('compositionFiles.deleteTheLocalDraftOfSaved', {
+            v0: (removing && compositionTitle(removing)) || tr('composer.untitled'),
+          })
+        }}
+      </p>
       <div class="buttons">
-        <button @click="browse">取消</button><button class="primary" @click="remove">删除草稿</button>
+        <button @click="browse">{{ tr('common.cancel') }}</button
+        ><button class="primary" @click="remove">{{ tr('compositionFiles.deleteDraft') }}</button>
       </div>
     </template>
     <form v-else-if="mode === 'introduction'" @submit.prevent="applyIntroduction">
       <IntroductionField ref="introductionField" v-model="introduction" :fallback="fallback" />
-      <p>点「完成」写入草稿，保存曲谱后同步到「我的曲谱」。</p>
+      <p>{{ tr('compositionFiles.clickDoneToUpdateTheDraft') }}</p>
       <div class="buttons">
-        <button type="button" @click="dialog?.close()">取消</button>
-        <button class="primary">完成</button>
+        <button type="button" @click="dialog?.close()">{{ tr('common.cancel') }}</button>
+        <button class="primary">{{ tr('compositionFiles.done') }}</button>
       </div>
     </form>
     <form v-else @submit.prevent="!warning && submit()">
-      <p v-if="draft.savedAt && !copy && !warning">将更新原谱。想保留两个版本，可选择「另存副本」。</p>
+      <p v-if="draft.savedAt && !copy && !warning">
+        {{ tr('compositionFiles.thisUpdatesTheOriginalScoreChoose') }}
+      </p>
       <label
-        >曲名<input
+        >{{ tr('compositionFiles.title')
+        }}<input
           ref="title"
           v-model="name"
           :disabled="saving || warning === 'conflict'"
           maxlength="90"
-          placeholder="我的练习谱"
+          :placeholder="tr('compositionFiles.myPracticeScore')"
       /></label>
       <label
-        >分类<input
+        >{{ tr('compositionFiles.category')
+        }}<input
           v-model="category"
           :disabled="saving || warning === 'conflict'"
           maxlength="40"
-          placeholder="原创"
+          :placeholder="tr('compositionFiles.original')"
       /></label>
       <IntroductionField
         v-model="introduction"
@@ -268,19 +294,20 @@ defineExpose({ browse, save, introduce })
       />
       <template v-if="practice && !fromPractice">
         <label
-          >练习对象<select
+          >{{ tr('compositionFiles.instrument')
+          }}<select
             v-model="instrument"
             :disabled="saving || warning === 'conflict'"
-            aria-label="创作练习对象"
+            :aria-label="tr('compositionFiles.practiceInstrumentForThisScore')"
           >
-            <option value="piano">钢琴单音</option>
-            <option value="guitar">吉他单音</option>
-            <option value="harmonica">口琴</option>
-            <option value="voice">人声</option>
+            <option value="piano">{{ tr('compositionFiles.pianoSingleNotes') }}</option>
+            <option value="guitar">{{ tr('compositionFiles.guitarSingleNotes') }}</option>
+            <option value="harmonica">{{ tr('common.harmonica') }}</option>
+            <option value="voice">{{ tr('common.voice') }}</option>
           </select></label
         >
         <p v-if="outside >= 0 && warning !== 'conflict'">
-          第 {{ outside + 1 }} 个音超出口琴音域。可以换乐器，或
+          {{ tr('compositionFiles.noteIsOutsideTheHarmonicaS', { v0: outside + 1 }) }}
           <button
             type="button"
             :disabled="saving"
@@ -290,33 +317,37 @@ defineExpose({ browse, save, introduce })
               emit('locate', outside)
             "
           >
-            查看位置</button
+            {{ tr('compositionFiles.showPosition') }}</button
           >。
         </p>
-        <p v-else>保留有效选段，进入练习时保持暂停。</p>
+        <p v-else>{{ tr('compositionFiles.keepTheValidSelectionAndPause') }}</p>
       </template>
       <p v-if="error" role="alert">{{ error }}</p>
       <div v-if="warning === 'conflict'" class="buttons">
-        <button type="button" @click="dialog?.close()">回到草稿</button>
-        <button type="button" class="primary" @click="fork">另存副本</button>
+        <button type="button" @click="dialog?.close()">{{ tr('compositionFiles.backToDraft') }}</button>
+        <button type="button" class="primary" @click="fork">{{ tr('composer.saveACopy') }}</button>
       </div>
       <div class="buttons" v-else>
-        <button type="button" :disabled="saving" @click="dialog?.close()">取消</button>
+        <button type="button" :disabled="saving" @click="dialog?.close()">
+          {{ tr('common.cancel') }}
+        </button>
         <template v-if="warning === 'review'">
-          <button type="button" @click="fork">另存副本</button>
-          <button type="button" class="primary" @click="submit()">确认更新原谱</button>
+          <button type="button" @click="fork">{{ tr('composer.saveACopy') }}</button>
+          <button type="button" class="primary" @click="submit()">
+            {{ tr('compositionFiles.updateOriginalScore') }}
+          </button>
         </template>
         <button v-else class="primary" :disabled="saving">
           {{
             saving
-              ? '正在保存…'
+              ? tr('compositionFiles.saving')
               : practice && !copy
                 ? fromPractice
-                  ? '保存并返回练习'
+                  ? tr('composer.saveAndReturnToPractice')
                   : outside >= 0
-                    ? '仍然练习'
-                    : '练习'
-                : '保存'
+                    ? tr('compositionFiles.practiceAnyway')
+                    : tr('composer.practice')
+                : tr('common.save')
           }}
         </button>
       </div>

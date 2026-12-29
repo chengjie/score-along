@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { FolderSync, RefreshCw } from '@lucide/vue'
 import { identifier } from '../../src-tauri/tauri.conf.json'
 import { onMounted, ref } from 'vue'
@@ -19,16 +20,14 @@ onMounted(() => {
 </script>
 <template>
   <section class="panel lesson release">
-    <h2><FolderSync :size="18" />本机更新</h2>
-    <p>启动时检查以下文件夹。请放入配套的 arm64.zip 和 .zip.sig，安装时会验证签名、版本和启动状态。</p>
+    <h2><FolderSync :size="18" />{{ tr('updatePanel.localUpdates') }}</h2>
+    <p>{{ tr('updatePanel.thisFolderIsCheckedAtStartup') }}</p>
     <code>{{ feed?.folder || '~/Library/Application Support/' + identifier + '/Releases' }}</code>
-    <p v-if="feed?.https">预留 HTTPS 地址（未联网） · {{ feed.https }}</p>
+    <p v-if="feed?.https">{{ tr('updatePanel.reservedHttpsAddressOffline', { v0: feed.https }) }}</p>
     <label
-      ><input
-        type="checkbox"
-        :checked="autoInstall"
-        @change="toggleAuto"
-      />启动时自动安装通过验证的新版并重启</label
+      ><input type="checkbox" :checked="autoInstall" @change="toggleAuto" />{{
+        tr('updatePanel.automaticallyInstallVerifiedUpdatesAtStartup')
+      }}</label
     >
     <div class="sources">
       <button
@@ -38,10 +37,10 @@ onMounted(() => {
           checkUpdates()
         "
       >
-        <RefreshCw :size="16" />检查本地更新
+        <RefreshCw :size="16" />{{ tr('updatePanel.checkLocalUpdates') }}
       </button>
       <button class="primary" v-if="feed?.version && !confirm" @click="confirm = true">
-        安装 {{ feed.version }}
+        {{ tr('updatePanel.install', { v0: feed.version }) }}
       </button>
       <button
         class="primary"
@@ -51,9 +50,9 @@ onMounted(() => {
           install()
         "
       >
-        确认安装并重启
+        {{ tr('updatePanel.installRestart') }}
       </button>
-      <button v-if="confirm" @click="confirm = false">取消</button>
+      <button v-if="confirm" @click="confirm = false">{{ tr('common.cancel') }}</button>
     </div>
     <p role="status">{{ updateMessage }}</p>
   </section>

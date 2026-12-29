@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { tracePeaks } from '../capture/process'
 import type { Cut, Source } from '../capture/editor'
@@ -16,14 +17,14 @@ const rate = computed(() => props.source.rate)
 const fields = computed(
   () =>
     [
-      { key: 'start', label: '起点', min: 0, max: props.cut.end - rate.value },
+      { key: 'start', label: tr('takeEditor.start'), min: 0, max: props.cut.end - rate.value },
       {
         key: 'loop',
-        label: '循环点',
+        label: tr('takeEditor.loopPoint'),
         min: props.cut.start + Math.ceil(rate.value * 0.2),
         max: props.cut.end - Math.ceil(rate.value * 0.5),
       },
-      { key: 'end', label: '终点', min: props.cut.start + rate.value, max: n.value },
+      { key: 'end', label: tr('takeEditor.end'), min: props.cut.start + rate.value, max: n.value },
     ] as const,
 )
 function change(key: keyof Cut, e: Event) {
@@ -38,18 +39,25 @@ function change(key: keyof Cut, e: Event) {
 <template>
   <div class="cut">
     <div class="row">
-      <h3>裁剪与延音</h3>
+      <h3>{{ tr('takeEditor.trimSustain') }}</h3>
       <label v-if="hasNoise"
         ><input
           type="checkbox"
           :checked="denoise"
           :disabled="locked"
           @change="emit('edit', cut, !denoise)"
-        />轻度降噪</label
+        />{{ tr('takeEditor.lightNoiseReduction') }}</label
       >
-      <button class="link" :disabled="locked" @click="emit('restore')">还原剪辑</button>
+      <button class="link" :disabled="locked" @click="emit('restore')">
+        {{ tr('takeEditor.resetEdits') }}
+      </button>
     </div>
-    <svg viewBox="0 0 600 64" preserveAspectRatio="none" role="img" aria-label="选段波形及循环点">
+    <svg
+      viewBox="0 0 600 64"
+      preserveAspectRatio="none"
+      role="img"
+      :aria-label="tr('takeEditor.selectionWaveformAndLoopPoint')"
+    >
       <rect
         :x="(600 * cut.start) / n"
         :width="(600 * (cut.end - cut.start)) / n"
@@ -75,16 +83,16 @@ function change(key: keyof Cut, e: Event) {
       {{ f.label
       }}<input
         type="range"
-        :aria-label="'剪辑' + f.label"
+        :aria-label="tr('takeEditor.edit') + f.label"
         :disabled="locked"
         :min="f.min"
         :max="f.max"
         :value="cut[f.key]"
         @input="change(f.key, $event)"
       />
-      <output>{{ (cut[f.key] / rate).toFixed(3) }} 秒</output>
+      <output>{{ tr('practiceTools.s', { v0: (cut[f.key] / rate).toFixed(3) }) }}</output>
     </label>
-    <small>浅绿部分循环播放，终点同时为循环终点。按住「回听录音」检查接缝。</small>
+    <small>{{ tr('takeEditor.theLightGreenSectionLoopsTo') }}</small>
   </div>
 </template>
 <style scoped>

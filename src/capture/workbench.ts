@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { ref, shallowRef, computed, watch, onBeforeUnmount, onMounted } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { capture, type Progress } from './record'
@@ -58,13 +59,15 @@ export function useWorkbench() {
           }))
         : ((await navigator.mediaDevices?.enumerateDevices?.()) ?? [])
             .filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default')
-            .map((d, i) => ({ id: d.deviceId, name: d.label || '输入 ' + (i + 1) }))
+            .map((d, i) => ({ id: d.deviceId, name: d.label || tr('inputDevice.input') + (i + 1) }))
       if (id !== ticket) return
       devices.value = list
       deviceError.value =
-        device.value && !list.some((d) => d.id === device.value) ? '所选输入已断开，请重新选择。' : ''
+        device.value && !list.some((d) => d.id === device.value)
+          ? tr('workbench.selectedInputDisconnectedSelectItAgain')
+          : ''
     } catch {
-      if (id === ticket) deviceError.value = '无法列出输入设备，请使用系统默认输入。'
+      if (id === ticket) deviceError.value = tr('workbench.couldnTListInputsUseThe')
     }
   }
   watch(native, () => {
@@ -162,7 +165,8 @@ export function useWorkbench() {
       },
       suppress,
     )
-    const name = devices.value.find((d) => d.id === device.value)?.name ?? '系统默认'
+    const name =
+      devices.value.find((d) => d.id === device.value)?.name ?? tr('inputDevice.systemDefault')
     const raw =
       native.value && isTauri()
         ? await nativeCapture(signal, progress, Number(device.value), name, monitor)
@@ -170,7 +174,7 @@ export function useWorkbench() {
     signal.throwIfAborted()
     void refresh()
     if (check) {
-      if (raw.endReason) throw Error(raw.endReason + '，请重新校准。')
+      if (raw.endReason) throw Error(raw.endReason + tr('workbench.recalibrate'))
       const result = calibrate(raw.data, raw.rate)
       calibration.value = result
       if (!result.error) gain.value = result.gain

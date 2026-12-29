@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { focusNames } from './instrumentNames'
 import type { Sheet } from './scoreFiles'
 import { variant } from './variants'
@@ -76,7 +77,7 @@ export function gradeExam(
     !ids.length ||
     ids.some((id, i) => !variant(id, seed)?.options.includes(picks[i]))
   )
-    throw Error('请完成所有题目')
+    throw Error(tr('path.answerAllQuestions'))
   const correct = ids.filter((id, i) => variant(id, seed).answer === picks[i]).length
   return {
     id: crypto.randomUUID(),

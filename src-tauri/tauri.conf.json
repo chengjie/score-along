@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "ScoreAlong",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "identifier": "org.scorealong.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -30,6 +30,7 @@
           "identifier": "practice-windows",
           "windows": ["main", "metronome"],
           "permissions": [
+            "core:window:allow-set-title",
             "core:window:allow-start-dragging",
             "core:window:allow-internal-toggle-maximize",
             "core:event:allow-listen",

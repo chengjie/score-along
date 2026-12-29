@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Item } from './shelf'
 import { PitchDetector } from 'pitchy'
 import { clamp } from './studio'
@@ -295,7 +296,7 @@ export function flags(
         index: i,
         from: Math.max(0, at - 0.22),
         to: Math.min(duration, until + 0.22),
-        description: '小节 ' + s.bar + ' · ' + s.name + ' ' + (mid > 0 ? '+' : '') + mid + ' ¢',
+        description: tr('tape.bar') + s.bar + ' · ' + s.name + ' ' + (mid > 0 ? '+' : '') + mid + ' ¢',
       })
   }
   return out

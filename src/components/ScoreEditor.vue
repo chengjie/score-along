@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { scoreTitle, categoryLabel } from '../learning/repertoire'
+import { tr } from '../i18n'
 import { computed, nextTick, ref, shallowRef } from 'vue'
 import {
   ArrowRight,
@@ -15,11 +17,11 @@ import {
 } from '@lucide/vue'
 import { PracticeNotes } from './musicIcons'
 import { label } from '../music'
-import { isExtensionDash } from '../learning/editor'
+import { beatLabel, isExtensionDash } from '../learning/editor'
 import { writtenLength } from '../learning/notation'
 import { editNote, noteFields, type NoteAction } from '../learning/compositionAdvanced'
 import type { useComposition } from '../learning/useComposition'
-import type { Sheet } from '../learning/scoreFiles'
+import { partLabel, type Sheet } from '../learning/scoreFiles'
 import { list } from '../learning/shelf'
 
 const props = defineProps<{ editor: ReturnType<typeof useComposition> }>()
@@ -36,29 +38,31 @@ const visible = ref(false)
 const fields = ref(noteFields())
 const error = ref('')
 const beats = [0.25, 0.5, 1, 2, 4]
-const dynamics: Record<string, string> = {
-  ppp: '极弱',
-  pp: '很弱',
-  p: '弱',
-  mp: '中弱',
-  mf: '中强',
-  f: '强',
-  ff: '很强',
-  fff: '极强',
-  sfz: '突强',
+const dynamics = {
+  ppp: 'scoreEditor.extremelySoft',
+  pp: 'scoreEditor.verySoft',
+  p: 'scoreEditor.soft',
+  mp: 'scoreEditor.moderatelySoft',
+  mf: 'scoreEditor.moderatelyLoud',
+  f: 'scoreEditor.loud',
+  ff: 'scoreEditor.veryLoud',
+  fff: 'scoreEditor.extremelyLoud',
+  sfz: 'scoreEditor.sforzando',
 }
-const ornaments: Record<string, string> = {
-  'trill-mark': '颤音',
-  turn: '回音',
-  mordent: '波音',
-  'inverted-mordent': '反波音',
+const ornaments = {
+  'trill-mark': 'scoreEditor.trill',
+  turn: 'scoreEditor.turn',
+  mordent: 'scoreEditor.mordent',
+  'inverted-mordent': 'scoreEditor.invertedMordent',
 }
 const sheets = shallowRef<Sheet[]>()
 const source = shallowRef<Sheet>()
 const loading = ref(false)
 
 function noteText(midi: number | null, length: number) {
-  return (midi === null ? '休止符' : label(midi)) + ' · ' + writtenLength(length) + ' 拍'
+  return (
+    (midi === null ? tr('revisionEditor.rest') : label(midi)) + ' · ' + beatLabel(writtenLength(length))
+  )
 }
 const preview = computed(() => {
   const { rest, midi, length } = fields.value
@@ -76,7 +80,7 @@ function extendDuration(event: KeyboardEvent) {
   if (event.repeat) return
   const current = fields.value.length > 0 ? fields.value.length : (selected.value?.length ?? 1)
   if (current + 1 > 256) {
-    error.value = '单音不能超过 256 拍。'
+    error.value = tr('scoreEditor.aNoteCanTExceed256')
     return
   }
   fields.value.length = current + 1
@@ -115,7 +119,7 @@ async function loadSheets(event: Event) {
     sheets.value = all
     source.value = all[0]
   } catch {
-    error.value = '无法读取本机曲库，请收起此栏后重试。'
+    error.value = tr('scoreEditor.couldnTOpenMyScoresCollapse')
   } finally {
     loading.value = false
   }
@@ -138,29 +142,33 @@ defineExpose({ open })
   <dialog ref="dialog" aria-labelledby="advanced-title" @close="close" @keydown.stop>
     <template v-if="visible">
       <div class="head">
-        <h2 id="advanced-title">高级编辑</h2>
+        <h2 id="advanced-title">{{ tr('composer.advancedEditing') }}</h2>
         <div class="context" v-if="selected">
-          第 {{ music.cursor + 1 }} 个音
+          {{ tr('scoreEditor.note', { v0: music.cursor + 1 }) }}
           <span>{{ noteText(selected.midi, selected.length) }}</span>
           <template v-if="preview"> <ArrowRight :size="14" /><strong>{{ preview }}</strong> </template>
         </div>
-        <small v-else>在谱面选中单个音符后可替换或删除</small>
-        <button aria-label="关闭" @click="dialog?.close()"><X :size="17" /></button>
+        <small v-else>{{ tr('scoreEditor.selectOneNoteInTheScore') }}</small>
+        <button :aria-label="tr('common.close')" @click="dialog?.close()"><X :size="17" /></button>
       </div>
       <div class="sections">
         <details open>
-          <summary><Music2 :size="17" />音高与时值<ChevronDown :size="16" /></summary>
+          <summary>
+            <Music2 :size="17" />{{ tr('scoreEditor.pitchDuration') }}<ChevronDown :size="16" />
+          </summary>
           <div class="grid">
             <div class="wide">
               <div class="pitch-label">
-                <label for="edit-pitch">音高</label>
-                <label class="check"><input type="checkbox" v-model="fields.rest" />休止符</label>
+                <label for="edit-pitch">{{ tr('practiceHistory.pitch') }}</label>
+                <label class="check"
+                  ><input type="checkbox" v-model="fields.rest" />{{ tr('revisionEditor.rest') }}</label
+                >
               </div>
               <div class="pitch">
                 <span class="pick">
                   <select
                     id="edit-pitch"
-                    aria-label="编辑音高"
+                    :aria-label="tr('scoreEditor.editPitch')"
                     v-model="fields.midi"
                     :disabled="fields.rest"
                   >
@@ -170,16 +178,16 @@ defineExpose({ open })
                   </select>
                 </span>
                 <button
-                  aria-label="降低半音"
-                  title="降低半音"
+                  :aria-label="tr('composer.lowerASemitone')"
+                  :title="tr('composer.lowerASemitone')"
                   :disabled="fields.rest || fields.midi === 0"
                   @click="fields.midi--"
                 >
                   <Minus :size="16" />
                 </button>
                 <button
-                  aria-label="升高半音"
-                  title="升高半音"
+                  :aria-label="tr('composer.raiseASemitone')"
+                  :title="tr('composer.raiseASemitone')"
                   :disabled="fields.rest || fields.midi === 127"
                   @click="fields.midi++"
                 >
@@ -189,8 +197,8 @@ defineExpose({ open })
             </div>
             <div class="wide">
               <div class="beat-label">
-                <label for="edit-beats">拍数</label>
-                <small id="beat-help">按 - 延长一拍</small>
+                <label for="edit-beats">{{ tr('scoreEditor.beats') }}</label>
+                <small id="beat-help">{{ tr('scoreEditor.pressToAddABeat') }}</small>
               </div>
               <div class="duration" @keydown="extendDuration">
                 <input
@@ -203,11 +211,11 @@ defineExpose({ open })
                   step="any"
                   v-model="fields.length"
                 />
-                <div class="presets" role="group" aria-label="常用拍数">
+                <div class="presets" role="group" :aria-label="tr('scoreEditor.commonDurations')">
                   <button
                     v-for="v in beats"
                     :key="v"
-                    :aria-label="v + ' 拍'"
+                    :aria-label="beatLabel(v)"
                     :aria-pressed="fields.length === v"
                     @click="fields.length = v"
                   >
@@ -235,56 +243,75 @@ defineExpose({ open })
           </div>
         </details>
         <details open>
-          <summary><PracticeNotes :size="17" />和弦、歌词与表情<ChevronDown :size="16" /></summary>
+          <summary>
+            <PracticeNotes :size="17" />{{ tr('scoreEditor.chordsLyricsExpression')
+            }}<ChevronDown :size="16" />
+          </summary>
           <div class="grid">
             <label class="wide"
-              >和弦附加音<input placeholder="MIDI 编号，如 64 67" v-model="fields.chord"
+              >{{ tr('scoreEditor.additionalChordNotes')
+              }}<input :placeholder="tr('scoreEditor.midiNumbersEG6467')" v-model="fields.chord"
             /></label>
             <label
-              >倚音 MIDI<input
-                type="number"
-                min="0"
-                max="127"
-                placeholder="0–127"
-                v-model="fields.grace"
+              >{{ tr('scoreEditor.graceNoteMidi')
+              }}<input type="number" min="0" max="127" placeholder="0–127" v-model="fields.grace"
             /></label>
             <label
-              >装饰<span class="pick">
-                <select aria-label="装饰" v-model="fields.ornament">
-                  <option value="">无</option>
-                  <option v-if="fields.ornament && !Object.hasOwn(ornaments, fields.ornament)">
+              >{{ tr('scoreEditor.ornament')
+              }}<span class="pick">
+                <select :aria-label="tr('scoreEditor.ornament')" v-model="fields.ornament">
+                  <option value="">{{ tr('common.none') }}</option>
+                  <option
+                    v-if="fields.ornament && !Object.hasOwn(ornaments, fields.ornament)"
+                    :value="fields.ornament"
+                  >
                     {{ fields.ornament }}
                   </option>
-                  <option v-for="(name, key) in ornaments" :key="key" :value="key">{{ name }}</option>
+                  <option v-for="(name, key) in ornaments" :key="key" :value="key">
+                    {{ tr(name) }}
+                  </option>
                 </select></span
               >
             </label>
             <label class="wide"
-              >歌词<input maxlength="64" placeholder="当前音的歌词" v-model="fields.lyric"
+              >{{ tr('scoreEditor.lyrics')
+              }}<input
+                maxlength="64"
+                :placeholder="tr('scoreEditor.lyricsForThisNote')"
+                v-model="fields.lyric"
             /></label>
             <label class="wide"
-              >表情<input maxlength="64" placeholder="如轻柔、明快" v-model="fields.expression"
+              >{{ tr('scoreEditor.expression')
+              }}<input
+                maxlength="64"
+                :placeholder="tr('scoreEditor.eGGentlyBrightly')"
+                v-model="fields.expression"
             /></label>
             <label class="wide"
-              >力度<span class="pick">
-                <select aria-label="力度" v-model="fields.dynamic">
-                  <option value="">无</option>
-                  <option v-if="fields.dynamic && !Object.hasOwn(dynamics, fields.dynamic)">
+              >{{ tr('scoreEditor.dynamics')
+              }}<span class="pick">
+                <select :aria-label="tr('scoreEditor.dynamics')" v-model="fields.dynamic">
+                  <option value="">{{ tr('common.none') }}</option>
+                  <option
+                    v-if="fields.dynamic && !Object.hasOwn(dynamics, fields.dynamic)"
+                    :value="fields.dynamic"
+                  >
                     {{ fields.dynamic }}
                   </option>
                   <option v-for="(name, key) in dynamics" :key="key" :value="key">
-                    {{ key }} · {{ name }}
+                    {{ key }} · {{ tr(name) }}
                   </option>
                 </select></span
               >
             </label>
             <label class="wide"
-              >局部速度<span class="tempo">
+              >{{ tr('scoreEditor.localTempo')
+              }}<span class="tempo">
                 <input
                   type="number"
                   min="10"
                   max="400"
-                  aria-label="局部速度"
+                  :aria-label="tr('scoreEditor.localTempo')"
                   placeholder="10–400"
                   v-model="fields.tempo"
                 /> </span
@@ -293,29 +320,37 @@ defineExpose({ open })
         </details>
         <details @toggle="loadSheets">
           <summary>
-            <Layers :size="17" />附加声部 <small>{{ parts.length }} / 15</small
-            ><ChevronDown :size="16" />
+            <Layers :size="17" />{{ tr('scoreEditor.extraParts') }}
+            <small>{{ parts.length }} / 15</small><ChevronDown :size="16" />
           </summary>
-          <p>从曲库复制主声部。增删立即生效，可在谱面撤销。</p>
+          <p>{{ tr('scoreEditor.copyTheMainPartFromMy') }}</p>
           <div class="part">
             <span class="pick">
-              <select aria-label="曲库曲谱" v-model="source" :disabled="!sheets?.length">
+              <select
+                :aria-label="tr('scoreEditor.savedScores')"
+                v-model="source"
+                :disabled="!sheets?.length"
+              >
                 <option v-if="!sheets?.length" :value="undefined">
-                  {{ loading ? '正在读取曲库…' : '曲库暂无曲谱' }}
+                  {{ loading ? tr('scoreEditor.loadingScores') : tr('scoreEditor.noSavedScores') }}
                 </option>
                 <option v-for="sheet in sheets" :key="sheet.id" :value="sheet">
-                  {{ sheet.name }} · {{ sheet.category }}
+                  {{ scoreTitle(sheet) }} · {{ categoryLabel(sheet.category) }}
                 </option>
               </select>
             </span>
             <button :disabled="!source || parts.length >= 15" @click="changePart()">
-              <Plus :size="15" />添加声部
+              <Plus :size="15" />{{ tr('scoreEditor.addPart') }}
             </button>
           </div>
           <div class="part" v-for="(part, i) in parts" :key="i">
-            <span>{{ i + 1 }} · {{ part.name }}</span><small>{{ part.bpm }} BPM</small>
-            <button class="remove" :aria-label="'移除声部 ' + part.name" @click="changePart(i)">
-              <Trash2 :size="15" />移除
+            <span>{{ i + 1 }} · {{ partLabel(part) }}</span><small>{{ part.bpm }} BPM</small>
+            <button
+              class="remove"
+              :aria-label="tr('scoreEditor.removePart') + partLabel(part)"
+              @click="changePart(i)"
+            >
+              <Trash2 :size="15" />{{ tr('scoreEditor.remove') }}
             </button>
           </div>
         </details>
@@ -323,16 +358,16 @@ defineExpose({ open })
       <p v-if="error" role="alert"><CircleAlert :size="16" />{{ error }}</p>
       <footer>
         <button v-if="selected" class="remove" @click="apply('delete')">
-          <Trash2 :size="15" />删除此音
+          <Trash2 :size="15" />{{ tr('scoreEditor.deleteNote') }}
         </button>
         <button v-if="music.cursor < music.notes.length" @click="apply('insert')">
-          <ListStart :size="15" />在前插入
+          <ListStart :size="15" />{{ tr('scoreEditor.insertBefore') }}
         </button>
         <button :class="{ confirm: !selected }" @click="apply('append')">
-          <Plus :size="15" />追加到谱尾
+          <Plus :size="15" />{{ tr('scoreEditor.append') }}
         </button>
         <button v-if="selected" class="confirm" @click="apply('replace')">
-          <Replace :size="15" />替换
+          <Replace :size="15" />{{ tr('scoreEditor.replace') }}
         </button>
       </footer>
     </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import InputScope from './InputScope.vue'
 import type { Reading } from '../detector'
 defineProps<{
@@ -15,15 +16,15 @@ const emit = defineEmits<{ switch: [id: string] }>()
 <template>
   <div v-if="preflight || mic || devices.length" class="device-row" :class="{ preflight }">
     <label
-      >{{ preflight ? '麦克风' : '检查输入' }}　<select
-        aria-label="选择麦克风"
+      >{{ preflight ? tr('inputDevice.microphone') : tr('inputDevice.checkInput') }}　<select
+        :aria-label="tr('inputDevice.chooseMicrophone')"
         :value="device"
         :disabled="locked"
         @change="emit('switch', ($event.target as HTMLSelectElement).value)"
       >
-        <option value="">系统默认</option>
+        <option value="">{{ tr('inputDevice.systemDefault') }}</option>
         <option v-for="(d, i) in devices" :value="d.deviceId" :key="d.deviceId">
-          {{ d.label || '输入 ' + (i + 1) }}
+          {{ d.label || tr('inputDevice.input') + (i + 1) }}
         </option>
       </select></label
     >
@@ -32,9 +33,9 @@ const emit = defineEmits<{ switch: [id: string] }>()
         min="-80"
         max="0"
         :value="Math.max(-80, reading?.db ?? -80)"
-        aria-label="输入电平"
+        :aria-label="tr('inputDevice.inputLevel')"
       ></meter>
-      <span v-if="!mic">开启后可检查电平</span>
+      <span v-if="!mic">{{ tr('inputDevice.enableToCheckLevels') }}</span>
       <template v-else>
         <span v-if="!preflight || !device" class="source" :title="activeDevice">{{
           activeDevice
@@ -43,18 +44,18 @@ const emit = defineEmits<{ switch: [id: string] }>()
         <span>
           {{
             !reading
-              ? '等待输入'
+              ? tr('inputDevice.waitingForInput')
               : reading.db > -2
-                ? '电平过高'
+                ? tr('inputDevice.levelTooHigh')
                 : reading.signal === 'quiet'
                   ? preflight
-                    ? '输入太轻，请靠近麦克风'
-                    : '声音太轻'
+                    ? tr('inputDevice.tooQuietMoveCloserToThe')
+                    : tr('inputDevice.tooQuiet')
                   : reading.signal === 'voiced'
-                    ? '单音清晰'
+                    ? tr('inputDevice.clearSingleNote')
                     : reading.signal === 'reference'
-                      ? '忽略试听'
-                      : '等待稳定单音'
+                      ? tr('inputDevice.ignorePreview')
+                      : tr('inputDevice.waitingForASteadyNote')
           }}</span
         >
       </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref } from 'vue'
 import { RotateCcw } from '@lucide/vue'
 import { introductionLimit } from '../learning/scoreFiles'
@@ -13,23 +14,27 @@ defineExpose({ select: () => input.value?.select() })
 <template>
   <div class="introduction-field">
     <div>
-      <b>曲谱介绍</b>
+      <b>{{ tr('introductionField.scoreDescription') }}</b>
       <button type="button" :disabled="disabled || text === fallback" @click="text = fallback">
-        <RotateCcw :size="13" />恢复默认
+        <RotateCcw :size="13" />{{ tr('introductionField.restoreDefault') }}
       </button>
     </div>
     <textarea
       ref="input"
       v-model="text"
-      aria-label="曲谱介绍"
+      :aria-label="tr('introductionField.scoreDescription')"
       :rows="compact ? 3 : 6"
       :disabled="disabled"
       :maxlength="introductionLimit"
-      placeholder="写下作品背景、演奏心得或练习重点"
+      :placeholder="tr('introductionField.addBackgroundPlayingTipsOrPractice')"
     ></textarea>
     <div class="note">
       <span>{{
-        customIntroduction(text, fallback) ? '自定义介绍' : text ? '默认介绍' : '留空使用默认介绍'
+        customIntroduction(text, fallback)
+          ? tr('introductionField.customDescription')
+          : text
+            ? tr('introductionField.defaultDescription')
+            : tr('introductionField.leaveBlankForTheDefaultDescription')
       }}</span>
       <span>{{ text.length }} / {{ introductionLimit }}</span>
     </div>

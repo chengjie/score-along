@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Reed } from '../music'
 import { label } from '../music'
 import { pitchName } from './notation'
@@ -72,9 +73,14 @@ export function* breathCues(
     const warning = route && seconds >= span
     if (!rest && !marked && !warning) continue
     const parts: string[] = []
-    if (rest) parts.push('休止换气')
-    if (marked) parts.push('换气后起音')
-    if (warning) parts.push('连续用气 ' + seconds.toFixed(1) + ' 秒，考虑提前换气')
+    if (rest) parts.push(tr('phrasing.breatheDuringTheRest'))
+    if (marked) parts.push(tr('phrasing.startAfterABreath'))
+    if (warning)
+      parts.push(
+        tr('phrasing.continuousBreathFor') +
+          seconds.toFixed(1) +
+          tr('phrasing.sConsiderBreathingEarlier'),
+      )
     yield { index: i, start, seconds, markedStart: marks.has(start), detail: parts.join(' · ') }
   }
 }

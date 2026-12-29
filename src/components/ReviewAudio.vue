@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Play, Square } from '@lucide/vue'
 import { getItem, revision } from '../learning/shelf'
@@ -16,7 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{ playing: [active: boolean] }>()
 const rows = computed(() => [props.previous, props.current])
 const span = computed(() => reviewWindow(props.steps, props.previous, props.current, props.index))
-const names = ['前次', '本次']
+const names = computed(() => [tr('practiceHistory.previous'), tr('practiceHistory.current2')])
 const saved = shallowRef<(Tape | undefined)[]>([])
 const playing = ref<number>()
 const error = ref('')
@@ -62,7 +63,7 @@ watch(
       const tapes = await Promise.all(reviews.map((r) => (r.tape ? getItem<Tape>(r.tape) : undefined)))
       if (!stale) saved.value = tapes
     } catch {
-      if (!stale) error.value = '暂时无法读取录音库。'
+      if (!stale) error.value = tr('reviewAudio.recordingsAreTemporarilyUnavailable')
     } finally {
       if (!stale) loading.value = false
     }
@@ -75,11 +76,12 @@ function available(i: number) {
 }
 const reason = computed(() => {
   if (error.value) return error.value
-  if (!span.value) return '两次录音无法对齐。'
-  if (loading.value) return '读取录音中…'
-  if (!rows.value.some((r) => r.tape)) return '两次都未保存完整录音。保存评分时可另存录音供回听。'
-  const missing = names.filter((_, i) => !available(i))
-  if (missing.length) return missing.join('和') + '没有可用的对应录音。'
+  if (!span.value) return tr('reviewAudio.couldnTAlignTheTwoTakes')
+  if (loading.value) return tr('reviewAudio.loadingRecording')
+  if (!rows.value.some((r) => r.tape)) return tr('reviewAudio.neitherTakeHasAFullRecording')
+  const missing = names.value.filter((_, i) => !available(i))
+  if (missing.length)
+    return missing.join(tr('reviewAudio.and')) + tr('reviewAudio.noMatchingRecordingAvailable')
   return ''
 })
 
@@ -90,14 +92,14 @@ async function play(i: number) {
   const tape = saved.value[i]
   const range = span.value
   if (!range || !matchesTape(rows.value[i], tape, range.total)) {
-    error.value = names[i] + '录音已失效。'
+    error.value = names.value[i] + tr('reviewAudio.recordingUnavailable')
     return
   }
   const audio = (player = new Audio())
   const fail = () => {
     if (player !== audio) return
     stop()
-    error.value = '录音无法播放，请检查音频输出。'
+    error.value = tr('reviewAudio.couldnTPlayTheRecordingCheck')
   }
   try {
     error.value = ''
@@ -114,25 +116,27 @@ async function play(i: number) {
 </script>
 
 <template>
-  <div class="review-audio" role="group" aria-label="对照回听">
+  <div class="review-audio" role="group" :aria-label="tr('reviewAudio.compareAudio')">
     <div v-if="available(0) || available(1)" class="takes">
       <button
         v-for="(name, i) in names"
         :key="name"
         :disabled="!available(i)"
         :aria-pressed="playing === i"
-        :aria-label="(playing === i ? '停止' : '听') + name + '录音'"
+        :aria-label="
+          (playing === i ? tr('common.stop') : tr('reviewAudio.listen')) + name + tr('common.recording')
+        "
         @click="play(i)"
       >
         <Square v-if="playing === i" :size="14" /><Play v-else :size="14" />
-        {{ playing === i ? '停止' : '听' }}{{ name }}
+        {{ playing === i ? tr('common.stop') : tr('reviewAudio.listen') }}{{ name }}
       </button>
     </div>
     <small>{{
       reason ||
       (index === undefined
-        ? '按同一速度回听完整选段。'
-        : '两次都从同一拍位听第 ' + (index + 1) + ' 音附近。')
+        ? tr('reviewAudio.playTheFullSelectionAtThe')
+        : tr('reviewAudio.playBothTakesFromTheSame') + (index + 1) + tr('reviewAudio.symbol'))
     }}</small>
   </div>
 </template>

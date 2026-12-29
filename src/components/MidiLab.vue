@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { PianoKeys } from './musicIcons'
 import { RefreshCw } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -29,7 +30,7 @@ watch([keys, index, selected], () => {
       : null,
   )
 })
-const display = (list: number[]) => list.map((m) => label(m)).join('、') || '无'
+const display = (list: number[]) => list.map((m) => label(m)).join('、') || tr('common.none')
 let timer = 0,
   lastCheck = 0,
   closed = false,
@@ -47,24 +48,24 @@ async function connect(id: number) {
       selected.value = id
     }
   } catch {
-    message.value = '连接失败，请检查 MIDI 设备'
+    message.value = tr('midiLab.connectionFailedCheckYourMidiDevice')
   }
 }
 async function refresh() {
   if (!isTauri()) {
-    message.value = '在 Mac 桌面版中连接 MIDI 键盘'
+    message.value = tr('midiLab.connectAMidiKeyboardInThe')
     return
   }
   try {
     sources.value = await invoke('midi_sources')
-    message.value = sources.value.length ? '' : '未发现设备，可连接后重试'
+    message.value = sources.value.length ? '' : tr('midiLab.noDevicesFoundConnectOneAnd')
     if (selected.value && !sources.value.some(([id]) => id === selected.value)) {
       await connect(0)
-      message.value = 'MIDI 已断开，按键状态已清空'
+      message.value = tr('midiLab.midiDisconnectedKeyStatesCleared')
     }
   } catch {
     await connect(0)
-    message.value = '读取 MIDI 设备失败'
+    message.value = tr('midiLab.couldNotReadMidiDevices')
   }
 }
 let wall = Date.now()
@@ -72,7 +73,7 @@ async function poll() {
   if (closed) return
   if (Date.now() - wall > 2200 && selected.value) {
     await connect(0)
-    message.value = '设备已暂停，请重新选择键盘'
+    message.value = tr('midiLab.devicePausedSelectTheKeyboardAgain')
   }
   wall = Date.now()
   if (closed) return
@@ -96,7 +97,7 @@ async function poll() {
       }
     } catch {
       await connect(0)
-      message.value = '设备通信中断'
+      message.value = tr('midiLab.deviceConnectionLost')
     }
   }
   if (!closed) timer = window.setTimeout(poll, selected.value ? 35 : 600)
@@ -119,16 +120,20 @@ onBeforeUnmount(() => {
 <template>
   <section class="panel lesson" id="special">
     <div class="row">
-      <h2><PianoKeys />MIDI 同时按键</h2>
+      <h2><PianoKeys />{{ tr('midiLab.simultaneousMidiNotes') }}</h2>
       <select
         :value="selected"
-        aria-label="MIDI 输入设备"
+        :aria-label="tr('midiLab.midiInputDevice')"
         @change="connect(Number(($event.target as HTMLSelectElement).value))"
       >
-        <option :value="0">未连接</option>
-        <option v-for="[id, name] in sources" :value="id" :key="id">{{ name || '设备 ' + id }}</option>
+        <option :value="0">{{ tr('midiLab.disconnected') }}</option>
+        <option v-for="[id, name] in sources" :value="id" :key="id">
+          {{ name || tr('midiLab.device') + id }}
+        </option>
       </select>
-      <button class="link" @click="refresh"><RefreshCw :size="15" />刷新设备</button>
+      <button class="link" @click="refresh">
+        <RefreshCw :size="15" />{{ tr('midiLab.refreshDevices') }}
+      </button>
     </div>
     <p v-if="message">{{ message }}</p>
     <div class="sources">
@@ -137,18 +142,23 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <p role="status">
-      按下 {{ display(keys.down) }}　·　踏板{{ keys.pedal ? '踩下' : '松开' }}　·　延音
-      {{ display(result.sustained) }}
+      {{
+        tr('midiLab.heldPedalSustained', {
+          v0: display(keys.down),
+          v1: keys.pedal ? tr('midiLab.down') : tr('compositionHarmonica.release'),
+          v2: display(result.sustained),
+        })
+      }}
     </p>
     <div v-if="selected && keys.down.length" class="row">
       <b>{{
         result.passed
-          ? '全部按准'
-          : '漏按 ' +
+          ? tr('midiLab.allNotesCorrect')
+          : tr('midiLab.missed') +
             display(result.missing) +
-            ' · 多按 ' +
+            tr('midiLab.extra') +
             display(result.extra) +
-            (result.sustained.length ? ' · 请清除延音' : '')
+            (result.sustained.length ? tr('midiLab.clearSustainedNotes') : '')
       }}</b>
     </div>
   </section>

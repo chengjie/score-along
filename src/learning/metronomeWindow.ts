@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
@@ -49,7 +50,7 @@ export async function openStrip(
   action: (value: StripAction) => void,
   closed: () => void,
 ) {
-  if (!isTauri()) throw Error('请在 Mac 版置顶迷你条')
+  if (!isTauri()) throw Error(tr('metronomeWindow.useTheMacAppToPin'))
   let snapshot = initial
   let created = false
   let active = false
@@ -73,7 +74,7 @@ export async function openStrip(
   async function destroy() {
     try {
       await invoke('metronome_window', { open: false })
-      await waitFor(gone, '关闭迷你条超时')
+      await waitFor(gone, tr('metronomeWindow.theMiniBarTookTooLong'))
     } finally {
       release()
     }
@@ -110,7 +111,8 @@ export async function openStrip(
     )
     await invoke('metronome_window', { open: true })
     created = true
-    if (!(await waitFor(ready, '迷你条连接超时')) || ended) throw Error('迷你条未完整显示')
+    if (!(await waitFor(ready, tr('metronomeWindow.theMiniBarTookTooLong2'))) || ended)
+      throw Error(tr('metronomeWindow.theMiniBarDidnTFit'))
     active = true
     return { send, close }
   } catch (error) {

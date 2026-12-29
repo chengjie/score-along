@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref, computed, nextTick, defineAsyncComponent } from 'vue'
 import { FileOutput, Printer } from '@lucide/vue'
 import { isTauri, invoke } from '@tauri-apps/api/core'
@@ -21,7 +22,7 @@ async function download() {
   try {
     emit('message', await exportScore(props))
   } catch {
-    emit('message', '导出失败。')
+    emit('message', tr('scoreOutput.exportFailed'))
   }
 }
 const printLines = [true, true] as const
@@ -43,7 +44,7 @@ async function print() {
     if (isTauri()) await invoke('print_sheet')
     else window.print()
   } catch {
-    emit('message', '打印准备失败。')
+    emit('message', tr('scoreOutput.couldnTPrepareToPrint'))
   } finally {
     printing.value = false
   }
@@ -67,18 +68,20 @@ async function print() {
       />
     </div>
     <div v-if="pages.length > 1" class="output-lines">
-      <button :disabled="!line" @click="line--">上一行</button>
+      <button :disabled="!line" @click="line--">{{ tr('scoreOutput.previousLine') }}</button>
       <span>{{ line + 1 }} / {{ pages.length }}</span>
-      <button :disabled="line >= pages.length - 1" @click="line++">下一行</button>
+      <button :disabled="line >= pages.length - 1" @click="line++">
+        {{ tr('scoreOutput.nextLine') }}
+      </button>
     </div>
   </div>
   <button :disabled="disabled || !steps.length" @click="download">
-    <FileOutput :size="16" />导出 MusicXML
+    <FileOutput :size="16" />{{ tr('libraryActions.exportMusicxml') }}
   </button>
   <button :disabled="disabled || !steps.length || printing || pages.length > 100" @click="print">
-    <Printer :size="16" />打印谱面
+    <Printer :size="16" />{{ tr('scoreOutput.printScore') }}
   </button>
-  <p v-if="pages.length > 100">请先拆分为 100 行以内再打印。</p>
+  <p v-if="pages.length > 100">{{ tr('scoreOutput.splitTheScoreIntoSectionsOf') }}</p>
   <Teleport to="body"
     ><div v-if="printing" class="paperPrint">
       <h2>{{ title }}</h2>

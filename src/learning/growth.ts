@@ -1,3 +1,4 @@
+import { locale } from '../i18n'
 import { reviewKey } from './progress'
 import type { Event } from './path'
 import type { Sheet } from './scoreFiles'
@@ -93,9 +94,9 @@ export function periodSummary(
     .filter((e) => e.recent < 85 || (e.delta !== null && e.delta <= -10))
     .slice(0, 4)
   return [
-    start.toLocaleDateString() +
+    start.toLocaleDateString(locale.value) +
       ' 至 ' +
-      new Date(Math.min(now, +stop - 1)).toLocaleDateString() +
+      new Date(Math.min(now, +stop - 1)).toLocaleDateString(locale.value) +
       ' · ' +
       (month ? '月报' : '周报') +
       ' · 全部方向',

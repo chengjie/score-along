@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import type { PracticeRecordingState } from '../learning/usePracticeRecording'
 const props = defineProps<{
@@ -24,16 +25,29 @@ const preparing = computed(
 const number = computed(() =>
   props.first === props.last ? String(props.first) : props.first + '–' + props.last,
 )
-const target = computed(() => (props.phrase ? '第 ' + props.phrase + ' 句' : '选段'))
+const target = computed(() =>
+  props.phrase ? tr('phrasePractice.ordinal', { n: props.phrase }) : tr('composer.selection'),
+)
 const heading = computed(() => {
-  if (props.recording.pending) return '正在连接麦克风…'
-  if (props.preview) return '正在播放示范'
+  if (props.recording.pending) return tr('captureStudio.connectingMicrophone')
+  if (props.preview) return tr('phrasePractice.playingGuide')
   if (preparing.value)
-    return (props.phrase ? '' : '选段 · ') + '第 ' + number.value + ' / ' + props.total + ' 句'
+    return (
+      (props.phrase ? '' : tr('phrasePractice.selection')) +
+      tr('phrasePractice.ordinal', { n: number.value + ' / ' + props.total })
+    )
   if (props.stage === 'done')
-    return props.recording.partial ? '本次练习已结束' : target.value + '已练习 ' + props.count + ' 遍'
-  const pass = '第 ' + (props.lap + 1) + (props.count ? ' / ' + props.count : '') + ' 遍'
-  return (props.playing ? '跟练中' : '跟练已暂停') + ' · ' + pass
+    return props.recording.partial
+      ? tr('phrasePractice.sessionComplete')
+      : tr('phrasePractice.completed', { name: target.value, n: props.count })
+  const pass = tr('phrasePractice.currentPass', {
+    n: props.lap + 1 + (props.count ? ' / ' + props.count : ''),
+  })
+  return (
+    (props.playing ? tr('phrasePractice.playingAlong') : tr('phrasePractice.practicePaused')) +
+    ' · ' +
+    pass
+  )
 })
 const summary = computed(() => props.range + ' · ' + props.bpm + ' BPM')
 </script>
@@ -43,8 +57,10 @@ const summary = computed(() => props.range + ' · ' + props.bpm + ' BPM')
     <strong role="status" :class="preparing ? 'phrase-switch' : 'progress-text'">{{ heading }}</strong>
     <span class="practice-summary" :title="[summary, pace, plan].filter(Boolean).join(' · ')">
       <b>{{ summary }}</b>
-      <span v-if="recording.pending">请允许使用麦克风</span>
-      <span v-else-if="preview">示范约 {{ seconds }} 秒 · 示范不录音</span>
+      <span v-if="recording.pending">{{ tr('captureStudio.allowMicrophoneAccess') }}</span>
+      <span v-else-if="preview">{{
+        tr('phrasePractice.guideSRecordingOffDuringGuide', { v0: seconds })
+      }}</span>
       <span v-else>{{ pace ? pace + ' · ' : '' }}{{ plan }}</span>
     </span>
   </div>

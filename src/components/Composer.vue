@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, nextTick, watch } from 'vue'
 import {
   ArrowLeft,
@@ -50,7 +51,8 @@ import {
   pitchName,
   signature,
 } from '../learning/notation'
-import { isExtensionDash, readNumbers } from '../learning/editor'
+import { compositionTitle } from '../learning/compositionSource'
+import { beatLabel, isExtensionDash, readNumbers } from '../learning/editor'
 import type { ScoreRevision } from '../learning/scoreRevision'
 import type { Sheet } from '../learning/scoreFiles'
 import CompositionPaper from './CompositionPaper.vue'
@@ -70,7 +72,7 @@ const emit = defineEmits<{
 }>()
 const editor = useComposition(props.fresh, props.source, props.resumeId, props.start)
 const { draft, music, plan, fixed, move, edit, canSave, saving, failed, message, past, future } = editor
-const title = computed({ get: () => draft.value.name, set: editor.rename })
+const title = computed({ get: () => compositionTitle(draft.value), set: editor.rename })
 const staff = ref(true),
   numbers = ref(true),
   zoom = ref(100),
@@ -118,7 +120,7 @@ function toggleDot() {
 const cursor = computed(() => plan.value.first[music.value.cursor])
 const currentStep = computed(() => plan.value.steps[cursor.value])
 const fifths = computed(() => currentStep.value?.fifths ?? keyFor(music.value.root))
-const name = (m: number | null) => (m === null ? '休止' : pitchName(m, fifths.value))
+const name = (m: number | null) => (m === null ? tr('common.rest') : pitchName(m, fifths.value))
 const lastSelected = computed(() =>
   music.value.selected ? plan.value.first[(music.value.end ?? music.value.cursor) + 1] - 1 : undefined,
 )
@@ -130,7 +132,9 @@ const spanLabel = computed(() => {
   if (!span) return ''
   const a = plan.value.steps[span.left].bar
   const b = plan.value.steps[span.right].bar
-  return '第 ' + a + (a === b ? '' : '–' + b) + ' 小节 · ' + beatText(beatsOf(fragment.value)) + ' 拍'
+  const bars =
+    a === b ? tr('recorder.bar', { v0: a }) : tr('scorePractice.measureRange', { v0: a, v1: b })
+  return bars + ' · ' + beatLabel(beatText(beatsOf(fragment.value)))
 })
 const loop = ref(false)
 const marked = computed(() => hasHarmony(editor.notes.value))
@@ -185,7 +189,8 @@ const currentBeat = computed(() => {
   const { steps } = plan.value
   if (fixed.value) {
     const step = steps[index.value >= 0 ? index.value : cursor.value]
-    if (step) return '第 ' + step.bar + ' 小节 · 第 ' + beatText(1 + step.offset / step.unit) + ' 拍'
+    if (step)
+      return tr('scorePractice.barBeat', { v0: step.bar, v1: beatText(1 + step.offset / step.unit) })
   }
   const last = steps.at(-1)
   const time =
@@ -194,13 +199,10 @@ const currentBeat = computed(() => {
         ? index.value
         : ((harmonyLayer.value ? harmonyIndex.value : undefined) ?? cursor.value)
     ]?.start ?? (last ? last.start + last.length : 0) + music.value.gap
-  return (
-    '第 ' +
-    (Math.floor(time / music.value.beats) + 1) +
-    ' 小节 · 第 ' +
-    beatText((time % music.value.beats) + 1) +
-    ' 拍'
-  )
+  return tr('scorePractice.barBeat', {
+    v0: Math.floor(time / music.value.beats) + 1,
+    v1: beatText((time % music.value.beats) + 1),
+  })
 })
 const target = computed(() =>
   index.value >= 0
@@ -221,14 +223,18 @@ function toggleHarmonyLayer() {
   harmonyLayer.value = !harmonyLayer.value
   message.value = ''
   if (!fixed.value && harmonyLayer.value && !marked.value && !selected.value) {
-    message.value = music.value.notes.length ? '选中一个音或休止符来添加和弦' : '先写一个音或休止符'
+    message.value = music.value.notes.length
+      ? tr('composer.selectANoteOrRestTo')
+      : tr('composer.enterANoteOrRestFirst')
   }
 }
 function openHarmony(i?: number) {
   if (saving.value) return
   if (i === undefined || !plan.value.steps[i]) {
     message.value =
-      cursor.value >= plan.value.steps.length ? '先写一个音或休止符' : '请先选中一个音或休止符'
+      cursor.value >= plan.value.steps.length
+        ? tr('composer.enterANoteOrRestFirst')
+        : tr('composer.selectANoteOrRestFirst')
     return
   }
   prepareLeave()
@@ -262,7 +268,7 @@ function toggleHarmony() {
   harmonyEnabled.value = !harmonyEnabled.value
   message.value = ''
   if (harmonyEnabled.value && !plan.value.steps.some((s) => harmonyCandidate(s.harmony)))
-    message.value = '现有和弦可保留，暂不支持试配。'
+    message.value = tr('composer.youCanKeepThisChordBut')
 }
 function finishInput(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return
@@ -359,9 +365,9 @@ function setMeter(beats: number) {
   const tail = plan.value.steps.at(-1)!
   const bars = Math.ceil((tail.start + tail.length) / beats)
   prompt.value = {
-    title: '更改拍号',
-    text: '按 ' + beats + '/4 重新排为 ' + bars + ' 小节。保留各音时值，跨小节长音自动添加延音线。',
-    label: '确认重排',
+    title: tr('composer.changeTimeSignature'),
+    text: tr('composer.rebarPrompt', { v0: beats, v1: bars }),
+    label: tr('composer.confirmRebarring'),
     run,
   }
 }
@@ -395,7 +401,7 @@ function selectRange(left: number, right: number) {
   const range = wholeRange(music.value.notes, origins[left], origins[right])
   move(range.first, true, 0, range.last)
   if (first[range.first] !== left || first[range.last + 1] - 1 !== right)
-    message.value = '已扩选以保留完整连音'
+    message.value = tr('composer.selectionExpandedToIncludeTheFull')
 }
 function changePhrase(kind: 'repeat' | 'delete' | 'tie') {
   prepareLeave()
@@ -439,7 +445,7 @@ function write(note: Note) {
   const old = selected.value
   if (phrase.value) return
   if (!old && cutsGroup(m.notes, m.cursor)) {
-    message.value = '请在完整连音组之前或之后插入。'
+    message.value = tr('composer.insertBeforeOrAfterTheFull')
     return
   }
   if (
@@ -450,19 +456,19 @@ function write(note: Note) {
       (old.midi !== note.midi &&
         (old.chord?.includes(note.midi ?? -1) || (note.midi === null && old.chord?.length))))
   ) {
-    message.value = '为保留连音或附加音，请选择整组修改。'
+    message.value = tr('composer.selectTheFullGroupToPreserve')
     return
   }
   const commit = () => {
     clearCandidate()
     if (edit(writeNote(music.value, note)) && old?.fingering && old.midi !== note.midi)
-      message.value = '已移除原音指法。'
+      message.value = tr('composer.originalFingeringRemoved')
   }
   if (music.value.gap) {
     prompt.value = {
-      title: '中间有空拍',
-      text: '在这个位置写入，会先补 ' + beatText(music.value.gap) + ' 拍休止。取消后可点谱尾继续写。',
-      label: '补休止并写入',
+      title: tr('composer.gapInTheScore'),
+      text: tr('composer.fillGap', { v0: beatLabel(beatText(music.value.gap)) }),
+      label: tr('composer.addRestsAndInsert'),
       run: commit,
     }
   } else commit()
@@ -481,7 +487,7 @@ function staffPitch(midi: number, i: number, gap = 0) {
 }
 function applyCandidate() {
   if (candidate.value === undefined) {
-    if (!writing.value && !phrase.value) message.value = '先试一个音'
+    if (!writing.value && !phrase.value) message.value = tr('composer.tryANoteFirst')
     return
   }
   if (selected.value?.midi === candidate.value) return
@@ -493,9 +499,9 @@ function rest() {
   if (old) {
     if (old.midi === null) return
     prompt.value = {
-      title: '改为休止符',
-      text: '保留这个音原来的 ' + old.length + ' 拍。',
-      label: '改为休止',
+      title: tr('composer.convertToRest'),
+      text: tr('composer.keepDuration', { v0: beatLabel(old.length) }),
+      label: tr('composer.makeRest'),
       run: () => write({ midi: null, length: old.length }),
     }
   } else write({ midi: null, length: length.value })
@@ -509,15 +515,17 @@ function setDuration(n: number, dot = false) {
 function addBeat() {
   if (playing.value) return
   if (candidate.value !== undefined) {
-    message.value = '请先确认试音或按 Esc 取消，再加增时线。'
+    message.value = tr('composer.confirmTheNoteOrPressEsc')
     return
   }
   try {
     const { result, index } = extendNote(music.value)
     stop()
     if (edit(result))
-      message.value =
-        '第 ' + (index + 1) + ' 个音已延长至 ' + beatText(result.notes[index].length) + ' 拍'
+      message.value = tr('composer.extendedNote', {
+        v0: index + 1,
+        v1: beatText(result.notes[index].length),
+      })
   } catch (e) {
     message.value = (e as Error).message
   }
@@ -536,7 +544,7 @@ function degree(n: number) {
   const base = 12 * (octave + 1) + (key === -7 ? -1 : (key * 7 + 120) % 12)
   const midi = base + 12 * numbered(step, octave).oct + [0, 2, 4, 5, 7, 9, 11][n - 1]
   if (midi < 0 || midi > 127) {
-    message.value = '音高超出范围。'
+    message.value = tr('composer.pitchOutOfRange')
     return
   }
   if (midi !== step.midi) write({ midi, length: selected.value.length })
@@ -553,7 +561,7 @@ function shift(delta: number) {
   if (old?.midi == null) return
   const midi = old.midi + delta
   if (midi < 0 || midi > 127) {
-    message.value = '音高超出范围。'
+    message.value = tr('composer.pitchOutOfRange')
     return
   }
   write({ ...old, midi })
@@ -561,13 +569,13 @@ function shift(delta: number) {
 }
 function remove() {
   if (fixed.value) {
-    message.value = '此谱保留原小节，可把音符改为休止符。'
+    message.value = tr('composer.thisScoreRetainsItsOriginalBars')
     return
   }
   const m = music.value
   const at = m.selected ? m.cursor : m.cursor - 1
   if (!phrase.value && !m.gap && at >= 0 && (cutsGroup(m.notes, at) || cutsGroup(m.notes, at + 1))) {
-    message.value = '请选中完整连音组后删除。'
+    message.value = tr('composer.selectTheFullTiedGroupBefore')
     return
   }
   if (at < 0 && !m.gap) return
@@ -575,16 +583,18 @@ function remove() {
   const run = () => (phrase.value ? changePhrase('delete') : edit(eraseNote(m)))
   if (!m.gap && hasHarmony(m.notes.slice(at, (m.end ?? at) + 1))) {
     prompt.value = {
-      title: phrase.value ? '删除选段' : '删除音符',
-      text: '附在此处的和弦标记也会删除。可通过撤销恢复。',
-      label: '确认删除',
+      title: phrase.value ? tr('composer.deleteSelection') : tr('composer.deleteNote'),
+      text: tr('composer.chordSymbolsHereWillAlsoBe'),
+      label: tr('captureStudio.confirmDeletion'),
       run,
     }
   } else run()
 }
 function multiple() {
   clearCandidate()
-  message.value = writing.value ? '请松键后再写下一个音。' : '请单独弹一个音，再按回车写入。'
+  message.value = writing.value
+    ? tr('composer.releaseTheKeyBeforeEnteringAnother')
+    : tr('composer.playOneNoteAtATime')
 }
 function library(practice = false, copy = false) {
   if (!canSave.value || saving.value) return
@@ -700,46 +710,54 @@ defineExpose({
 })
 </script>
 <template>
-  <section class="composer" aria-label="曲谱编辑器" :aria-busy="saving" :inert="saving">
+  <section class="composer" :aria-label="tr('navigation.editor')" :aria-busy="saving" :inert="saving">
     <div class="compose-head" data-tauri-drag-region="deep">
       <slot />
-      <button class="back" @click="emit('back')" :aria-label="fromPractice ? '返回练习' : '返回上一页'">
+      <button
+        class="back"
+        @click="emit('back')"
+        :aria-label="fromPractice ? tr('composer.backToPractice') : tr('composer.backToPreviousPage')"
+      >
         <ArrowLeft :size="15" />
-        <h1 tabindex="-1">{{ fromPractice ? '返回练习' : '返回' }}</h1>
+        <h1 tabindex="-1">{{ fromPractice ? tr('composer.backToPractice') : tr('common.back') }}</h1>
       </button>
       <input
         class="title"
-        aria-label="作品名称"
+        :aria-label="tr('composer.title')"
         maxlength="90"
         v-model="title"
-        placeholder="未命名"
+        :placeholder="tr('composer.untitled')"
         @keydown.enter="finishInput"
       />
       <button
         class="icon edit-introduction"
-        aria-label="编辑介绍"
-        title="编辑曲谱介绍"
+        :aria-label="tr('composer.editDescription')"
+        :title="tr('composer.editScoreDescription')"
         aria-haspopup="dialog"
         @click="
           prepareLeave();
           files?.introduce()
         "
       >
-        <NotebookPen :size="16" /><span>介绍</span>
+        <NotebookPen :size="16" /><span>{{ tr('composer.description') }}</span>
       </button>
       <button v-if="failed" class="error" @click="editor.persist">
-        <CircleAlert :size="14" />草稿未保存 · 重试
+        <CircleAlert :size="14" />{{ tr('composer.draftUnsavedRetry') }}
       </button>
       <span v-else class="state"
         ><CircleCheck v-if="draft.clean || draft.modified" :size="14" />{{
-          draft.clean ? '曲谱已保存' : draft.modified ? '草稿已自动保存' : '新建曲谱'
+          draft.clean
+            ? tr('composer.scoreSaved')
+            : draft.modified
+              ? tr('composer.draftAutosaved')
+              : tr('common.newScore')
         }}</span
       >
       <div class="end tools-row">
         <button
           class="icon"
-          aria-label="撤销"
-          title="撤销 ⌘Z"
+          :aria-label="tr('composer.undo')"
+          :title="tr('composer.undoZ')"
           :disabled="!past.length"
           @click="history()"
         >
@@ -747,8 +765,8 @@ defineExpose({
         </button>
         <button
           class="icon"
-          aria-label="重做"
-          title="重做 ⇧⌘Z"
+          :aria-label="tr('composer.redo')"
+          :title="tr('composer.redoZ')"
           :disabled="!future.length"
           @click="history(true)"
         >
@@ -756,10 +774,12 @@ defineExpose({
         </button>
         <i />
         <button class="box store" :disabled="!canSave" @click="library()">
-          <Library :size="15" />保存
+          <Library :size="15" />{{ tr('common.save') }}
         </button>
         <button class="action" :disabled="!canSave" @click="library(true)">
-          <Play :size="15" />{{ fromPractice ? '保存并返回练习' : '练习' }}
+          <Play :size="15" />{{
+            fromPractice ? tr('composer.saveAndReturnToPractice') : tr('composer.practice')
+          }}
         </button>
         <button
           v-if="fromPractice"
@@ -767,24 +787,24 @@ defineExpose({
           :disabled="!canSave || failed"
           @click="library(false, true)"
         >
-          另存副本
+          {{ tr('composer.saveACopy') }}
         </button>
         <button
           v-else
           class="box"
-          aria-label="我的草稿"
-          title="我的草稿与新建曲谱"
+          :aria-label="tr('composer.myDrafts')"
+          :title="tr('composer.myDraftsAndNewScores')"
           @click="
             prepareLeave();
             files?.browse()
           "
         >
-          <FolderOpen :size="16" />草稿<ChevronDown :size="12" />
+          <FolderOpen :size="16" />{{ tr('common.drafts') }}<ChevronDown :size="12" />
         </button>
         <button
           class="icon"
-          aria-label="更多操作"
-          title="导入曲谱、识别五线谱、整曲移调、导出与打印"
+          :aria-label="tr('common.moreActions')"
+          :title="tr('composer.importScanStaffNotationTransposeThe')"
           @click="actions?.open('更多操作')"
         >
           <Ellipsis :size="18" />
@@ -793,10 +813,10 @@ defineExpose({
     </div>
     <div class="tools-row display" @mousedown="focusControls">
       <button class="box" :aria-pressed="staff" :disabled="!numbers" @click="staff = !staff">
-        <Check v-if="staff" :size="14" />五线谱
+        <Check v-if="staff" :size="14" />{{ tr('common.staff') }}
       </button>
       <button class="box" :aria-pressed="numbers" :disabled="!staff" @click="numbers = !numbers">
-        <Check v-if="numbers" :size="14" />简谱
+        <Check v-if="numbers" :size="14" />{{ tr('common.numbered') }}
       </button>
       <button
         v-if="!fixed || marked"
@@ -804,46 +824,46 @@ defineExpose({
         :aria-pressed="harmonyLayer"
         @click="toggleHarmonyLayer"
       >
-        <Check v-if="harmonyLayer" :size="14" />和弦
+        <Check v-if="harmonyLayer" :size="14" />{{ tr('composer.chords') }}
       </button>
       <button
         v-if="harmonyLayer && !fixed"
         class="box"
-        aria-label="设置和弦"
+        :aria-label="tr('composer.setChord')"
         aria-haspopup="dialog"
         @click="openHarmony(harmonyIndex)"
       >
-        <template v-if="harmonyIndex !== undefined && plan.steps[harmonyIndex]?.harmony"
-          >编辑和弦</template
-        >
-        <template v-else>添加和弦</template>
+        <template v-if="harmonyIndex !== undefined && plan.steps[harmonyIndex]?.harmony">{{
+          tr('composer.editChord')
+        }}</template>
+        <template v-else>{{ tr('composer.addChord') }}</template>
       </button>
       <i />
-      <span v-if="fixed" class="meter-note" title="保留原谱的拍号、调号和小节线"
-        >保留原小节 · 可改音高和时值</span
-      >
+      <span v-if="fixed" class="meter-note" :title="tr('composer.keepTheOriginalTimeSignatureKey')">{{
+        tr('composer.originalBarsEditPitchAndDuration')
+      }}</span>
       <button
         v-if="!fixed"
         class="box"
-        :title="draft.raw ? '继续编辑未插入的简谱' : undefined"
+        :title="draft.raw ? tr('composer.resumePendingNumberedNotation') : undefined"
         @click="actions?.open('输入简谱')"
       >
-        输入简谱<i v-if="draft.raw" class="pending" />
+        {{ tr('composer.enterNumberedNotation') }}<i v-if="draft.raw" class="pending" />
       </button>
       <button
         v-if="!fixed"
         class="box"
         aria-haspopup="dialog"
-        title="单音、歌词、表情、和弦附加音与声部"
+        :title="tr('composer.notesLyricsExpressionExtraChordTones')"
         @click="
           prepareLeave();
           advanced?.open()
         "
       >
-        高级编辑
+        {{ tr('composer.advancedEditing') }}
       </button>
       <button v-if="!fixed && actions?.hasCopy" class="box" @click="actions?.paste()">
-        <ClipboardPaste :size="14" />粘贴
+        <ClipboardPaste :size="14" />{{ tr('composer.paste') }}
       </button>
       <span class="end"></span>
       <span v-if="fixed && currentStep"
@@ -851,20 +871,28 @@ defineExpose({
       >
       <label v-if="!fixed" class="box"
         >1 =
-        <select aria-label="简谱主音" :value="music.root" @change="numberInput($event, 'root')">
+        <select
+          :aria-label="tr('composer.tonic')"
+          :value="music.root"
+          @change="numberInput($event, 'root')"
+        >
           <option v-for="i in 12" :key="i" :value="i + 59">{{ signature[7 + keyFor(i + 59)] }}</option>
         </select>
       </label>
       <label v-if="!fixed" class="box"
-        ><select aria-label="拍号" :value="music.beats" @change="numberInput($event, 'beats')">
+        ><select
+          :aria-label="tr('composer.timeSignature')"
+          :value="music.beats"
+          @change="numberInput($event, 'beats')"
+        >
           <option v-for="v in [2, 3, 4, 5, 6]" :key="v" :value="v">{{ v }}/4</option>
         </select></label
       >
       <div class="box scale">
-        <button aria-label="缩小谱面" :disabled="zoom <= 80" @click="zoom -= 10">
+        <button :aria-label="tr('composer.zoomOut')" :disabled="zoom <= 80" @click="zoom -= 10">
           <Minus :size="14" /></button
-        ><button @click="zoom = 100" title="恢复谱面大小">{{ zoom }}%</button
-        ><button aria-label="放大谱面" :disabled="zoom >= 160" @click="zoom += 10">
+        ><button @click="zoom = 100" :title="tr('composer.resetZoom')">{{ zoom }}%</button
+        ><button :aria-label="tr('composer.zoomIn')" :disabled="zoom >= 160" @click="zoom += 10">
           <Plus :size="14" />
         </button>
       </div>
@@ -898,13 +926,19 @@ defineExpose({
     <div class="tools-row listen panel-box" @mousedown="focusControls">
       <button class="action" :disabled="!plan.steps.length" @click="audition()">
         <component :is="playing ? Pause : Play" :size="16" />{{
-          playing ? '暂停' : paused ? '继续' : phrase ? '试听选段' : '试听'
+          playing
+            ? tr('common.pause')
+            : paused
+              ? tr('composer.resume')
+              : phrase
+                ? tr('composer.previewSelection')
+                : tr('common.preview')
         }}
       </button>
-      <label class="box play-options" title="选择试听范围">
+      <label class="box play-options" :title="tr('composer.choosePreviewRange')">
         <ChevronDown :size="14" />
         <select
-          aria-label="试听范围"
+          :aria-label="tr('composer.previewRange')"
           :disabled="!plan.steps.length"
           @change="
             (e) => {
@@ -915,22 +949,29 @@ defineExpose({
             }
           "
         >
-          <option value="" disabled selected>试听范围</option>
-          <option value="from" :disabled="cursor >= plan.steps.length">从当前音听</option>
-          <option value="all">听全曲</option>
+          <option value="" disabled selected>{{ tr('composer.previewRange') }}</option>
+          <option value="from" :disabled="cursor >= plan.steps.length">
+            {{ tr('composer.fromCurrentNote') }}
+          </option>
+          <option value="all">{{ tr('composer.entirePiece') }}</option>
         </select>
       </label>
-      <button class="box" aria-label="停止试听" :disabled="!playing && !paused" @click="stop">
+      <button
+        class="box"
+        :aria-label="tr('composer.stopPreview')"
+        :disabled="!playing && !paused"
+        @click="stop"
+      >
         <Square :size="13" fill="currentColor" />
       </button>
       <button
         class="box"
-        aria-label="循环"
+        :aria-label="tr('composer.loop')"
         :aria-pressed="loop"
         :disabled="!plan.steps.length"
         @click="loop = !loop"
       >
-        <Repeat2 :size="16" />循环
+        <Repeat2 :size="16" />{{ tr('composer.loop') }}
       </button>
       <i />
       <label class="box bpm"
@@ -938,25 +979,30 @@ defineExpose({
           type="number"
           min="30"
           max="200"
-          aria-label="创作速度"
+          :aria-label="tr('composer.editorTempo')"
           :value="music.bpm"
           @change="numberInput($event, 'bpm')"
           @keydown.enter="finishInput"
         />
         BPM</label
       >
-      <button class="box" aria-label="创作节拍器" :aria-pressed="audible" @click="audible = !audible">
-        <Metronome :size="16" />节拍器
+      <button
+        class="box"
+        :aria-label="tr('composer.editorMetronome')"
+        :aria-pressed="audible"
+        @click="audible = !audible"
+      >
+        <Metronome :size="16" />{{ tr('common.metronome') }}
       </button>
       <template v-if="marked">
         <button
           class="box"
-          aria-label="随谱试听和声"
-          title="随谱试听和声"
+          :aria-label="tr('composer.playHarmonyWithTheScore')"
+          :title="tr('composer.playHarmonyWithTheScore')"
           :aria-pressed="harmonyEnabled"
           @click="toggleHarmony"
         >
-          <AudioLines :size="16" />和声
+          <AudioLines :size="16" />{{ tr('composer.harmony') }}
         </button>
         <input
           v-if="harmonyEnabled"
@@ -965,63 +1011,80 @@ defineExpose({
           max="100"
           v-model.number="harmonyVolume"
           class="harmony-volume"
-          aria-label="和声音量"
+          :aria-label="tr('composer.harmonyVolume')"
           :aria-valuetext="harmonyVolume + '%'"
-          :title="'和声音量 ' + harmonyVolume + '%'"
+          :title="tr('composer.harmonyVolume2') + harmonyVolume + '%'"
         />
       </template>
       <span class="feedback" role="status" :title="message || editor.legacyWarning.value">{{
         message ||
         editor.legacyWarning.value ||
         (playing
-          ? (loop ? '循环 · ' : '') +
+          ? (loop ? tr('composer.loop2') : '') +
             (listenMode === 'all'
-              ? '全曲'
+              ? tr('common.entirePiece')
               : listenMode === 'from'
-                ? '从当前音听'
+                ? tr('composer.fromCurrentNote')
                 : phrase
-                  ? '选段'
-                  : '正在试听')
+                  ? tr('composer.selection')
+                  : tr('composer.previewing'))
           : paused
-            ? '已暂停'
+            ? tr('composer.paused')
             : !music.notes.length
-              ? '先弹一个音，按回车写下来'
+              ? tr('composer.playANoteThenPressEnter')
               : music.gap
-                ? '待补 ' + music.gap + ' 拍休止'
+                ? tr('composer.restRequired', { v0: beatLabel(music.gap) })
                 : !canSave
-                  ? '写入一个旋律音后就能开始练习'
+                  ? tr('composer.enterAMelodyNoteToStart')
                   : '')
       }}</span>
-      <strong class="end" aria-label="谱面位置">{{ currentBeat }}</strong>
+      <strong class="end" :aria-label="tr('composer.scorePosition')">{{ currentBeat }}</strong>
     </div>
     <div class="panel-box input-panel">
       <div class="tools-row inputbar" @mousedown="focusControls">
         <template v-if="phrase">
           <strong>{{ spanLabel }}</strong><i />
-          <span v-if="fixed">可循环试听，点选单音修改</span>
+          <span v-if="fixed">{{ tr('composer.loopThePreviewOrSelectA') }}</span>
           <template v-else>
-            <button class="action" @click="changePhrase('repeat')">重复一次</button>
-            <button class="box" @click="actions?.copy()"><Copy :size="14" />复制</button>
-            <button class="box" @click="actions?.open('选段移调')">选段移调</button>
-            <button class="box" v-if="canTie(fragment)" @click="changePhrase('tie')">连为长音</button>
-            <button class="box" @click="setMode(true)">在选段后写入</button>
-            <button class="box end" aria-label="删除选段" @click="remove"><Trash2 :size="15" /></button>
+            <button class="action" @click="changePhrase('repeat')">
+              {{ tr('composer.repeatOnce') }}
+            </button>
+            <button class="box" @click="actions?.copy()">
+              <Copy :size="14" />{{ tr('composer.copy') }}
+            </button>
+            <button class="box" @click="actions?.open('选段移调')">
+              {{ tr('composer.transposeSelection') }}
+            </button>
+            <button class="box" v-if="canTie(fragment)" @click="changePhrase('tie')">
+              {{ tr('composer.tieNotes') }}
+            </button>
+            <button class="box" @click="setMode(true)">
+              {{ tr('composer.insertAfterSelection') }}
+            </button>
+            <button class="box end" :aria-label="tr('composer.deleteSelection')" @click="remove">
+              <Trash2 :size="15" />
+            </button>
           </template>
         </template>
         <template v-else>
           <div v-if="!fixed" class="modes">
-            <button :aria-pressed="!writing" @click="setMode(false)">试弹</button>
-            <button :aria-pressed="writing" @click="setMode(true)"><PenLine :size="14" />写入</button>
+            <button :aria-pressed="!writing" @click="setMode(false)">{{ tr('composer.try') }}</button>
+            <button :aria-pressed="writing" @click="setMode(true)">
+              <PenLine :size="14" />{{ tr('composer.insert') }}
+            </button>
           </div>
           <i v-if="!fixed" />
           <template v-if="selected">
             <strong
-              >已选 <span class="revision-pitch">{{ currentStep?.name ?? name(selected.midi) }}</span> ·
-              {{ beatText(selected.length) }} 拍</strong
+              >{{ tr('composer.selected') }}
+              <span class="revision-pitch">{{
+                selected.midi === null ? tr('common.rest') : (currentStep?.name ?? name(selected.midi))
+              }}</span>
+              · {{ beatLabel(beatText(selected.length)) }}</strong
             >
             <button
               class="box"
-              aria-label="降低半音"
+              :aria-label="tr('composer.lowerASemitone')"
               :disabled="selected.midi === null"
               @click="shift(-1)"
             >
@@ -1029,7 +1092,7 @@ defineExpose({
             </button>
             <button
               class="box"
-              aria-label="升高半音"
+              :aria-label="tr('composer.raiseASemitone')"
               :disabled="selected.midi === null"
               @click="shift(1)"
             >
@@ -1045,7 +1108,7 @@ defineExpose({
               :aria-pressed="selected ? selected.length === v : base === v"
               @click="setDuration(v)"
             >
-              {{ v === 0.25 ? '¼' : v === 0.5 ? '½' : v }} 拍
+              {{ beatLabel(v === 0.25 ? '¼' : v === 0.5 ? '½' : v) }}
             </button>
             <button
               class="box"
@@ -1057,38 +1120,50 @@ defineExpose({
               "
               @click="toggleDot"
             >
-              · 附点
+              {{ tr('composer.dotted') }}
             </button>
             <button
               class="box"
-              aria-label="增时线"
-              :title="piano?.mapped ? '增时线 · 延长一拍' : '增时线 · 延长一拍（-）'"
+              :aria-label="tr('composer.extensionLine')"
+              :title="
+                piano?.mapped
+                  ? tr('composer.extensionLineAddOneBeat')
+                  : tr('composer.extensionLineAddOneBeat2')
+              "
               :aria-keyshortcuts="piano?.mapped ? undefined : '-'"
               :disabled="
                 playing || candidate !== undefined || !!music.gap || (!music.selected && !music.cursor)
               "
               @click="addBeat"
             >
-              <Minus :size="14" />增时
+              <Minus :size="14" />{{ tr('composer.extend') }}
             </button>
             <button class="box" :disabled="!!selected?.chord?.length" @click="rest">
-              {{ selected ? '改为休止' : '休止' }}
+              {{ selected ? tr('composer.makeRest') : tr('common.rest') }}
             </button>
           </template>
           <template v-if="candidate !== undefined">
             <strong class="end"
-              >{{ candidate === selected?.midi ? '音高相同' : harmonicaShift ? '谱面' : '试音' }}
+              >{{
+                candidate === selected?.midi
+                  ? tr('composer.samePitch')
+                  : harmonicaShift
+                    ? tr('composer.score')
+                    : tr('composer.tryNote')
+              }}
               {{ name(candidate) }}</strong
             >
             <button class="action" :disabled="candidate === selected?.midi" @click="applyCandidate">
-              {{ selected ? '替换此音' : '写入此音' }}
+              {{ selected ? tr('composer.replaceNote') : tr('composer.insertNote') }}
             </button>
           </template>
           <template v-else-if="selected && !fixed"
-            ><button class="box end" aria-label="删除音符" @click="remove"><Trash2 :size="15" /></button
+            ><button class="box end" :aria-label="tr('composer.deleteNote')" @click="remove">
+              <Trash2 :size="15" /></button
           ></template>
           <small v-else class="end"
-            >{{ piano?.mapped ? '乐器键位' : '简谱键位' }} · {{ length }} 拍</small
+            >{{ piano?.mapped ? tr('composer.instrumentKeys') : tr('composer.numberKeys') }} ·
+            {{ beatLabel(length) }}</small
           >
         </template>
       </div>
@@ -1168,16 +1243,16 @@ defineExpose({
     <LeaveDialog
       v-if="pendingLeave"
       :key="Number(confirmLoss)"
-      :title="confirmLoss ? '确认放弃未保存的更改？' : undefined"
+      :title="confirmLoss ? tr('composer.discardUnsavedChanges') : undefined"
       :warning="
         confirmLoss
-          ? '将丢失上次成功保存后的更改。已入库的作品不受影响。'
+          ? tr('composer.changesSinceTheLastSuccessfulSave')
           : retryFailed
-            ? '仍无法保存。请检查可用空间，或留在此页，从更多操作导出 MusicXML。'
-            : '草稿未保存，内容仍在。可重试后继续，或留在此页导出 MusicXML。'
+            ? tr('composer.stillUnableToSaveCheckAvailable')
+            : tr('composer.draftUnsavedYourWorkIsStill')
       "
-      :alternative="confirmLoss ? undefined : '重试'"
-      :discard-label="confirmLoss ? '确认放弃' : '放弃未保存更改'"
+      :alternative="confirmLoss ? undefined : tr('common.retry')"
+      :discard-label="confirmLoss ? tr('composer.discard') : tr('composer.discardUnsavedChanges2')"
       @stay="stay"
       @alternative="continueLeave(false)"
       @discard="continueLeave(true)"
@@ -1196,6 +1271,7 @@ defineExpose({
 <style scoped>
 .composer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   gap: 8px;
   height: 100%;
@@ -1213,6 +1289,12 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 7px;
+}
+.compose-head,
+.display,
+.inputbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .compose-head {
   min-height: 53px;
@@ -1439,6 +1521,18 @@ defineExpose({
   overflow: hidden;
 }
 @media (max-width: 1160px) {
+  .composer:lang(en) .edit-introduction span,
+  .composer:lang(en) .inputbar small,
+  .composer:lang(en) .state {
+    display: none;
+  }
+  .composer:lang(en) .listen {
+    gap: 4px;
+  }
+  .composer:lang(en) .listen .box,
+  .composer:lang(en) .listen .action {
+    padding: 0 6px;
+  }
   .display {
     gap: 4px;
   }

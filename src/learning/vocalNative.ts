@@ -1,8 +1,17 @@
+import { tr } from '../i18n'
+import { nativeError, nativeMessage } from '../i18n/native'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { type VocalNote, vocalSeconds } from './vocalImport'
 import { refineNotes } from './vocalRefine'
 
-export type Capabilities = { mdx: boolean; game: boolean; full: boolean; tiny: boolean; reason: string }
+export type Capabilities = {
+  mdx: boolean
+  game: boolean
+  full: boolean
+  tiny: boolean
+  reason: string
+  preview?: boolean
+}
 const absent = (reason: string): Capabilities => ({
   mdx: false,
   game: false,
@@ -11,11 +20,12 @@ const absent = (reason: string): Capabilities => ({
   reason,
 })
 export async function vocalCapabilities(): Promise<Capabilities> {
-  if (!isTauri()) return absent('浏览器预览使用轻量分析')
+  if (!isTauri()) return { ...absent(tr('vocalNative.browserPreviewUsesBasicAnalysis')), preview: true }
   try {
-    return await invoke<Capabilities>('vocal_capabilities')
-  } catch {
-    return absent('未能检查本机模型')
+    const caps = await invoke<Capabilities>('vocal_capabilities')
+    return { ...caps, reason: nativeMessage(caps.reason) }
+  } catch (e) {
+    return absent(nativeMessage(e, tr('vocalNative.couldnTCheckLocalModels')))
   }
 }
 type Result = {
@@ -85,7 +95,7 @@ export async function analyzeVocal(
     !source.length ||
     source.length > 44100 * vocalSeconds
   )
-    throw Error('分析需要 44.1 kHz 单声道或立体声输入。')
+    throw Error(tr('vocalNative.analysisRequiresMonoOrStereoAudio'))
   const id = crypto.randomUUID()
   const stop = () => invoke('vocal_cancel', { id }).catch(() => {})
   let polling = false
@@ -93,7 +103,7 @@ export async function analyzeVocal(
   const left = source.getChannelData(0),
     right = source.numberOfChannels === 2 ? source.getChannelData(1) : left
   try {
-    progress(0, '准备本地分析')
+    progress(0, tr('vocalNative.preparingLocalAnalysis'))
     await invoke('vocal_begin', { id, mode, frames: source.length })
     signal.addEventListener('abort', stop, { once: true })
     const chunk = 131072
@@ -109,7 +119,7 @@ export async function analyzeVocal(
         headers: { 'x-vocal-id': id, 'x-vocal-offset': String(pos) },
       })
       signal.throwIfAborted()
-      progress((0.08 * (pos + count)) / left.length, '准备本地分析')
+      progress((0.08 * (pos + count)) / left.length, tr('vocalNative.preparingLocalAnalysis'))
     }
     signal.throwIfAborted()
     timer = setInterval(async () => {
@@ -117,7 +127,8 @@ export async function analyzeVocal(
       polling = true
       try {
         const [fraction, stage] = await invoke<[number, string]>('vocal_progress', { id })
-        if (!signal.aborted && timer !== undefined) progress(0.08 + 0.86 * fraction, stage)
+        if (!signal.aborted && timer !== undefined)
+          progress(0.08 + 0.86 * fraction, nativeMessage(stage))
       } catch {
         /* Completion and cancellation can race a status request. */
       } finally {
@@ -128,7 +139,7 @@ export async function analyzeVocal(
     clearInterval(timer)
     timer = undefined
     signal.throwIfAborted()
-    progress(0.94, '核对音符')
+    progress(0.94, tr('vocalNative.checkingNotes'))
     // With partial failures, even a piece that returned zero notes may
     // have heard a real rest. Restrict fallback to the failed pieces.
     const partial = result.failed?.length && result.track.length
@@ -139,10 +150,11 @@ export async function analyzeVocal(
     if (partial && result.failed) {
       notes = recoverPieces(notes, refineNotes([], result.track, source.duration, a4), result.failed)
     }
-    if (!notes.length) throw Error('增强分析未检出稳定旋律。')
+    if (!notes.length) throw Error(tr('vocalNative.enhancedAnalysisFoundNoStableMelody'))
     let lead: AudioBuffer | undefined
     if (mode === 'mix' && result.leadFrames > 0) {
-      if (Math.abs(result.leadFrames - source.duration * 16000) > 2) throw Error('人声时间轴不完整。')
+      if (Math.abs(result.leadFrames - source.duration * 16000) > 2)
+        throw Error(tr('vocalNative.incompleteVocalTimeline'))
       lead = new AudioBuffer({ numberOfChannels: 1, sampleRate: 16000, length: result.leadFrames })
       const pcm = lead.getChannelData(0)
       for (let start = 0; start < pcm.length; start += chunk) {
@@ -151,13 +163,20 @@ export async function analyzeVocal(
         const bytes = await invoke<ArrayBuffer>('vocal_preview', { id, start, frames })
         signal.throwIfAborted()
         const data = new Float32Array(bytes)
-        if (data.length !== frames) throw Error('人声片段不完整。')
+        if (data.length !== frames) throw Error(tr('vocalNative.incompleteVocalClip'))
         pcm.set(data, start)
-        progress(0.94 + (0.06 * (start + frames)) / pcm.length, '准备人声试听')
+        progress(0.94 + (0.06 * (start + frames)) / pcm.length, tr('vocalNative.preparingVocalPreview'))
       }
     }
     signal.throwIfAborted()
-    return { notes, lead, detail: result.detail }
+    // The native report joins method names and model warnings with " / ".
+    const detail = result.detail
+      .split(' / ')
+      .map((method) => nativeMessage(method))
+      .join(' / ')
+    return { notes, lead, detail }
+  } catch (e) {
+    throw nativeError(e)
   } finally {
     clearInterval(timer)
     timer = undefined

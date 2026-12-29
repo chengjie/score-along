@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { cell, position } from '../learning/harpDrills'
 import { harp, pitchError, reference, type Reed } from '../music'
 import type { Level } from '../samples'
@@ -52,7 +53,7 @@ export function pack(bank: Bank, entries: Entry[]) {
   })
 }
 export async function unpack(text: string) {
-  const bad = () => new Error('音色包无效，请选择完整的 ScoreAlong 口琴音色包。')
+  const bad = () => new Error(tr('bank.invalidSoundPackChooseAComplete'))
   if (text.length > packLimit) throw bad()
   const b = JSON.parse(text)
   if (

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, nextTick, ref } from 'vue'
 import {
   AudioLines,
@@ -17,6 +18,7 @@ import { label } from '../music'
 import { earStats } from '../learning/earStats'
 import {
   degreeName,
+  degreeSymbol,
   descending,
   earConfig,
   earLabel,
@@ -60,10 +62,10 @@ const {
   next,
 } = useEarTraining(props.a4)
 const tabs = [
-  { key: 'free', name: '自由练习', icon: Headphones },
-  { key: 'daily', name: '每日练耳', icon: CalendarDays },
-  { key: 'weak', name: '薄弱专项', icon: Target },
-  { key: 'history', name: '历史统计', icon: ChartNoAxesColumn },
+  { key: 'free', name: 'earHistory.freePractice', icon: Headphones },
+  { key: 'daily', name: 'earHistory.dailyEarTraining', icon: CalendarDays },
+  { key: 'weak', name: 'earHistory.targetedDrills', icon: Target },
+  { key: 'history', name: 'earTraining.history', icon: ChartNoAxesColumn },
 ] as const
 const waveform = [3, 9, 16, 10, 18, 30, 16, 7, 16, 19, 30, 42, 19, 14, 30, 48, 28, 14, 17, 30, 18, 8, 5]
 const range = ref(false)
@@ -78,12 +80,16 @@ const custom = computed(
 )
 const status = computed(() => {
   const c = config.value
-  if (c.mode === 'height') return ['第二个音更高、更低，还是一样高？', '以第一个音为参照']
+  if (c.mode === 'height')
+    return [tr('earTraining.isTheSecondNoteHigherLower'), tr('earTraining.useTheFirstNoteAsA')]
   if (c.mode === 'interval')
-    return ['这两个音相隔什么音程？', descending(c) ? '下行音程 · 先高后低' : '上行音程 · 先低后高']
-  if (oneNote.value) return ['听到的是哪个音名？', '只播放一个音，不给参考音']
-  const tonic = randomKey(c) ? '随机调性' : '1 = ' + label(60 + c.tonic, false)
-  return ['第二个音是哪个唱名？', tonic + '　·　先听主音 1（Do），再听目标音']
+    return [
+      tr('earTraining.whatIntervalDoYouHear'),
+      descending(c) ? tr('earTraining.descendingHighToLow') : tr('earTraining.ascendingLowToHigh'),
+    ]
+  if (oneNote.value) return [tr('earTraining.whichNoteDoYouHear'), tr('earTraining.oneNoteNoReference')]
+  const tonic = randomKey(c) ? tr('earTraining.randomKey') : '1 = ' + label(60 + c.tonic, false)
+  return [tr('earTraining.whichSolfGeSyllableIsThe'), tonic + tr('earTraining.hearTheTonic1DoThen')]
 })
 const answers = computed(() => round.value?.review.answers ?? [])
 const correct = computed(() => answers.value.filter((a) => a.answer === a.choice).length)
@@ -102,9 +108,11 @@ const playable = computed(
   () => question.value && round.value?.ready && !answer.value && playing.value !== 'ask',
 )
 const audioBusy = computed(() => !!playing.value)
-const pitchLabels = computed(() => choices.value.map((v) => shown(v)))
 const explanation = computed(() => {
-  if (view.value === 'weak') return '专项加练 · ' + pitchLabels.value.join('、') + '　·　单独计分'
+  if (view.value === 'weak') {
+    const [first, second] = choices.value
+    return tr('earTraining.drillSummary', { v0: shown(first), v1: shown(second) })
+  }
   if (view.value === 'daily') {
     const today = new Date().toDateString()
     const count = reviews.value.reduce(
@@ -112,14 +120,14 @@ const explanation = computed(() => {
         n + (r.source === 'daily' && new Date(r.time).toDateString() === today ? r.answers.length : 0),
       0,
     )
-    return (
-      '今日已练 ' +
-      count +
-      ' 题 · ' +
-      (stats.value.weak.length ? '优先复习薄弱项' : '均衡听辨，积累首答记录')
-    )
+    return tr('earTraining.practiceCount', {
+      v0: count,
+      v1: stats.value.weak.length
+        ? tr('earTraining.focusOnWeakSpotsFirst')
+        : tr('earTraining.buildAFirstTryHistoryWith'),
+    })
   }
-  return '每轮 5 题 · 首次选择自动记录在本机'
+  return tr('earTraining.label5QuestionsPerRoundFirstAnswers')
 })
 function updateRange(c: EarConfig) {
   range.value = false
@@ -141,7 +149,7 @@ function keydown(e: KeyboardEvent) {
     ask()
   }
   if (!answer.value && degree.value && /^[1-7]$/.test(e.key)) {
-    const v = choices.value.find((x) => shown(x) === e.key)
+    const v = choices.value.find((x) => x >= 0 && x < 12 && degreeSymbol(x) === e.key)
     if (v !== undefined) {
       e.preventDefault()
       choose(v)
@@ -158,7 +166,7 @@ defineExpose({ audioBusy, stop, keydown })
         <span>A4 = {{ a4 }} Hz</span>
         <label
           ><Volume2 :size="16" /><select
-            aria-label="练耳音色"
+            :aria-label="tr('earTraining.earTrainingTone')"
             :value="tone"
             @change="
               apply(
@@ -167,13 +175,13 @@ defineExpose({ audioBusy, stop, keydown })
               )
             "
           >
-            <option value="piano">钢琴</option>
-            <option value="harmonica">口琴</option>
+            <option value="piano">{{ tr('common.piano') }}</option>
+            <option value="harmonica">{{ tr('common.harmonica') }}</option>
           </select></label
         >
       </div>
     </Teleport>
-    <div class="tabs" role="group" aria-label="练耳方式">
+    <div class="tabs" role="group" :aria-label="tr('earTraining.practiceMode')">
       <button
         v-for="t in tabs"
         :key="t.key"
@@ -182,26 +190,28 @@ defineExpose({ audioBusy, stop, keydown })
         :disabled="loading"
         @click="open(t.key)"
       >
-        <component :is="t.icon" :size="17" />{{ t.name }}
+        <component :is="t.icon" :size="17" />{{ tr(t.name) }}
       </button>
     </div>
     <div class="ear-settings">
-      <div class="ear-modes" role="group" aria-label="听辨类型">
+      <div class="ear-modes" role="group" :aria-label="tr('earTraining.questionType')">
         <button
           v-for="(name, m) in earModes"
           :key="m"
           :aria-pressed="config.mode === m"
           @click="m !== config.mode && change(m)"
         >
-          {{ name }}
+          {{ uiLabel(name) }}
         </button>
       </div>
       <select
-        aria-label="练耳难度"
+        :aria-label="tr('earTraining.difficulty')"
         :value="config.level"
         @change="change(config.mode, Number(($event.target as HTMLSelectElement).value))"
       >
-        <option v-for="(name, i) in earLevels[config.mode]" :value="i" :key="i">{{ name }}</option>
+        <option v-for="(name, i) in earLevels[config.mode]" :value="i" :key="i">
+          {{ uiLabel(name) }}
+        </option>
       </select>
       <button
         class="ear-secondary"
@@ -210,15 +220,21 @@ defineExpose({ audioBusy, stop, keydown })
           range = true
         "
       >
-        <SlidersHorizontal :size="15" />{{ custom ? '已选 ' + config.choices.length + ' 项' : '范围' }}
+        <SlidersHorizontal :size="15" />{{
+          custom ? tr('earTraining.selection', { v0: config.choices.length }) : tr('earTraining.range')
+        }}
       </button>
     </div>
     <EarRange v-if="range" :config="config" @close="range = false" @apply="updateRange" />
     <div v-if="loadError || pending.size" class="warning" role="alert">
-      {{ pending.size ? '部分答题记录未保存，离开练耳前请重试。' : '历史读取失败，仍可练习。' }}
-      <button class="link" @click="retry">重试</button>
+      {{
+        pending.size
+          ? tr('earTraining.someAnswersWerenTSavedRetry')
+          : tr('earTraining.historyUnavailableYouCanStillPractice')
+      }}
+      <button class="link" @click="retry">{{ tr('common.retry') }}</button>
     </div>
-    <p v-if="loading" role="status">正在读取练耳记录…</p>
+    <p v-if="loading" role="status">{{ tr('earTraining.loadingEarTrainingHistory') }}</p>
     <EarHistory
       v-else-if="view === 'history'"
       :reviews="reviews"
@@ -226,23 +242,30 @@ defineExpose({ audioBusy, stop, keydown })
       @train="begin('weak', $event)"
     />
     <section v-else-if="!round" class="panel lesson ear-weak">
-      <h2><Target :size="18" />薄弱专项</h2>
-      <p v-if="!stats.pairs.length">这个范围内还没有混淆记录。先练一轮，答错的选项会在这里配对。</p>
-      <p v-else>根据本级别最近 {{ stats.recent }} 道首答，选两个容易混淆的声音练习。加练单独统计。</p>
-      <button v-if="!stats.pairs.length" class="primary" @click="open('free')">去自由练习</button>
+      <h2><Target :size="18" />{{ tr('earHistory.targetedDrills') }}</h2>
+      <p v-if="!stats.pairs.length">{{ tr('earTraining.noMixUpsInThisRange') }}</p>
+      <p v-else>{{ tr('earTraining.chooseTwoSoundsYouMixedUp', { v0: stats.recent }) }}</p>
+      <button v-if="!stats.pairs.length" class="primary" @click="open('free')">
+        {{ tr('earTraining.goToFreePractice') }}
+      </button>
       <div v-for="p in stats.pairs.slice(0, 6)" :key="p.answer + '/' + p.choice" class="row">
         <span
-          >把 <b>{{ shown(p.answer) }}</b> 听成 <b>{{ shown(p.choice) }}</b>　<small
-            >{{ p.count }} 次</small
-          ></span
+          >{{ tr('earHistory.heard') }} <b>{{ shown(p.answer) }}</b> {{ tr('earHistory.as') }}
+          <b>{{ shown(p.choice) }}</b>　<small>{{
+            p.count === 1 ? tr('earHistory.once') : tr('earHistory.times', { v0: p.count })
+          }}</small></span
         >
-        <button class="ear-secondary" @click="begin('weak', [p.answer, p.choice])">专练这两项</button>
+        <button class="ear-secondary" @click="begin('weak', [p.answer, p.choice])">
+          {{ tr('earTraining.drillThisPair') }}
+        </button>
       </div>
     </section>
-    <section v-else class="panel ear-paper" aria-label="听辨练习">
+    <section v-else class="panel ear-paper" :aria-label="tr('earTraining.listeningPractice')">
       <div class="row ear-round">
         <span>{{
-          question ? '第 ' + (round.index + 1) + ' / ' + round.questions.length + ' 题' : '本轮完成'
+          question
+            ? tr('earTraining.questionNumber', { v0: round.index + 1, v1: round.questions.length })
+            : tr('earTraining.roundComplete')
         }}</span>
         <div class="ear-track" aria-hidden="true">
           <i
@@ -259,7 +282,7 @@ defineExpose({ audioBusy, stop, keydown })
             "
           />
         </div>
-        <small>答对 {{ correct }} 题</small>
+        <small>{{ tr('earTraining.correct', { v0: correct }) }}</small>
       </div>
       <div v-if="question" class="ear-question" :class="{ dense: choices.length > 7 }">
         <h2>{{ status[0] }}</h2>
@@ -270,11 +293,11 @@ defineExpose({ audioBusy, stop, keydown })
           /></span>
           <button ref="playButton" class="primary ear-play" @click="ask">
             <template v-if="playing && playing !== 'demo'"
-              ><Square :size="15" fill="currentColor" />停止播放</template
+              ><Square :size="15" fill="currentColor" />{{ tr('earTraining.stopPlayback') }}</template
             >
             <template v-else
               ><Play :size="16" fill="currentColor" />{{
-                round.ready ? '再听一遍' : '播放题目'
+                round.ready ? tr('earTraining.listenAgain') : tr('earTraining.playQuestion')
               }}</template
             >
           </button>
@@ -285,7 +308,7 @@ defineExpose({ audioBusy, stop, keydown })
         <div
           class="ear-answers"
           role="group"
-          aria-label="听辨选项"
+          :aria-label="tr('earTraining.listeningOptions')"
           :data-ready="!!playable"
           :style="{ '--cols': choices.length > 7 ? Math.ceil(choices.length / 2) : choices.length }"
         >
@@ -300,12 +323,12 @@ defineExpose({ audioBusy, stop, keydown })
             :disabled="!!answer || playing === 'ask'"
             :aria-label="
               (answer?.answer === v
-                ? '正确答案 '
+                ? tr('earTraining.correctAnswer')
                 : answer?.choice === v
-                  ? '你的选择 '
+                  ? tr('earTraining.yourChoice')
                   : round.ready
                     ? ''
-                    : '试音 ') + shown(v)
+                    : tr('earTraining.preview')) + shown(v)
             "
             @click="choose(v)"
           >
@@ -316,9 +339,9 @@ defineExpose({ audioBusy, stop, keydown })
             />
             <template v-if="degree">
               <NumberGlyph
-                :digit="shown(v).slice(-1)"
+                :digit="degreeSymbol(v).slice(-1)"
                 :oct="Math.floor(v / 12)"
-                :accidental="shown(v).match(/[♯♭]/)?.[0] ?? ''"
+                :accidental="degreeSymbol(v).match(/[♯♭]/)?.[0] ?? ''"
               />
               <small>{{ degreeName(v) }}</small>
             </template>
@@ -337,64 +360,105 @@ defineExpose({ audioBusy, stop, keydown })
                 playing === 'compare'
                   ? playingLabel
                   : answer.answer === answer.choice
-                    ? '慢速重听'
-                    : '对比听'
+                    ? tr('earTraining.replaySlowly')
+                    : tr('earTraining.compare')
               }}
             </button>
             <button ref="nextButton" class="primary ear-next" @click="advance">
-              {{ round.index === round.questions.length - 1 ? '查看本轮结果' : '下一题' }}
+              {{
+                round.index === round.questions.length - 1
+                  ? tr('earTraining.viewResults')
+                  : tr('earTraining.next')
+              }}
             </button>
           </div>
         </template>
         <p v-else class="ear-instructions" role="status">
           {{
             playingLabel ||
-            (round.ready ? '请选择答案，可重复听题。' : '点选项试音，播放题目后再作答。')
+            (round.ready
+              ? tr('earTraining.chooseAnAnswerReplayAsOften')
+              : tr('earTraining.previewTheOptionsThenPlayThe'))
           }}
-          <span v-if="degree && !playing">　也可按简谱数字键</span>
+          <span v-if="degree && !playing">{{ tr('earTraining.youCanAlsoUseNumberKeys') }}</span>
         </p>
       </div>
       <div v-else class="ear-summary">
-        <h2>{{ view === 'weak' ? '加练' : '本轮' }}答对 {{ correct }} / {{ answers.length }} 题</h2>
-        <p v-if="!mistakes.length">全部答对！</p>
+        <h2>
+          {{
+            tr('earTraining.roundResult', {
+              mode: view === 'weak' ? tr('earHistory.drill2') : tr('earTraining.thisRound'),
+              correct,
+              total: answers.length,
+            })
+          }}
+        </h2>
+        <p v-if="!mistakes.length">{{ tr('earTraining.allCorrect') }}</p>
         <div v-for="(a, i) in answers" :key="i">
           <div v-if="a.choice !== a.answer" class="row">
             <span
-              >第 {{ i + 1 }} 题　把 <b>{{ shown(a.answer) }}</b> 听成
-              <b>{{ shown(a.choice) }}</b></span
+              >{{ tr('earTraining.questionHeard', { v0: i + 1 }) }} <b>{{ shown(a.answer) }}</b>
+              {{ tr('earHistory.as') }} <b>{{ shown(a.choice) }}</b></span
             >
-            <button class="link" @click="compare(a)"><AudioLines :size="15" />对比听</button>
+            <button class="link" @click="compare(a)">
+              <AudioLines :size="15" />{{ tr('earTraining.compare') }}
+            </button>
           </div>
         </div>
         <p v-if="playing" role="status">
-          {{ playingLabel }}　<button class="link" @click="stop">停止播放</button>
+          {{ playingLabel }}　<button class="link" @click="stop">
+            {{ tr('earTraining.stopPlayback') }}
+          </button>
         </p>
         <div class="ear-actions">
-          <button class="ear-secondary" @click="begin(round.review.source, choices)">再练一组</button>
+          <button class="ear-secondary" @click="begin(round.review.source, choices)">
+            {{ tr('earTraining.anotherRound') }}
+          </button>
           <button
             v-if="view !== 'weak' && drill.length"
             class="primary ear-drill"
             @click="begin('weak', drill)"
           >
-            专练 {{ drill.map(shown).join(' 和 ') }}
+            {{ tr('earTraining.drill', { v0: drill.map(shown).join(tr('earHistory.and')) }) }}
           </button>
           <button
             v-if="recommended"
             class="ear-secondary"
             @click="change(config.mode, config.level + 1)"
           >
-            试试{{ earLevels[config.mode][config.level + 1] }}
+            {{ tr('earTraining.try', { v0: uiLabel(earLevels[config.mode][config.level + 1]) }) }}
           </button>
-          <button v-if="view === 'weak'" class="primary" @click="open('free')">返回自由练习</button>
+          <button v-if="view === 'weak'" class="primary" @click="open('free')">
+            {{ tr('earTraining.backToFreePractice') }}
+          </button>
         </div>
       </div>
       <p v-if="error" class="play-error" role="alert">{{ error }}</p>
       <div class="ear-foot">
         <small>{{ explanation }}</small>
-        <button v-if="view === 'weak'" class="link" @click="open('weak')">更换专项</button>
-        <button v-else class="link" @click="open('history')">查看记录</button>
+        <button v-if="view === 'weak'" class="link" @click="open('weak')">
+          {{ tr('earTraining.changeDrill') }}
+        </button>
+        <button v-else class="link" @click="open('history')">
+          {{ tr('earTraining.viewHistory') }}
+        </button>
       </div>
     </section>
   </div>
 </template>
 <style scoped src="./earTraining.css"></style>
+<style scoped>
+.ear-training .ear-answers button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-inline: 6px;
+  line-height: 1.2;
+}
+.ear-training .ear-answers :is(.correct, .incorrect) {
+  padding-top: 16px;
+  padding-bottom: 4px;
+}
+.ear-training .ear-settings select {
+  max-width: 100%;
+}
+</style>

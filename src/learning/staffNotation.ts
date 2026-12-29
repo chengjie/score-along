@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { startsMeasure } from './paperRows'
 import { figureRhythm, pitchName } from './notation'
 import { slurStart, slurStop, writtenPitch, type Step } from './score'
@@ -127,7 +128,7 @@ export function beatLabel(steps: readonly Step[], index: number) {
   const last = Math.ceil(end - 1e-7)
   const beats = first === last ? String(first) : first + '–' + last
   const partial = Math.abs(start - (first - 1)) > 1e-7 || Math.abs(end - last) > 1e-7
-  return '第 ' + beats + ' 拍' + (partial ? '内' : '')
+  return tr(partial ? 'staffView.withinBeat' : 'staffView.beatNumber', { beat: beats })
 }
 
 function triplet(steps: readonly Step[], i: number) {

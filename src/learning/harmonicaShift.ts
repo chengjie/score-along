@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 export const maxHarmonicaTranspose = 24
 
 // Saved offsets already include the octave added for C4 notation. Scores
@@ -12,8 +13,9 @@ export function validHarmonicaShift(value: unknown): value is number {
 }
 
 export function harmonicaShiftLabel(shift = 0) {
-  if (!shift) return '原谱音高'
+  if (!shift) return tr('harmonicaShift.asWritten')
   const amount = Math.abs(shift)
-  const distance = amount === 12 ? '八度' : ' ' + amount + ' 个半音'
-  return '比谱面' + (shift > 0 ? '高' : '低') + distance
+  if (amount === 12) return tr(shift > 0 ? 'harmonicaShift.octaveAbove' : 'harmonicaShift.octaveBelow')
+  if (amount === 1) return tr(shift > 0 ? 'harmonicaShift.oneAbove' : 'harmonicaShift.oneBelow')
+  return tr(shift > 0 ? 'harmonicaShift.above' : 'harmonicaShift.below', { v0: amount })
 }

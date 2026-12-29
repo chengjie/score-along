@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import FFT from 'fft.js'
 import { PitchDetector } from 'pitchy'
 import { label } from '../music'
@@ -23,7 +24,7 @@ function checkpoint(signal: AbortSignal, progress: Progress) {
 }
 function checkAudio(data: Float32Array) {
   if (!data.length || data.length > vocalSeconds * vocalRate)
-    throw Error('请选择 10 分钟以内的非空音频。')
+    throw Error(tr('vocalImport.chooseANonemptyAudioFileUp'))
 }
 
 // Decoders can return two identical channels for mono material. Any real
@@ -44,7 +45,8 @@ export async function isolateLead(
   progress: Progress = () => {},
 ) {
   checkAudio(left)
-  if (right && right.length !== left.length) throw Error('音频声道长度不一致。')
+  if (right && right.length !== left.length)
+    throw Error(tr('vocalImport.audioChannelsHaveDifferentLengths'))
   signal.throwIfAborted()
   const stereo = right && !dualMono(left, right)
   const pause = checkpoint(signal, progress)
@@ -157,7 +159,7 @@ export async function trackMelody(
   progress: Progress = () => {},
 ) {
   checkAudio(input)
-  if (!Number.isFinite(a4) || a4 <= 0) throw Error('标准音无效。')
+  if (!Number.isFinite(a4) || a4 <= 0) throw Error(tr('vocalImport.invalidReferencePitch'))
   const pause = checkpoint(signal, progress)
   const hop = vocalRate / framesPerSecond,
     size = 2048
@@ -169,7 +171,7 @@ export async function trackMelody(
     let power = 0
     for (let j = i * hop; j < Math.min(input.length, (i + 1) * hop); j++) power += input[j] ** 2
     const rms = Math.sqrt(power / hop)
-    if (!Number.isFinite(rms)) throw Error('音频数据无效。')
+    if (!Number.isFinite(rms)) throw Error(tr('vocalImport.invalidAudioData'))
     peak = Math.max(peak, rms)
     level[i] = rms
   }
@@ -285,16 +287,16 @@ export function validCorrection(notes: VocalNote[], index: number, note: VocalNo
 // Seconds are authoritative, including the intro, gaps and final silence.
 // The chosen BPM sets only the position of barlines in this 4/4 transcription.
 export function vocalSteps(notes: VocalNote[], duration: number, bpm: number): Step[] {
-  if (!Number.isFinite(bpm) || bpm < 30 || bpm > 200) throw Error('速度应在 30 到 200 BPM 之间。')
+  if (!Number.isFinite(bpm) || bpm < 30 || bpm > 200) throw Error(tr('vocalImport.useATempoFrom30To'))
   if (!notes.length || !Number.isFinite(duration) || duration <= 0 || duration > vocalSeconds)
-    throw Error('没有可保存的旋律。')
+    throw Error(tr('vocalImport.noMelodyToSave'))
   const steps: Step[] = []
   let position = 0
   function append(end: number, midi: number | null) {
     const until = (end * bpm) / 60
     let tieIn = false
     while (until - position > 1e-8) {
-      if (steps.length >= 5000) throw Error('谱面超过 5000 个事件，请改用较短的音频。')
+      if (steps.length >= 5000) throw Error(tr('vocalImport.theScoreExceeds5000Events'))
       const bar = Math.floor((position + 1e-8) / 4)
       const stop = Math.min(until, (bar + 1) * 4)
       const tieOut = midi !== null && until - stop > 1e-8
@@ -318,7 +320,7 @@ export function vocalSteps(notes: VocalNote[], duration: number, bpm: number): S
   }
   notes.forEach((note, i) => {
     if (!validCorrection(notes, i, note, duration))
-      throw Error('起止时间需在音频内，且不能与相邻音符重叠。')
+      throw Error(tr('vocalImport.keepTheStartAndEndWithin'))
     append(note.start, null)
     append(note.end, note.midi)
   })

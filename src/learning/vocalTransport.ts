@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Step } from './score'
 import { prepareDemo } from './demo'
 import { latency } from './studio'
@@ -68,7 +69,7 @@ export class VocalTransport {
     const listen = o.action === 'echo' || o.action === 'preview'
     const length = o.end - o.start,
       period = 60 / o.bpm
-    if (!(length > 0) || length > limit) return this.fail('单次最长 10 分钟，请选一句练习或分段导入。')
+    if (!(length > 0) || length > limit) return this.fail(tr('vocalTransport.eachTakeCanLastUpTo'))
     try {
       const c = (this.ctx = new AudioContext())
       await c.resume()
@@ -102,21 +103,21 @@ export class VocalTransport {
           track.readyState === 'ended' ||
           (o.device && track.getSettings?.().deviceId && track.getSettings().deviceId !== o.device)
         )
-          return this.fail('输入设备不可用，请检查麦克风。')
-        track.onended = () => this.fail('设备已断开，本轮未计分。')
+          return this.fail(tr('vocalTransport.inputDeviceUnavailableCheckYourMic'))
+        track.onended = () => this.fail(tr('vocalTransport.deviceDisconnectedThisRoundWasnT'))
         if (track.muted) {
           const warmup = waitForUnmute(track)
           this.detach = warmup.cancel
           await warmup.ready
           if (this.closed) return
-          if (track.muted) return this.fail('麦克风已静音，请取消静音后重试。')
+          if (track.muted) return this.fail(tr('recorder.theMicIsMutedUnmuteIt'))
         }
-        track.onmute = () => this.fail('麦克风已静音，本轮未计分。')
+        track.onmute = () => this.fail(tr('vocalTransport.micMutedThisRoundWasnT'))
         const live = (this.live = new VocalLive(c.sampleRate, o.a4, o.neural === true, this.events))
         const size = live.size
         const window = new Float32Array(size)
         if (o.record) this.clip = new Int16Array(Math.ceil(length * rate))
-        const interrupted = () => this.fail('输入时间不连续，本轮未计分，请重新演唱。')
+        const interrupted = () => this.fail(tr('vocalTransport.inputTimingWasInterruptedThisRound'))
         const consume = (x: Float32Array, at: number) => {
           if (!ready || this.closed) return
           last = performance.now()
@@ -152,9 +153,9 @@ export class VocalTransport {
       output.gain.value = 0.85
       output.connect(c.destination)
       if (o.action === 'replay') {
-        if (!o.take) return this.fail('未找到录音。')
+        if (!o.take) return this.fail(tr('vocalTransport.recordingNotFound'))
         const data = sliceAudio(o.take.data, o.take.start, o.start, o.end)
-        if (!data.length) return this.fail('这句没有保存的录音。')
+        if (!data.length) return this.fail(tr('vocalTransport.noSavedRecordingForThisPhrase'))
         const buffer = c.createBuffer(1, data.length, rate)
         const samples = buffer.getChannelData(0)
         for (let i = 0; i < data.length; i++) samples[i] = data[i] / 32768
@@ -175,7 +176,7 @@ export class VocalTransport {
           // alone cannot invalidate an otherwise contiguous performance.
           const playing = !input || (listen && c.currentTime - start < length)
           if (c.state !== 'running' || (playing && now - prior > 1200) || (input && now - last > 1700))
-            return this.fail('音频输入或计时中断，本轮已停止。')
+            return this.fail(tr('vocalTransport.audioInputOrTimingWasInterrupted'))
           prior = now
           const t = c.currentTime - start,
             elapsed = c.currentTime - origin
@@ -183,7 +184,7 @@ export class VocalTransport {
           // A late block is recoverable. A missing tail must not count as silence.
           const pending = input && expected + 1e-7 < origin + length + lag
           if (pending && elapsed >= length + lag + 1.7)
-            return this.fail('演唱末尾未收完整，本轮未计分。')
+            return this.fail(tr('vocalTransport.theEndOfThePhraseWas'))
           if (!pending && elapsed >= length + (input ? lag + 0.11 : 0)) {
             this.live?.flush()
             if (this.closed) return
@@ -208,17 +209,17 @@ export class VocalTransport {
             )
           if (!this.closed) this.raf = requestAnimationFrame(tick)
         } catch {
-          this.fail('音频处理失败，请重新开始。')
+          this.fail(tr('vocalTransport.audioProcessingFailedStartAgain'))
         }
       }
       tick()
     } catch (e) {
       this.fail(
         (e as Error).name === 'NotAllowedError'
-          ? '麦克风未获授权。请在系统设置中允许 ScoreAlong 访问麦克风。'
+          ? tr('vocalTransport.micAccessDeniedAllowScorealongTo')
           : input
-            ? '无法连接麦克风或载入示范，请检查输入设备。'
-            : '回放失败，请检查音频和音色资源。',
+            ? tr('vocalTransport.couldnTConnectToTheMic')
+            : tr('vocalTransport.playbackFailedCheckYourAudioAnd'),
       )
     }
   }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { scoreTitle, categoryLabel } from '../learning/repertoire'
+import { tr, uiLabel } from '../i18n'
 import { computed, nextTick, ref, shallowRef } from 'vue'
 import { FilePenLine, PencilLine, Search, Trash2, X } from '@lucide/vue'
 import { deleteComposition, type Composition } from '../learning/composition'
@@ -24,14 +26,14 @@ function remove() {
   if (!draft) return
   try {
     if (!deleteComposition(draft.id, draft)) {
-      problem.value = '草稿已变化，请返回列表重新选择。'
+      problem.value = tr('libraryDrafts.theDraftHasChangedReturnTo')
       emit('refresh')
       return
     }
     emit('refresh')
     dialog.value?.close()
   } catch {
-    problem.value = '未能删除草稿，请稍后重试。'
+    problem.value = tr('libraryDrafts.couldNotDeleteTheDraftTry')
   }
 }
 </script>
@@ -45,12 +47,12 @@ function remove() {
           type="text"
           v-model="query"
           ref="input"
-          aria-label="搜索草稿"
-          placeholder="搜索草稿名、原曲名、分类或标签"
+          :aria-label="tr('libraryDrafts.searchDrafts')"
+          :placeholder="tr('libraryDrafts.searchDraftOrOriginalTitleCategory')"
         />
         <button
           v-if="query"
-          aria-label="清空搜索"
+          :aria-label="tr('libraryDrafts.clearSearch')"
           @click="
             query = '';
             input?.focus()
@@ -59,33 +61,40 @@ function remove() {
           <X :size="14" />
         </button>
       </div>
-      <span>草稿仅保存在本机，保存曲谱后可随曲库备份。</span>
+      <span>{{ tr('libraryDrafts.draftsStayOnThisDeviceSave') }}</span>
     </div>
-    <ul v-if="results.length" class="draft-list" aria-label="草稿列表" data-score-collection>
+    <ul
+      v-if="results.length"
+      class="draft-list"
+      :aria-label="tr('libraryDrafts.draftList')"
+      data-score-collection
+    >
       <li v-for="{ draft, sheet, stale, label } in results" :key="draft.id">
         <button
           class="open-draft"
           :disabled="disabled"
           data-score-entry
           @keydown="libraryKeys($event)"
-          :aria-label="'继续编辑 · ' + draftTitle(draft)"
+          :aria-label="tr('libraryDrafts.continueEditing') + draftTitle(draft)"
           @click="emit('resume', draft.id)"
         >
           <span class="icon"><FilePenLine :size="20" /></span>
           <span class="draft-info">
             <span class="caption">
               <b :title="draftTitle(draft)">{{ draftTitle(draft) }}</b>
-              <small :class="{ attention: stale }">{{ label }}</small>
+              <small :class="{ attention: stale }">{{ uiLabel(label) }}</small>
             </span>
             <span class="details">
               {{
                 [
-                  sheet && sheet.name !== draft.name && '原曲 ' + sheet.name,
-                  draft.category,
-                  draft.music.notes.length + ' 个音符',
+                  sheet &&
+                    sheet.name !== draft.name &&
+                    tr('libraryDrafts.original') + scoreTitle(sheet),
+                  categoryLabel(draft.category),
+                  draft.music.notes.length + tr('libraryDrafts.notes'),
                   draft.music.bpm + ' BPM',
-                  draft.raw?.trim() && '有未插入的简谱',
-                  stale && '请另存副本',
+                  draft.raw?.trim() && tr('libraryDrafts.pendingNumberedNotation'),
+                  stale && tr('libraryDrafts.saveAsACopy'),
                 ]
                   .filter(Boolean)
                   .join(' · ')
@@ -93,13 +102,15 @@ function remove() {
             </span>
           </span>
           <span class="time">{{ draftTime(draft.modified) }}</span>
-          <span class="continue"><PencilLine :size="15" />继续编辑</span>
+          <span class="continue"
+            ><PencilLine :size="15" />{{ tr('libraryDrafts.continueEditing2') }}</span
+          >
         </button>
         <button
           class="remove"
           :disabled="disabled"
-          :aria-label="'删除草稿 · ' + draftTitle(draft)"
-          title="删除草稿"
+          :aria-label="tr('libraryDrafts.deleteDraft') + draftTitle(draft)"
+          :title="tr('compositionFiles.deleteDraft')"
           @click="confirm(draft)"
         >
           <Trash2 :size="16" />
@@ -129,7 +140,9 @@ function remove() {
           <path d="M5 0v-27" />
         </g>
       </svg>
-      <b>{{ drafts.length ? '没有匹配的草稿' : '还没有草稿' }}</b>
+      <b>{{
+        drafts.length ? tr('libraryDrafts.noMatchingDrafts') : tr('libraryDrafts.noDraftsYet')
+      }}</b>
       <button
         v-if="drafts.length"
         @click="
@@ -137,21 +150,25 @@ function remove() {
           input?.focus()
         "
       >
-        清除筛选
+        {{ tr('libraryDrafts.clearFilters') }}
       </button>
       <template v-else
-        >编辑过但还没有保存到曲库的内容会显示在这里。
-        <button :disabled="disabled" @click="emit('create')">新建一份曲谱</button>
+        >{{ tr('libraryDrafts.editsYouHavenTSavedTo') }}
+        <button :disabled="disabled" @click="emit('create')">
+          {{ tr('libraryDrafts.createAScore') }}
+        </button>
       </template>
     </div>
-    <dialog ref="dialog" aria-label="删除草稿" @click.self="dialog?.close()">
+    <dialog ref="dialog" :aria-label="tr('compositionFiles.deleteDraft')" @click.self="dialog?.close()">
       <div v-if="selected">
-        <h2>删除「{{ draftTitle(selected) }}」的草稿？</h2>
-        <p>此操作无法撤销。已保存的曲谱、练习记录和录音都会保留。</p>
+        <h2>{{ tr('libraryDrafts.deleteTheDraftOf', { v0: draftTitle(selected) }) }}</h2>
+        <p>{{ tr('libraryDrafts.thisCanTBeUndoneSaved') }}</p>
         <p v-if="problem" role="alert">{{ problem }}</p>
         <footer>
-          <button autofocus @click="dialog?.close()">取消</button>
-          <button class="danger" :disabled="!!problem" @click="remove">删除草稿</button>
+          <button autofocus @click="dialog?.close()">{{ tr('common.cancel') }}</button>
+          <button class="danger" :disabled="!!problem" @click="remove">
+            {{ tr('compositionFiles.deleteDraft') }}
+          </button>
         </footer>
       </div>
     </dialog>

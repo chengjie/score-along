@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { assessTake } from './critique'
 import type { NoteResult } from './follow'
 import type { PracticeReview } from './practiceReview'
@@ -7,23 +8,26 @@ import { sameVocalSettings } from './vocalShift'
 
 export function harmonicaDifference(a = 0, b = 0) {
   if (a === b) return ''
-  return (a - b) % 12 ? '口琴移调' : '口琴演奏音区'
+  return (a - b) % 12
+    ? tr('reviewAnalysis.harmonicaTransposition')
+    : tr('reviewAnalysis.harmonicaRegister')
 }
 
 export function mismatch(a: PracticeReview, b: PracticeReview): string {
-  if (a.sheet !== b.sheet) return '曲谱不同'
-  if (a.version !== b.version) return '谱本或声部不同'
-  if (a.instrument !== b.instrument) return '练习对象不同'
-  if (a.left !== b.left || a.right !== b.right) return '选段不同'
-  if (a.bpm !== b.bpm) return '速度不同'
-  if (a.mode !== b.mode) return '评分模式不同'
-  if (a.a4 !== b.a4) return '标准音不同'
-  if (a.tolerance !== b.tolerance) return '音准容差不同'
-  if (a.instrument === 'voice' && !sameVocalSettings(a, b)) return '人声音区或移调不同'
+  if (a.sheet !== b.sheet) return tr('reviewAnalysis.differentScores')
+  if (a.version !== b.version) return tr('reviewAnalysis.differentEditionsOrParts')
+  if (a.instrument !== b.instrument) return tr('reviewAnalysis.differentInstruments')
+  if (a.left !== b.left || a.right !== b.right) return tr('reviewAnalysis.differentSelections')
+  if (a.bpm !== b.bpm) return tr('reviewAnalysis.differentTempos')
+  if (a.mode !== b.mode) return tr('reviewAnalysis.differentScoringModes')
+  if (a.a4 !== b.a4) return tr('reviewAnalysis.differentReferencePitches')
+  if (a.tolerance !== b.tolerance) return tr('reviewAnalysis.differentPitchTolerances')
+  if (a.instrument === 'voice' && !sameVocalSettings(a, b))
+    return tr('reviewAnalysis.differentVocalRangesOrTranspositions')
   if (a.instrument === 'harmonica') {
     const difference = harmonicaDifference(a.harmonicaShift, b.harmonicaShift)
-    if (difference) return difference + '不同'
-    if (a.topD !== b.topD) return '口琴末孔设置不同'
+    if (difference) return difference + tr('reviewAnalysis.differs')
+    if (a.topD !== b.topD) return tr('reviewAnalysis.differentLastHoleSettings')
   }
   return ''
 }
@@ -162,7 +166,7 @@ export function weakSpots(steps: Step[], rows: PracticeReview[], now: number) {
         observations: cohort.map((r) => ({ time: r.time, hit: hits.includes(r) })).reverse(),
         resolved,
         advice: resolved
-          ? '最近两遍这一项已达标。'
+          ? tr('reviewAnalysis.youMetThisGoalOnBoth')
           : noteAdvice({ ...hits[0].notes[i], issues: [issue] }),
       })
     }

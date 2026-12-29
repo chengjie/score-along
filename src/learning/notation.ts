@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { pitch, writtenPitch, type Step } from './score'
 import type { ScoreInstrument } from './scoreGuide'
 import { midiToNoteLabel } from '../utils/noteUtils'
@@ -220,7 +221,9 @@ export function describeFigure(figure: ReturnType<typeof figuresFor>[number]) {
   return figure.tones
     .map(
       ({ oct, digit, accidental }) =>
-        (oct ? (oct > 0 ? '高' : '低') + Math.abs(oct) + '个八度 ' : '') + accidental + digit,
+        (oct ? tr(oct > 0 ? 'staffView.higher' : 'staffView.lower', { count: Math.abs(oct) }) : '') +
+        accidental +
+        digit,
     )
-    .join('、')
+    .join(tr('staffView.listSeparator'))
 }

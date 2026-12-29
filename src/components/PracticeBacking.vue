@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { CassetteTape, ChevronRight, X } from '@lucide/vue'
 import FilePicker from './FilePicker.vue'
 import { atBeat, type Step } from '../learning/score'
-import type { Part } from '../learning/scoreFiles'
+import { partLabel, type Part } from '../learning/scoreFiles'
 import type { ScoreInstrument } from '../learning/scoreGuide'
 import type { Reed } from '../music'
 
@@ -39,9 +40,9 @@ const routes = computed(() =>
 )
 const speed = computed(() => props.bpm / trackTempo.value)
 const unavailable = computed(() => {
-  if (!props.canSync) return '选择「跟谱练习」并关闭评分。慢练和单独试听时伴奏暂停。'
-  if (!props.enabled) return '点底栏「伴奏」即可重新开启，无需重新选文件。'
-  if (speed.value < 0.25 || speed.value > 4) return '请将跟奏速度调至伴奏原速的 0.25–4 倍。'
+  if (!props.canSync) return tr('practiceBacking.selectPlayAlongAndTurnOff')
+  if (!props.enabled) return tr('practiceBacking.clickBackingInTheBottomBar')
+  if (speed.value < 0.25 || speed.value > 4) return tr('practiceBacking.setPracticeTempoBetween025')
   return ''
 })
 
@@ -68,24 +69,39 @@ function timing(event: Event, key: 'tempo' | 'offset') {
 <template>
   <div class="practice-backing">
     <div class="row">
-      <strong>已有伴奏音频同步</strong>
-      <small role="status">{{ !trackName ? '未关联' : unavailable ? '已暂停' : '同步就绪' }}</small>
+      <strong>{{ tr('practiceBacking.backingAudioSync') }}</strong>
+      <small role="status">{{
+        !trackName
+          ? tr('practiceBacking.unlinked')
+          : unavailable
+            ? tr('composer.paused')
+            : tr('practiceBacking.readyToSync')
+      }}</small>
     </div>
-    <small v-if="!trackName"
-      >选择有权使用的本机音频。在「跟谱练习」中可用底栏「伴奏」开关控制播放，换曲后解除关联。</small
-    >
-    <small v-else>{{ unavailable || '开始练习时，伴奏将从对应拍位同步播放。' }}</small>
-    <small v-if="transposed">伴奏音频保留原调。请选用同调伴奏，或将口琴切回「原调演奏」。</small>
+    <small v-if="!trackName">{{ tr('practiceBacking.chooseLocalAudioYouHavePermission') }}</small>
+    <small v-else>{{ unavailable || tr('practiceBacking.backingStartsOnTheMatchingBeat') }}</small>
+    <small v-if="transposed">{{ tr('practiceBacking.backingAudioStaysInItsOriginal') }}</small>
     <div class="row source">
-      <FilePicker label="选择伴奏音频" :filename="trackName" accept="audio/*" @change="chooseTrack" />
-      <button v-if="trackName" aria-label="移除伴奏" title="移除伴奏" @click="emit('detach')">
+      <FilePicker
+        :label="tr('practiceBacking.chooseBackingAudio')"
+        :filename="trackName"
+        accept="audio/*"
+        @change="chooseTrack"
+      />
+      <button
+        v-if="trackName"
+        :aria-label="tr('practiceBacking.removeBacking')"
+        :title="tr('practiceBacking.removeBacking')"
+        @click="emit('detach')"
+      >
         <X :size="16" />
       </button>
     </div>
     <template v-if="trackName">
       <label
-        >原速（BPM）<input
-          aria-label="原速"
+        >{{ tr('practiceBacking.originalTempoBpm')
+        }}<input
+          :aria-label="tr('practiceBacking.originalTempo')"
           type="number"
           min="20"
           max="300"
@@ -94,7 +110,8 @@ function timing(event: Event, key: 'tempo' | 'offset') {
           @change="timing($event, 'tempo')"
       /></label>
       <label
-        >首拍秒数<input
+        >{{ tr('practiceBacking.firstBeatS')
+        }}<input
           type="number"
           step="0.01"
           min="0"
@@ -103,9 +120,9 @@ function timing(event: Event, key: 'tempo' | 'offset') {
       /></label>
     </template>
     <label v-if="parts.length > 1" class="divider">
-      MIDI 音轨
-      <select aria-label="MIDI 音轨" :value="part" @change="selectPart">
-        <option v-for="(t, i) in parts" :key="i" :value="i">{{ t.name }}</option>
+      {{ tr('practiceBacking.midiTracks') }}
+      <select :aria-label="tr('practiceBacking.midiTracks')" :value="part" @change="selectPart">
+        <option v-for="(t, i) in parts" :key="i" :value="i">{{ partLabel(t) }}</option>
       </select>
     </label>
     <details
@@ -113,11 +130,13 @@ function timing(event: Event, key: 'tempo' | 'offset') {
       class="divider"
       @toggle="parallel = ($event.target as HTMLDetailsElement).open"
     >
-      <summary>其他声部 · {{ otherScores.length }} 轨</summary>
+      <summary>{{ tr('practiceBacking.otherVoicesTracks', { v0: otherScores.length }) }}</summary>
       <template v-if="parallel">
-        <small>点音符对照主谱拍位。评分仅针对主练声部的主音。</small>
+        <small>{{ tr('practiceBacking.clickANoteToSeeThe') }}</small>
         <div v-for="(p, i) in otherScores" :key="i" class="part">
-          <button @click="emit('switchPart', i)">改练 {{ p.name }}</button>
+          <button @click="emit('switchPart', i)">
+            {{ tr('practiceBacking.practice', { v0: partLabel(p) }) }}
+          </button>
           <StaffView
             secondary
             :instrument="instrument"
@@ -134,7 +153,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
     </details>
     <div class="divider">
       <button class="library" @click="emit('record')">
-        <CassetteTape :size="16" />录音回放<ChevronRight :size="15" />
+        <CassetteTape :size="16" />{{ tr('navigation.recordings') }}<ChevronRight :size="15" />
       </button>
     </div>
   </div>

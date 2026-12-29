@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Reed } from '../music'
 import { inspect } from './analysis'
 import { practiceTempo } from './coach'
@@ -116,21 +117,36 @@ export function practiceHints(steps: Step[], scope: PracticeRange, analysis = in
     const r = complete(steps, range)
     if (!intersects(r)) return
     const s = steps[r.left]
-    const detail = '第 ' + s.bar + ' 小节第 ' + grid.at(s.start - grid.start).beat + ' 拍 · ' + text
+    const detail = tr('scoreJudge.barBeat', {
+      v0: s.bar,
+      v1: grid.at(s.start - grid.start).beat,
+      v2: text,
+    })
     hints.push({ ...r, kind, title, detail, crossing: outside(r, scope), related })
   }
   for (const leap of analysis.leaps) {
     const a = steps[leap.left],
       b = steps[leap.right]
-    const direction = b.midi! > a.midi! ? '上行' : '下行'
-    add(leap, 'leap', direction + '大跳', a.name + ' → ' + b.name + '（' + leap.interval + ' 半音）')
+    const direction = b.midi! > a.midi! ? tr('phrasing.ascending') : tr('hands.descending')
+    add(
+      leap,
+      'leap',
+      direction + tr('practiceTools.leap'),
+      tr('practiceTools.leapNotes', { v0: a.name, v1: b.name, v2: leap.interval }),
+    )
   }
   for (const [i, group] of analysis.motives.entries()) {
     const ranges = group.map((r) => complete(steps, r))
     const match = ranges.find((r) => !outside(r, scope)) ?? ranges.find(intersects)
     if (!match) continue
     const related = ranges.filter((r) => r !== match)
-    add(match, 'motif', '重复动机 ' + (i + 1), '全曲共 ' + group.length + ' 处', related)
+    add(
+      match,
+      'motif',
+      tr('practiceTools.repeatedMotif') + (i + 1),
+      tr('practiceTools.foundIn') + group.length + tr('practiceTools.places'),
+      related,
+    )
   }
   let dividedThrough = -1
   for (let left = 0; left < steps.length; left++) {
@@ -140,18 +156,33 @@ export function practiceHints(steps: Step[], scope: PracticeRange, analysis = in
       let right = left
       while (steps[right + 1]?.midi === null) right++
       if (steps[right + 1])
-        add({ left, right: right + 1 }, 'rest', '休止再入', '休止后接 ' + steps[right + 1].name)
+        add(
+          { left, right: right + 1 },
+          'rest',
+          tr('practiceTools.reEntryAfterARest'),
+          tr('practiceTools.restFollowedBy') + steps[right + 1].name,
+        )
       left = right
       continue
     }
     if (prev && s.midi === prev.midi && !tied(prev, s)) {
-      add({ left: left - 1, right: left }, 'repeat', '同音再起', s.name + ' 重新起音')
+      add(
+        { left: left - 1, right: left },
+        'repeat',
+        tr('practiceTools.repeatedNote'),
+        s.name + tr('practiceTools.rearticulation'),
+      )
     }
     const note = complete(steps, { left, right: left })
     let beats = 0
     for (let j = left; j <= note.right; j++) beats += steps[j].length / steps[j].unit
     if (beats > 1 + 1e-8) {
-      add(note, 'rhythm', '长音保持', s.name + ' · ' + Number(beats.toFixed(2)) + ' 拍')
+      add(
+        note,
+        'rhythm',
+        tr('practiceTools.sustainALongNote'),
+        s.name + ' · ' + Number(beats.toFixed(2)) + tr('composer.beats'),
+      )
     } else if (beats < 1 - 1e-8 && left > dividedThrough) {
       let right = left
       const pulse = grid.at(s.start - grid.start)
@@ -160,7 +191,12 @@ export function practiceHints(steps: Step[], scope: PracticeRange, analysis = in
         if (next.beat !== pulse.beat || next.bar !== pulse.bar) break
         right++
       }
-      add({ left, right }, 'rhythm', s.tuplet === 3 ? '三连音' : '拍内细分', '跟拍练习起音')
+      add(
+        { left, right },
+        'rhythm',
+        s.tuplet === 3 ? tr('describeRhythm.triplet') : tr('practiceTools.beatSubdivisions'),
+        tr('practiceTools.practiceStartingOnTheBeat'),
+      )
       dividedThrough = right
     }
     left = note.right
@@ -185,7 +221,8 @@ export function breathHints(
     if (seconds < span) result.push({ left: index, right: index, detail: cue.detail })
     else {
       if (result.at(-1)?.left === start) result.pop()
-      const detail = markedStart && start !== index ? '换气后起音 · ' + cue.detail : cue.detail
+      const detail =
+        markedStart && start !== index ? tr('practiceTools.startAfterABreath') + cue.detail : cue.detail
       result.push({ left: start, right: index, detail, seconds })
     }
   }

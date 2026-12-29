@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Step } from '../learning/score'
 import {
@@ -217,7 +218,7 @@ function useBeat(event: MouseEvent, grid: StaffGrid, index: number) {
   else emit('position', props.steps.length, gap)
 }
 function beatLabel(step: Step) {
-  return '第 ' + step.bar + ' 小节第 ' + writtenLength(step.offset + 1) + ' 拍'
+  return tr('scorePractice.atBeat', { v0: step.bar, v1: writtenLength(step.offset + 1) })
 }
 </script>
 
@@ -228,7 +229,7 @@ function beatLabel(step: Step) {
     :class="{ 'staff-only': !numbers, 'has-phrase': phrase && playing < 0 }"
     tabindex="0"
     role="region"
-    aria-label="创作谱面"
+    :aria-label="tr('compositionPaper.scoreEditor')"
     v-on="gestures"
     @click.capture="capture"
     @scroll.passive="locate"
@@ -268,14 +269,14 @@ function beatLabel(step: Step) {
               <button
                 v-if="row.start + bar.first < steps.length && row.steps[bar.first]"
                 class="measure-select"
-                :aria-label="'选中第 ' + row.steps[bar.first].bar + ' 小节'"
+                :aria-label="tr('compositionPaper.selectMeasure', { v0: row.steps[bar.first].bar })"
                 :data-measure="row.steps[bar.first].bar"
                 :style="{
                   left: bar.x + 'px',
                   top: bar.y + 'px',
                   width: Math.min(bar.width, 36 + 7 * row.steps[bar.first].bar.length) + 'px',
                 }"
-                title="选中整小节"
+                :title="tr('compositionPaper.selectEntireBar')"
                 @click="selectBar(row.start + bar.first)"
               />
             </template>
@@ -298,20 +299,22 @@ function beatLabel(step: Step) {
                   :class="{ 'has-symbol': !!row.steps[i].harmony, active: current === row.start + i }"
                   :data-harmony="row.start + i"
                   :aria-label="
-                    (row.steps[i].harmony ? '编辑和弦 ' + row.steps[i].harmony : '添加和弦') +
+                    (row.steps[i].harmony
+                      ? tr('compositionPaper.editChord') + row.steps[i].harmony
+                      : tr('composer.addChord')) +
                     '，' +
                     beatLabel(row.steps[i])
                   "
-                  :title="row.steps[i].harmony || '添加和弦'"
+                  :title="row.steps[i].harmony || tr('composer.addChord')"
                   :style="harmonyPosition(col)"
                   @click="emit('harmony', row.start + i)"
                 >
-                  {{ row.steps[i].harmony || '＋和弦' }}
+                  {{ row.steps[i].harmony || tr('compositionPaper.chord') }}
                 </button>
                 <button
                   v-if="row.start + i >= steps.length"
                   class="empty-beat"
-                  :aria-label="'定位到' + beatLabel(row.steps[i])"
+                  :aria-label="tr('compositionPaper.goTo') + beatLabel(row.steps[i])"
                   :data-gap="row.steps[i].start - sheet.end"
                   :style="{
                     top: col.top + 'px',
@@ -341,7 +344,11 @@ function beatLabel(step: Step) {
                 <button
                   v-else-if="!fixed && !row.steps[i].tieIn"
                   class="insert-gap"
-                  :aria-label="'插在第 ' + (row.start + i + 1) + ' 个音符前'"
+                  :aria-label="
+                    tr('compositionPaper.insertBeforeNote') +
+                    (row.start + i + 1) +
+                    tr('compositionPaper.inTheScore')
+                  "
                   :data-position="row.start + i"
                   :class="{ caret: current < 0 && row.start + i === caret }"
                   tabindex="-1"

@@ -81,7 +81,10 @@ export async function instrumentKeysSmoke(page, click, shot) {
   await keys.press('ArrowUp')
   assert.equal(await page.locator('.notes .picked').getAttribute('aria-label'), '11 孔吹')
   await click('偏好设置')
-  await page.locator('select').nth(1).selectOption({ label: 'D7' })
+  await page
+    .locator('.pitch-fields select')
+    .filter({ has: page.locator('option', { hasText: 'D7' }) })
+    .selectOption({ label: 'D7' })
   await click('虚拟乐器')
   await keys.down('Shift')
   await keys.down('BracketRight')

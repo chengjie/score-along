@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { segmentPitches, vocalSeconds, type VocalNote } from './vocalImport'
 
 type Point = [number, number, number]
@@ -105,8 +106,8 @@ export function refineNotes(
   mode: 'dry' | 'mix' = 'dry',
 ): VocalNote[] {
   if (!Number.isFinite(duration) || duration <= 0 || duration > vocalSeconds)
-    throw Error('请选择 10 分钟以内的非空音频。')
-  if (!Number.isFinite(a4) || a4 <= 0) throw Error('标准音无效。')
+    throw Error(tr('vocalImport.chooseANonemptyAudioFileUp'))
+  if (!Number.isFinite(a4) || a4 <= 0) throw Error(tr('vocalImport.invalidReferencePitch'))
   const shift = 12 * Math.log2(440 / a4)
   const points: Point[] = []
   for (const [time, midi, confidence] of track) {

@@ -1,7 +1,9 @@
+import { tr, uiLabel, locale } from '../i18n'
 import { PitchDetector } from 'pitchy'
 import { compare, Follower, hasShortNotes, targets } from './follow'
 import { harmonicaShiftLabel } from './harmonicaShift'
 import { createDetector } from '../detector'
+import { scoreTitle } from './repertoire'
 import { scoreBreakdown } from './scoreFeedback'
 import { critique } from './critique'
 import { rate, samples, type Tape } from './tape'
@@ -19,7 +21,13 @@ export function recordingMeasures(steps: Step[]) {
     const ordinal = (counts.get(step.bar) ?? 0) + 1
     counts.set(step.bar, ordinal)
     return [
-      { index, name: '第 ' + step.bar + ' 小节' + (ordinal > 1 ? ' · 第 ' + ordinal + ' 次' : '') },
+      {
+        index,
+        name:
+          ordinal > 1
+            ? tr('review.barRepeat', { bar: step.bar, n: ordinal })
+            : tr('staffView.barNumber', { bar: step.bar }),
+      },
     ]
   })
 }
@@ -36,7 +44,7 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   const duration = seconds - t.start
   const start = recordingMeasures(steps).find((m) => m.index === left)
   if (!start || !(t.bpm >= 30 && t.bpm <= 200 && t.start >= 0 && duration > 0))
-    throw Error('请检查同步位置和速度。')
+    throw Error(tr('review.checkTheSyncPointAndTempo'))
   const beat = 60 / t.bpm
   const origin = steps[left].start
   const position = (i: number) => (steps[i].start - origin) * beat
@@ -45,9 +53,9 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   while (end + 1 < steps.length && until(end + 1) <= duration + 1 / rate) end++
   // A recording ending in the middle of a tie contains no evidence of its release.
   while (end >= left && steps[end].tieOut) end--
-  if (end < left) throw Error('首拍后没有完整音符。请检查起始小节和录音长度。')
+  if (end < left) throw Error(tr('review.noCompleteNotesAfterTheFirst'))
   const goals = targets(steps, left, end, t.bpm)
-  if (!goals.length) throw Error('录音覆盖的部分只有休止，请重新选择起始小节或调整首拍。')
+  if (!goals.length) throw Error(tr('review.theRecordingCoversOnlyRestsChoose'))
   const follow = new Follower(steps, left, end, t.bpm, a4)
   const frame = new Float32Array(1024)
   // At the recording rate the same short-note window spans 1024 samples.
@@ -82,7 +90,7 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
     follow.push(sec * 1000, f, level)
   }
   const sounds = follow.sounds.filter((a) => a.end > 0 && a.begin < last * 1000)
-  if (!sounds.length) throw Error('未检测到可评估的单音。请检查录音音量和首拍位置。')
+  if (!sounds.length) throw Error(tr('review.noClearSingleNotesToAssess'))
   const r = compare(steps, left, end, t.bpm, tolerance, sounds)
   const commentary = critique(steps, r.notes, { bpm: t.bpm, tolerance, source: 'recording' })
   const onset = r.notes[goals[0].index - left].delay
@@ -104,20 +112,46 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
   }
   levels.sort((a, b) => a - b)
   const span = levels[Math.floor(0.9 * levels.length)] - levels[Math.floor(0.1 * levels.length)]
-  const signed = (v: number | null) => (v === null ? '未匹配' : (v > 0 ? '+' : '') + v + ' ms')
+  const signed = (v: number | null) =>
+    v === null ? tr('review.unmatched') : (v > 0 ? '+' : '') + v + ' ms'
   const summary = [
-    t.title + ' · ' + new Date(t.time).toLocaleString(),
-    s.name + ' · ' + t.bpm + ' BPM · 从' + start.name + '开始 · 首拍 ' + t.start.toFixed(2) + ' 秒',
+    t.title + ' · ' + new Date(t.time).toLocaleString(locale.value),
+    scoreTitle(s) +
+      ' · ' +
+      t.bpm +
+      tr('review.bpmFrom') +
+      start.name +
+      tr('review.firstBeat') +
+      t.start.toFixed(2) +
+      tr('captureStudio.s'),
     ...(t.sheet === s.id && t.harmonicaShift
-      ? ['实奏音高 · ' + harmonicaShiftLabel(t.harmonicaShift)]
+      ? [tr('review.soundingPitch') + harmonicaShiftLabel(t.harmonicaShift)]
       : []),
-    '目标音 ' + goals.length + ' 个 · 首音起音 ' + signed(onset) + ' · 末音收音 ' + signed(release),
-    '相对电平跨度 ' + span + ' dB · 同一音内超过 100 ms 的检测间隔 ' + gaps.length + ' 处',
+    tr('review.targetNotes') +
+      goals.length +
+      tr('review.firstAttack') +
+      signed(onset) +
+      tr('review.finalRelease') +
+      signed(release),
+    tr('review.relativeLevelRange') +
+      span +
+      tr('review.dbGapsOver100MsWithin') +
+      gaps.length +
+      tr('practiceTools.places'),
   ]
   if (!commentary.check) {
     const b = scoreBreakdown(steps, r.notes)
     summary.push(
-      `音准 ${b.pitch}/${b.total} · 起音 ${b.timing}/${b.total} · 时值 ${b.duration}/${b.total} · 漏音 ${b.missed} 个 · 多奏 ${b.extra} 次`,
+      tr('review.pitchTimingDurationMissedExtra', {
+        v0: b.pitch,
+        v1: b.total,
+        v2: b.timing,
+        v3: b.total,
+        v4: b.duration,
+        v5: b.total,
+        v6: b.missed,
+        v7: b.extra,
+      }),
     )
   }
   const segment = (a: number, b: number) => ({
@@ -140,26 +174,34 @@ export function review(t: Tape, s: Sheet, a4: number, tolerance: number, left = 
     return [
       {
         ...segment(n.index, byStart.get(n.index)?.last ?? n.index),
-        detail:
-          '第 ' +
-          step.bar +
-          ' 小节 · ' +
-          location.toFixed(2) +
-          ' 秒 · ' +
-          step.name +
-          ' · ' +
-          [...new Set(issues)].join('、'),
+        detail: tr('review.noteDetail', {
+          bar: step.bar,
+          time: location.toFixed(2),
+          note: uiLabel(step.name),
+          issues: [...new Set(issues)].map(uiLabel).join(tr('staffView.listSeparator')),
+        }),
       },
     ]
   })
   const text = [
     ...summary,
-    '演奏点评 · ' + commentary.title,
+    tr('review.performanceReview') + commentary.title,
     commentary.strength,
     commentary.observation,
     commentary.suggestion,
-    focus ? '回听片段 · 录音 ' + excerpt.from.toFixed(2) + ' – ' + excerpt.to.toFixed(2) + ' 秒' : '',
-    ...(commentary.check ? [] : ['本段 ' + r.score + ' 分', ...errors.map((e) => e.detail)]),
+    focus
+      ? tr('review.playExcerptRecording') +
+        excerpt.from.toFixed(2) +
+        ' – ' +
+        excerpt.to.toFixed(2) +
+        tr('captureStudio.s')
+      : '',
+    ...(commentary.check
+      ? []
+      : [
+          tr('review.thisPassage') + r.score + tr('practiceHistory.pts2'),
+          ...errors.map((e) => e.detail),
+        ]),
     t.note,
   ]
     .filter(Boolean)
@@ -178,7 +220,7 @@ function recordingDetector(size: number) {
 export function splice(pcm: Int16Array, a: number, b: number, cut: boolean) {
   const l = Math.max(0, Math.round(a * rate)),
     r = Math.min(pcm.length, Math.round(b * rate))
-  if (r <= l) throw Error('选段无效')
+  if (r <= l) throw Error(tr('review.invalidSelection'))
   if (!cut) return pcm.slice(l, r)
   const p = new Int16Array(pcm.length - (r - l))
   p.set(pcm.subarray(0, l))

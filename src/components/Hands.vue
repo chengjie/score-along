@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, ref, watch } from 'vue'
 import { hands, velocityReport } from '../learning/hands'
 import { label } from '../music'
@@ -40,7 +41,7 @@ function play(down: number[]) {
   if (down.some((n) => !expected.includes(n))) {
     if (!miss) errors.value++
     miss = true
-    log.value = '检查音高，再松手重试。'
+    log.value = tr('hands.checkYourPitchReleaseTheKey')
     return
   }
   if (expected.some((n) => !down.includes(n))) return
@@ -53,11 +54,11 @@ function play(down: number[]) {
   }
   release = true
   i.value++
-  log.value = '松开琴键再继续。'
+  log.value = tr('hands.releaseTheKeysToContinue')
   if (i.value === 8) {
     const score = Math.round(800 / (8 + errors.value))
     const detail = velocityReport(vel.value, pedal.value)
-    log.value = '完成八度 · ' + score + ' 分 · ' + detail
+    log.value = tr('hands.octaveComplete') + score + tr('hands.pts') + detail
   }
 }
 watch(
@@ -76,36 +77,40 @@ watch(
 </script>
 <template>
   <section class="lab panel hands">
-    <h2>钢琴指法 · C 大调</h2>
-    <p>
-      拇指到小指依次为 1–5
-      指。右手上行在三指后穿拇指，左手在拇指后跨三指。下行反向。先分手，再双手同步。反向练习从中央 C
-      向两侧展开，共用起音轻按一次。
-    </p>
+    <h2>{{ tr('hands.pianoFingeringCMajor') }}</h2>
+    <p>{{ tr('hands.fingersAreNumbered15From') }}</p>
     <div class="tools">
-      <select aria-label="钢琴分手" v-model="hand" @change="i = -1">
-        <option>左手</option>
-        <option>右手</option>
-        <option>双手</option>
-        <option>反向双手</option>
+      <select :aria-label="tr('hands.pianoHands')" v-model="hand" @change="i = -1">
+        <option value="左手">{{ tr('hands.leftHand') }}</option>
+        <option value="右手">{{ tr('hands.rightHand') }}</option>
+        <option value="双手">{{ tr('hands.bothHands') }}</option>
+        <option value="反向双手">{{ tr('hands.contraryMotion') }}</option>
       </select>
-      <label><input type="checkbox" v-model="reverse" @change="i = -1" />下行</label>
-      <button @click="begin">开始指法练习</button>
+      <label
+        ><input type="checkbox" v-model="reverse" @change="i = -1" />{{ tr('hands.descending') }}</label
+      >
+      <button @click="begin">{{ tr('hands.startFingeringPractice') }}</button>
     </div>
     <div class="strip3">
       <span v-for="(p, j) in plan" :key="j" :class="{ now: i === j }"
-        >{{ p.notes.map((n) => label(n)).join(' / ') }}<br />{{ hand !== '右手' ? '左 ' + p.left : '' }}
-        {{ hand !== '左手' ? '右 ' + p.right : '' }}</span
+        >{{ p.notes.map((n) => label(n)).join(' / ') }}<br />{{
+          hand !== '右手' ? tr('hands.l') + p.left : ''
+        }}
+        {{ hand !== '左手' ? tr('hands.r') + p.right : '' }}</span
       >
     </div>
     <div v-if="step">
       <p v-if="keys.device">
-        按下目标后松手。{{ keys.pedal ? '踏板踩下' : '踏板松开' }} · 力度
-        {{ keys.down.map((n) => keys.velocity?.[n] ?? '—').join(' / ') }}
+        {{
+          tr('hands.playTheTargetAndReleaseVelocity', {
+            v0: keys.pedal ? tr('hands.pedalDown') : tr('hands.pedalUp'),
+            v1: keys.down.map((n) => keys.velocity?.[n] ?? '—').join(' / '),
+          })
+        }}
       </p>
       <div v-else class="tools">
-        <button @click="i = (i + 1) % plan.length">下一个指法</button>
-        <span>跟着高亮位置练习，连接 MIDI 键盘后可自动前进。</span>
+        <button @click="i = (i + 1) % plan.length">{{ tr('hands.nextFingering') }}</button>
+        <span>{{ tr('hands.followTheHighlightsConnectAMidi') }}</span>
       </div>
     </div>
     <p role="status">{{ log }}</p>

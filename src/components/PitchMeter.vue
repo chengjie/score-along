@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { vReference } from '../referencePress'
-import { playbackInfo } from '../tonePreference'
+import { playbackInfo, usingSynthFallback } from '../tonePreference'
 import type { Reading } from '../detector'
 import { computed } from 'vue'
 import { Volume2, Wind } from '@lucide/vue'
@@ -18,12 +19,12 @@ const props = defineProps<{
   tolerance: number
 }>()
 const emit = defineEmits<{ preview: []; atlas: [] }>()
-const signalText = {
-  quiet: '声音太轻',
-  unclear: '等待稳定单音',
-  reference: '试听中',
-  voiced: '正在检测',
-}
+const signalText = computed(() => ({
+  quiet: tr('inputDevice.tooQuiet'),
+  unclear: tr('inputDevice.waitingForASteadyNote'),
+  reference: tr('pitchMeter.previewing'),
+  voiced: tr('pitchMeter.detecting'),
+}))
 const input = computed(() =>
   props.reading?.hz ? frequencyToNote(props.reading.hz, undefined, props.a4) : null,
 )
@@ -41,41 +42,47 @@ const ticks = Array.from({ length: 101 }, (_, i) => ({ cents: i - 50, position: 
         <i />
       </div>
       <div class="row">
-        <h3>目标音</h3>
+        <h3>{{ tr('pitchMeter.targetNote') }}</h3>
         <small v-if="playing" class="origin" :title="playbackInfo">{{
-          playbackInfo.includes('备用') ? '合成备用' : playbackInfo
+          usingSynthFallback ? tr('pitchMeter.synthFallback') : playbackInfo
         }}</small>
-        <button class="preview" title="点按试听，按住延长" v-reference="() => emit('preview')">
-          <Volume2 :size="17" />{{ playing ? '播放中' : '试听' }}
+        <button
+          class="preview"
+          :title="tr('pitchMeter.clickToPreviewHoldToSustain')"
+          v-reference="() => emit('preview')"
+        >
+          <Volume2 :size="17" />{{ playing ? tr('pitchMeter.playing') : tr('common.preview') }}
         </button>
       </div>
       <div class="reading">
         <strong>{{ label(target) }}</strong
         ><span
-          >{{ names[target % 12] }}<br /><small title="目标频率，单位为赫兹"
+          >{{ names[target % 12] }}<br /><small :title="tr('pitchMeter.targetFrequencyInHertz')"
             >{{ goal.toFixed(2) }} Hz</small
           ></span
         >
       </div>
       <p v-if="reed"><Wind :size="16" />{{ reedText(reed) }}</p>
-      <p v-else>标准音 A4 · {{ a4 }} Hz</p>
+      <p v-else>{{ tr('pitchMeter.referenceA4Hz', { v0: a4 }) }}</p>
     </section>
     <section class="panel meter">
       <div class="row">
-        <h3>实时音准</h3>
+        <h3>{{ tr('pitchMeter.liveTuning') }}</h3>
         <span v-if="!input" class="muted"
           ><i :class="{ lit: mic }"></i
-          >{{ mic ? (reading ? signalText[reading.signal] : '等待声音') : '麦克风未开启' }}</span
+          >{{
+            mic
+              ? reading
+                ? signalText[reading.signal]
+                : tr('pitchMeter.waitingForSound')
+              : tr('pitchMeter.microphoneOff')
+          }}</span
         >
         <b v-else :class="{ good: accurate }"
           >{{ label(input.midiNote) }} · {{ cents! > 0 ? '+' : '' }}{{ Number(cents!.toFixed(1)) }} ¢</b
         >
       </div>
-      <div
-        class="dial"
-        aria-hidden="true"
-        title="中间为准确音高，左偏低、右偏高。100 音分等于一个半音。"
-      >
+      <div class="dial" aria-hidden="true" :title="tr('pitchMeter.centerIsInTuneLeftIs')">
         <i
           v-for="tick in ticks"
           :key="tick.cents"
@@ -88,12 +95,27 @@ const ticks = Array.from({ length: 101 }, (_, i) => ({ cents: i - 50, position: 
         <b :style="point(offset)" :class="{ locked: accurate, off: input && !accurate }"></b>
       </div>
       <div class="row">
-        <span :title="'100 音分等于一个半音。偏差在 ±' + tolerance + ' 音分以内视为准确。'">{{
-          input ? (accurate ? '音准稳定' : cents! < 0 ? '偏低，请升高' : '偏高，请降低') : '单位 · 音分'
-        }}</span>
-        <small v-if="mic && reading" class="level" title="麦克风输入电平">{{ reading.db }} dBFS</small>
-        <button class="link" @click="emit('atlas')">查看谱位</button>
-        <span title="音准容差，表示允许偏低或偏高的音分数">±{{ tolerance }} ¢</span>
+        <span
+          :title="
+            tr('pitchMeter.label100CentsEqualOneSemitoneWithin') +
+            tolerance +
+            tr('pitchMeter.centsCountsAsInTune')
+          "
+          >{{
+            input
+              ? accurate
+                ? tr('pitchMeter.pitchStable')
+                : cents! < 0
+                  ? tr('pitchMeter.flatRaisePitch')
+                  : tr('pitchMeter.sharpLowerPitch')
+              : tr('pitchMeter.unitCents')
+          }}</span
+        >
+        <small v-if="mic && reading" class="level" :title="tr('pitchMeter.microphoneInputLevel')"
+          >{{ reading.db }} dBFS</small
+        >
+        <button class="link" @click="emit('atlas')">{{ tr('pitchMeter.showOnStaff') }}</button>
+        <span :title="tr('pitchMeter.pitchToleranceInCentsAboveOr')">±{{ tolerance }} ¢</span>
       </div>
     </section>
   </div>

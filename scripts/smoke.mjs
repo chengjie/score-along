@@ -17,7 +17,8 @@ const browser = await chromium.launch({
 let server
 try {
   server = await serveBuild()
-  const page = await browser.newPage({ viewport: { width: 1220, height: 806 } })
+  const context = await browser.newContext({ viewport: { width: 1220, height: 806 } })
+  const page = await context.newPage()
   page.setDefaultTimeout(4000)
   const errors = []
   page.on('pageerror', (e) => {
@@ -39,7 +40,9 @@ try {
     page.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
   await page.locator('.score-library').waitFor()
   if (process.env.SCOREALONG_SLICE) {
-    if (process.env.SCOREALONG_SLICE === 'creation')
+    if (process.env.SCOREALONG_SLICE === 'languages')
+      await (await import('./languages-smoke.mjs')).languageSmoke(page, shot)
+    else if (process.env.SCOREALONG_SLICE === 'creation')
       await (await import('./creation-smoke.mjs')).creationSmoke(page, click, shot)
     else if (process.env.SCOREALONG_SLICE === 'harmonicaNotation')
       await (await import('./harmonica-notation-smoke.mjs')).harmonicaNotationSmoke(page, click, shot)

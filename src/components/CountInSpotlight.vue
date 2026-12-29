@@ -3,6 +3,7 @@ export type CountIn = { remaining: number; total: number }
 </script>
 
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 defineProps<{
@@ -76,7 +77,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
   <Teleport to="body">
     <div class="count-in-spotlight" :data-bar="bar" aria-hidden="true" :style="position">
       <div ref="bubble" class="count-in-bubble" :class="{ above }">
-        预备
+        {{ tr('countInSpotlight.ready') }}
         <template v-if="countdown.total <= 6">
           <b
             v-for="n in countdown.total"

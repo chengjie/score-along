@@ -1,3 +1,4 @@
+import { tr, uiLabel } from '../i18n'
 import { hasFingering } from '../music'
 import { onsetToleranceMs, targetName, targets, type NoteResult, type ScoringPitch } from './follow'
 import type { Step } from './score'
@@ -141,9 +142,9 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
   const assessment = assessTake(steps, notes, context)
   if (!assessment)
     return {
-      title: '没有可点评的旋律',
-      observation: '这一段没有完整的可评音符。',
-      suggestion: '请选择包含清晰单音的片段再试。',
+      title: tr('critique.noMelodyToAssess'),
+      observation: tr('critique.thisPassageContainsNoCompleteNotes'),
+      suggestion: tr('critique.tryAPassageWithClearSingle'),
       check: true,
     }
   const { goals } = assessment
@@ -153,7 +154,7 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
   function where(i: number) {
     grid ??= scoreMeter(steps, left, right)
     const s = steps[i]
-    return '第 ' + s.bar + ' 小节第 ' + grid.at(s.start - steps[left].start).beat + ' 拍'
+    return tr('scorePractice.atBeat', { v0: s.bar, v1: grid.at(s.start - steps[left].start).beat })
   }
   function focus(index: number) {
     const span = barAt(steps, index)!
@@ -173,17 +174,17 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
   if (assessment.status === 'range') {
     const { first, count } = assessment
     return {
-      title: '先核对口琴音域',
+      title: tr('critique.checkHarmonicaRangeFirst'),
       check: true,
       focus: focus(first),
       observation:
         where(first) +
-        ' 的 ' +
+        tr('critique.symbol') +
         targetName(steps[first], context) +
-        ' 超出当前口琴音域，选段里共有 ' +
+        tr('critique.isOutsideTheCurrentHarmonicaRange') +
         count +
-        ' 个这样的音。',
-      suggestion: '先在「工具」查看移调建议，或选取音域内的片段再练。',
+        tr('critique.notesOutsideTheRange'),
+      suggestion: tr('critique.checkTranspositionSuggestionsInToolsOr'),
     }
   }
   const { heard } = assessment
@@ -191,13 +192,17 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
   const record = context.source === 'recording'
   if (assessment.status === 'sparse') {
     return {
-      title: '能对上谱的声音太少',
+      title: tr('critique.tooFewNotesMatchedTheScore'),
       check: true,
       observation:
-        '这段有 ' + total + ' 个目标音，只匹配到 ' + heard.length + ' 个，暂时无法判断整体演奏。',
+        tr('critique.thisPassageHas') +
+        total +
+        tr('critique.targetNotesOnly') +
+        heard.length +
+        tr('critique.matchedTooFewToAssessThe'),
       suggestion: record
-        ? '核对关联曲谱、录音首拍和速度。如果只录了中间一段，请先对齐起始位置。'
-        : '先确认选段、速度和麦克风电平。戴耳机，听完预备拍再开始，尽量只录到单音。',
+        ? tr('critique.checkTheLinkedScoreFirstBeat')
+        : tr('critique.checkTheSelectionTempoAndMic'),
     }
   }
   let aligned = 0,
@@ -212,25 +217,33 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
     total < 2
       ? undefined
       : pitchGood
-        ? total + ' 个目标音中有 ' + aligned + ' 个音高在 ±' + tolerance + ' 音分以内。'
+        ? total +
+          tr('critique.targetNotesOfWhich') +
+          aligned +
+          tr('critique.wereWithin') +
+          tolerance +
+          tr('critique.cents')
         : timeGood
-          ? total + ' 个目标音中有 ' + timely + ' 个起音落在节拍容差内。'
+          ? total +
+            tr('critique.targetNotesOfWhich') +
+            timely +
+            tr('critique.startedWithinTheTimingTolerance')
           : undefined
   if (assessment.status === 'shifted') {
     const center = assessment.offset
     return {
-      title: '先检查整段对齐',
+      title: tr('critique.checkOverallAlignmentFirst'),
       check: true,
       strength: pitchGood ? accuracy : undefined,
       observation:
-        '大部分起音整体偏' +
-        (center > 0 ? '晚' : '早') +
-        '，偏移中位数约 ' +
+        tr('critique.mostNotesStarted') +
+        (center > 0 ? tr('critique.late2') : tr('critique.early2')) +
+        tr('critique.withAMedianOffsetOfAbout') +
         Math.abs(center) +
-        ' 毫秒。',
+        tr('critique.ms'),
       suggestion: record
-        ? '先把曲谱首拍对准录音中的对应拍点，确认速度后再分析。'
-        : '先在「录音回放」核对设备延迟补偿，再对着节拍器试一遍。',
+        ? tr('critique.alignTheFirstBeatOfThe')
+        : tr('critique.checkLatencyCompensationInPlaybackThen'),
     }
   }
   const issue = primaryIssue(goals, notes)
@@ -238,60 +251,64 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
     const cents = median(heard.map((n) => Math.abs(n.cents)))
     const delay = median(heard.map((n) => Math.abs(n.delay)))
     return {
-      title: total === 1 ? '这个音对得准' : '音高和起拍都很稳',
+      title: total === 1 ? tr('critique.rightOnTarget') : tr('critique.steadyPitchAndTiming'),
       observation:
         total === 1
-          ? '这次音高偏差 ' + cents + ' 音分，起音偏差 ' + delay + ' 毫秒。'
-          : '这 ' +
-            total +
-            ' 个音都对上了。音高偏差的中位数是 ' +
+          ? tr('critique.pitchDeviation') +
             cents +
-            ' 音分，起音偏差的中位数是 ' +
+            tr('critique.centsTimingDeviation') +
             delay +
-            ' 毫秒。',
+            tr('critique.ms')
+          : tr('critique.all') +
+            total +
+            tr('critique.notesMatchedMedianPitchDeviation') +
+            cents +
+            tr('critique.centsMedianTimingDeviation') +
+            delay +
+            tr('critique.ms'),
       suggestion:
         total === 1
-          ? '再保持一次这个音，留意起音和收音是否同样稳定。'
-          : '下一遍保持这个速度，少看光标，听听句尾是否自然收住。',
+          ? tr('critique.holdThisNoteAgainAndCheck')
+          : tr('critique.keepThisTempoNextTimeWatch'),
     }
   }
   const { index, count, cause } = issue
   const s = steps[index]
   const place = where(index)
-  const repeated = count > 1 ? '同类情况有 ' + count + ' 处。' : ''
+  const repeated = count > 1 ? tr('critique.thisOccurredIn') + count + tr('critique.places') : ''
   const { first, best } = bestRun(goals, notes)
-  const strength =
-    best >= 3
-      ? '从' + where(first) + '开始，连续 ' + best + ' 个音的音高、起音和时值都对上了。'
-      : accuracy
+  const strength = best >= 3 ? tr('critique.accurateRun', { v0: where(first), v1: best }) : accuracy
   const common = { strength, focus: focus(index) }
-  const title = '第 ' + s.bar + ' 小节 · ' + cause
+  const title = tr('critique.issueAtBar', { v0: s.bar, v1: uiLabel(cause) })
   if (cause === '多奏') {
     const rest = s.midi === null
     return {
       ...common,
       title,
-      observation: place + (rest ? '的休止里检测到声音。' : '附近检测到额外起音。') + repeated,
+      observation:
+        place +
+        (rest ? tr('critique.soundDetectedDuringTheRest') : tr('critique.extraAttackDetectedNearby')) +
+        repeated,
       suggestion: rest
-        ? '先默数休止的拍数，到下一音再发声。也请排除节拍器串音。'
+        ? tr('critique.countTheRestSilentlyAndWait')
         : s.tieIn || s.tieOut
-          ? '延音线两端只起音一次，数满两端合起来的时值。'
-          : '慢练这一小节，听听同一个音是否被分成了两次起音。',
+          ? tr('critique.startATiedNoteOnlyOnce')
+          : tr('critique.slowDownThisBarAndListen'),
     }
   }
   // Only extra attacks can be attached to a rest or a continuation.
   const attack = goals.find((goal) => goal.index === index)!
-  const point = place + ' 的 ' + targetName(s, context)
+  const point = place + tr('critique.symbol') + targetName(s, context)
   const n = notes[index - left]
   if (cause === '漏音')
     return {
       ...common,
       title,
-      observation: point + ' 没有匹配到独立起音。' + repeated,
+      observation: point + tr('critique.hadNoDistinctAttack') + repeated,
       suggestion:
         index > left && steps[index - 1]?.midi === s.midi && !s.tieIn
-          ? '前后音高相同。请在第二个音的拍点重新起音，听清两个音头。'
-          : '用逐音练习单独确认这个音，再连上前后音。声音太轻也可能漏检。',
+          ? tr('critique.theseNotesShareAPitchStart')
+          : tr('critique.checkThisNoteInNoteBy'),
     }
   if (cause === '错音') {
     const cents = n.cents!
@@ -300,22 +317,20 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
       ...common,
       title,
       observation:
-        point +
-        '，听到的音接近 ' +
-        heardNote(attack.midi, cents, context.register === 'free') +
-        '，偏' +
-        (cents > 0 ? '高' : '低') +
-        (octave ? '约一个八度' : Math.abs(cents) + ' 音分') +
-        '。' +
-        repeated,
+        tr('critique.wrongPitch', {
+          v0: point,
+          v1: heardNote(attack.midi, cents, context.register === 'free'),
+          v2: cents > 0 ? tr('scoreJudge.sharp') : tr('scoreJudge.flat'),
+          v3: octave ? tr('critique.octaveDistance') : Math.abs(cents) + tr('practiceHistory.cents'),
+        }) + repeated,
       suggestion:
         instrument === 'voice'
-          ? '先确认唱名和八度设置，听准目标音后再唱这一小节。'
+          ? tr('critique.checkTheSyllableAndOctaveSettings')
           : octave
-            ? '先对照目标音的八度，单独试听这个音，再连回原句。'
+            ? tr('critique.checkTheTargetOctavePreviewThis')
             : index === goals[0].index
-              ? '先试听起始音，用逐音练习对准后再从选段开头试一次。'
-              : '先试听这个音，再用逐音练习慢慢接上前一个音。',
+              ? tr('critique.listenToTheStartingNoteMatch')
+              : tr('critique.listenToThisNoteThenConnect'),
     }
   }
   if (cause === '抢拍' || cause === '拖拍') {
@@ -323,27 +338,34 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
     return {
       ...common,
       title,
-      observation: point + (early ? ' 早了 ' : ' 晚了 ') + Math.abs(n.delay!) + ' 毫秒。' + repeated,
+      observation:
+        point +
+        (early ? tr('critique.cameEarlyBy') : tr('critique.cameLateBy')) +
+        Math.abs(n.delay!) +
+        tr('critique.ms') +
+        repeated,
       suggestion: early
         ? index === left
-          ? '先数清预备拍，在选段开始的拍点起音。'
-          : '先数满前一个音或休止，等到拍点再起音。'
-        : '先跟节拍器拍一遍节奏，提前准备，让音头落到拍点上。',
+          ? tr('critique.countTheLeadInAndStart')
+          : tr('critique.countTheEntirePrecedingNoteOr')
+        : tr('critique.clapTheRhythmWithTheMetronome'),
     }
   }
   if (cause === '偏高' || cause === '偏低') {
     return {
       ...common,
       title,
-      observation: point + ' 平均' + cause + ' ' + Math.abs(n.cents!) + ' 音分。' + repeated,
+      observation:
+        tr('critique.averagePitch', { v0: point, v1: uiLabel(cause), v2: Math.abs(n.cents!) }) +
+        repeated,
       suggestion:
         instrument === 'piano'
-          ? '再弹一次单音，检查标准音设置和钢琴的实际音高。'
+          ? tr('critique.playTheNoteAgainCheckThe')
           : instrument === 'guitar'
-            ? '先核对空弦调音，再用相同力度按弦复听这个音。'
+            ? tr('critique.checkOpenStringTuningThenFret')
             : instrument === 'harmonica'
-              ? '先听参考音，放松口型，用均匀的气流延长这个音，对照音准表再试。'
-              : '先听参考音，单独保持这个音，对照音准表再接回这一句。',
+              ? tr('critique.listenToTheReferencePitchRelax')
+              : tr('critique.listenToTheReferencePitchSustain'),
     }
   }
   // BPM here is expressed in quarter notes. Count the actual beats on the
@@ -351,31 +373,34 @@ export function critique(steps: Step[], notes: NoteResult[], context: Context): 
   let pulses = 0
   for (let i = index; i <= attack.last; i++) pulses += steps[i].length / steps[i].unit
   const rounded = Math.round(pulses * 100) / 100
-  const beats = (Math.abs(rounded - pulses) < 1e-6 ? '' : '约 ') + rounded + ' 拍'
+  const beats =
+    (Math.abs(rounded - pulses) < 1e-6 ? '' : tr('critique.about')) + rounded + tr('composer.beats')
   const short = cause === '时值短'
   return {
     ...common,
     title,
     observation:
       point +
-      ' 应保持 ' +
+      tr('critique.shouldLast') +
       beats +
-      '（约 ' +
+      tr('critique.about2') +
       Math.round(attack.end - attack.begin) +
-      ' 毫秒），检测到 ' +
+      tr('critique.msDetected') +
       n.duration +
-      ' 毫秒。' +
+      tr('critique.ms') +
       repeated,
     suggestion:
       attack.last > index
-        ? '把延音线两端作为一个音来数，中间不重新起音。'
+        ? tr('critique.countBothEndsOfTheTie')
         : attack.last === right
-          ? '单练句尾，跟节拍器从起音数满 ' +
+          ? tr('critique.practiceThePhraseEndingAloneCount') +
             beats +
-            '就收音。' +
-            (short ? '先慢练，保持声音连贯。' : '收音后再默数一拍，确认声音已经停住。')
+            tr('critique.thenRelease') +
+            (short
+              ? tr('critique.startSlowlyAndKeepTheSound')
+              : tr('critique.countOneMoreBeatSilentlyAfter'))
           : short
-            ? '放慢速度，跟着拍点数满这个音，再进入下一音或休止。'
-            : '注意下一音或休止的起点，在那个位置准时收音。',
+            ? tr('critique.slowDownAndCountTheFull')
+            : tr('critique.releaseTheNoteExactlyWhenThe'),
   }
 }

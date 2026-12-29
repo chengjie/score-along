@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref, computed } from 'vue'
 import {
   blowKeys,
@@ -29,7 +30,11 @@ const tuning = defineModel<'standard' | 'dropD' | 'openG'>('tuning', { default: 
 function jump() {
   document.getElementById('special')?.scrollIntoView({ block: 'start' })
 }
-const instruments = ['半音阶口琴', '钢琴', '吉他']
+const instruments = computed(() => [
+  tr('commandCenter.chromaticHarmonica'),
+  tr('common.piano'),
+  tr('common.guitar'),
+])
 const piano = ref<InstanceType<typeof Keyboard>>()
 defineExpose({ piano })
 const enabled = defineModel<boolean>('enabled', { required: true })
@@ -64,7 +69,7 @@ const emit = defineEmits<{
   <div class="tabs instruments">
     <button
       v-for="(name, i) in instruments"
-      :key="name"
+      :key="i"
       :class="{ on: instrument === i }"
       :aria-pressed="instrument === i"
       @click="emit('swap', i)"
@@ -72,12 +77,15 @@ const emit = defineEmits<{
       <component :is="[HarmonicaIcon, PianoKeys, Guitar][i]" />{{ name }}
     </button>
     <button v-if="instrument === 0" class="drill-link" @click="emit('atlas')">
-      音符对照 <ArrowRight :size="15" />
+      {{ tr('encyclopedia.noteReference') }} <ArrowRight :size="15" />
     </button>
     <button v-else class="drill-link" @click="jump">
-      {{ instrument === 1 ? 'MIDI 跟谱' : '调音与和弦' }} <ArrowRight :size="15" />
+      {{ instrument === 1 ? tr('instrumentView.midiPlayAlong') : tr('instrumentView.tuningAndChords') }}
+      <ArrowRight :size="15" />
     </button>
-    <button @click="emit('compose')"><PenLine :size="16" />用这件乐器创作</button>
+    <button @click="emit('compose')">
+      <PenLine :size="16" />{{ tr('instrumentView.composeWithThisInstrument') }}
+    </button>
   </div>
   <section class="panel instrument" :class="{ inhale: !instrument && reed.draw }">
     <div class="stage">
@@ -88,15 +96,27 @@ const emit = defineEmits<{
       />
       <div class="stagehead">
         <div class="stage-id">
-          <b>{{ ['C 调', (piano?.keyCount ?? pianoKeys.length) + ' 键', '6 弦'][instrument] }}</b
-          ><span>{{ ['12 孔半音阶口琴', '虚拟钢琴', '吉他指板'][instrument] }}</span>
+          <b>{{
+            [
+              tr('harmonicaKeyPicker.keyOfC'),
+              (piano?.keyCount ?? pianoKeys.length) + tr('instrumentView.keys'),
+              tr('instrumentView.label6Strings'),
+            ][instrument]
+          }}</b
+          ><span>{{
+            [
+              tr('instrumentView.label12HoleChromaticHarmonica'),
+              tr('instrumentView.virtualPiano'),
+              tr('compositionGuitar.guitarFretboard'),
+            ][instrument]
+          }}</span>
           <button
             v-if="!instrument"
             class="hole-guide"
-            aria-label="孔位与推键说明"
+            :aria-label="tr('instrumentView.holesAndSlide')"
             :aria-expanded="showHoles"
             aria-controls="hole-tip"
-            title="孔位与推键说明"
+            :title="tr('instrumentView.holesAndSlide')"
             @click="showHoles = !showHoles"
           >
             <CircleHelp :size="17" />
@@ -111,46 +131,57 @@ const emit = defineEmits<{
                 .join('　')
             }}</span>
             <template v-else>
-              <template v-if="piano?.base === firstPianoBase">, L . 最低三音　</template>Z – M 低音区　Q
-              – I 高音区
+              <template v-if="piano?.base === firstPianoBase">{{
+                tr('instrumentView.lLowestThreeNotes')
+              }}</template
+              >{{ tr('instrumentView.zMLowRegisterQI') }}
             </template>
           </template>
-          <template v-else>第 {{ stringNo }} 弦　·　1 – 6 选弦　Q 空弦　W 起按品</template>
+          <template v-else>{{ tr('instrumentView.string16SelectStringQ', { v0: stringNo }) }}</template>
         </div>
         <button
           class="key-toggle"
-          aria-label="电脑键盘"
+          :aria-label="tr('compositionPiano.computerKeyboard')"
           :aria-pressed="enabled"
-          :title="enabled ? '关闭电脑键盘演奏与键位提示' : '开启电脑键盘演奏与键位提示'"
+          :title="
+            enabled
+              ? tr('instrumentView.disableComputerKeyboardAndKeyLabels')
+              : tr('instrumentView.enableComputerKeyboardAndKeyLabels')
+          "
           @click="enabled = !enabled"
         >
-          <KeyboardIcon :size="17" />电脑键盘<span class="led"></span>
+          <KeyboardIcon :size="17" />{{ tr('compositionPiano.computerKeyboard')
+          }}<span class="led"></span>
         </button>
         <div v-if="instrument === 0" class="switch">
           <button
             :aria-pressed="!reed.slide"
-            :title="'松开推键 · 当前指法发 ' + slideNote(false)"
+            :title="tr('instrumentView.releaseSlideCurrentFingeringPlays') + slideNote(false)"
             :class="{ on: !reed.slide }"
             @click="emit('slide', false)"
           >
-            松开推键
+            {{ tr('compositionPiano.releaseSlide') }}
           </button>
           <button
             :aria-pressed="reed.slide"
             :class="{ on: reed.slide }"
-            :title="'按下推键 · 当前指法发 ' + slideNote(true)"
+            :title="tr('instrumentView.pressSlideCurrentFingeringPlays') + slideNote(true)"
             @click="emit('slide', true)"
           >
-            按下推键
+            {{ tr('compositionPiano.pressSlide') }}
           </button>
         </div>
       </div>
       <div v-if="!instrument" v-show="showHoles" id="hole-tip">
-        <span>从左向右数孔，上排吹气，下排吸气。</span>
-        <b
-          >{{ reed.hole }} 孔{{ reed.draw ? '吸' : '吹' }} · 松键 {{ slideNote(false) }} → 按键
-          {{ slideNote(true) }}</b
-        >
+        <span>{{ tr('instrumentView.countHolesFromLeftToRight') }}</span>
+        <b>{{
+          tr('instrumentView.holeSlideOutSlideIn', {
+            v0: reed.hole,
+            v1: reed.draw ? tr('compositionHarmonica.draw') : tr('compositionHarmonica.blow'),
+            v2: slideNote(false),
+            v3: slideNote(true),
+          })
+        }}</b>
       </div>
       <Harmonica
         v-if="instrument === 0"
@@ -180,7 +211,11 @@ const emit = defineEmits<{
     </div>
     <div v-if="instrument === 0" class="chart" :class="{ mapped: enabled }">
       <div v-for="draw in [false, true]" :key="String(draw)" :class="['notes', { draw }]">
-        <span><component :is="draw ? ArrowDown : ArrowUp" :size="15" />{{ draw ? '吸' : '吹' }}</span>
+        <span
+          ><component :is="draw ? ArrowDown : ArrowUp" :size="15" />{{
+            draw ? tr('compositionHarmonica.draw') : tr('compositionHarmonica.blow')
+          }}</span
+        >
         <button
           v-for="hole in holes"
           :key="hole"
@@ -189,7 +224,11 @@ const emit = defineEmits<{
             held: harpHeld?.hole === hole && harpHeld.draw === draw,
           }"
           :aria-keyshortcuts="enabled ? (draw ? drawKeys : blowKeys)[hole - 1] : undefined"
-          :aria-label="hole + ' 孔' + (draw ? '吸' : '吹')"
+          :aria-label="
+            hole +
+            tr('compositionHarmonica.hole') +
+            (draw ? tr('compositionHarmonica.draw') : tr('compositionHarmonica.blow'))
+          "
           :title="holeHint(hole, draw)"
           :aria-pressed="reed.hole === hole && reed.draw === draw"
           v-reference="() => emit('pick', { hole, draw, slide: reed.slide })"

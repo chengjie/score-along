@@ -1,3 +1,4 @@
+import { tr, uiLabel } from '../i18n'
 import { label } from '../music'
 import { intervals } from './musicianship'
 
@@ -41,12 +42,18 @@ const degreePools = [
 ]
 const degrees = ['1', '♯1', '2', '♭3', '3', '4', '♯4', '5', '♭6', '6', '♭7', '7']
 const solfege = ['Do', 'Di', 'Re', 'Me', 'Mi', 'Fa', 'Fi', 'Sol', 'Le', 'La', 'Te', 'Si']
+// The number keys and octave dots use the written degree, independent of the language pack.
+export const degreeSymbol = (value: number) => degrees[(value + 12) % 12]
 export const degreeName = (value: number) => solfege[(value + 12) % 12]
 export function earLabel(c: EarConfig, value: number) {
-  if (c.mode === 'height') return ['更低', '一样高', '更高'][value + 1]
-  if (c.mode === 'interval') return intervals[value - 1]
+  if (c.mode === 'height')
+    return [tr('earTraining.lower'), tr('earTraining.same'), tr('earTraining.higher')][value + 1]
+  if (c.mode === 'interval') return uiLabel(intervals[value - 1])
   if (c.level === 6) return label(60 + value, false)
-  return (value < 0 ? '低音 ' : value >= 12 ? '高音 ' : '') + degrees[(value + 12) % 12]
+  return (
+    (value < 0 ? tr('earTraining.low') : value >= 12 ? tr('earTraining.high') : '') +
+    degreeSymbol(value)
+  )
 }
 export function earConfig(mode: EarMode, level = 0): EarConfig {
   const choices =
@@ -128,7 +135,7 @@ export function earDrill(c: EarConfig, random = Math.random): EarQuestion[] {
 // Pull from the least-used choices, breaking ties at random. With a fixed tonic,
 // placing a single weak choice in alternating slots prevents identical questions.
 export function earRound(c: EarConfig, focus?: Focus, random = Math.random): EarQuestion[] {
-  if (!validEarConfig(c)) throw Error('请至少选择两项有效的练习内容')
+  if (!validEarConfig(c)) throw Error(tr('earTraining.chooseAtLeastTwoValidOptions'))
   const pitches = roots(c)
   const weak = c.choices.filter((v) => focus?.weak.includes(v))
   const known = c.choices.filter((v) => focus?.mastered.includes(v))

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed } from 'vue'
 import { ArrowDown, ArrowUp } from '@lucide/vue'
 import { reedRows, type InstrumentNote } from '../learning/compositionInstruments'
@@ -23,9 +24,17 @@ function shortcut(r: Reed) {
 </script>
 
 <template>
-  <div class="composition-harmonica" role="group" aria-label="十二孔半音阶口琴">
+  <div
+    class="composition-harmonica"
+    role="group"
+    :aria-label="tr('compositionHarmonica.label12HoleChromaticHarmonica')"
+  >
     <div v-for="(row, i) in rows" :key="i" class="breath" :class="{ draw: i === 1 }">
-      <span><component :is="i ? ArrowDown : ArrowUp" :size="17" />{{ i ? '吸' : '吹' }}</span>
+      <span
+        ><component :is="i ? ArrowDown : ArrowUp" :size="17" />{{
+          i ? tr('compositionHarmonica.draw') : tr('compositionHarmonica.blow')
+        }}</span
+      >
       <button
         v-for="{ midi, reed, alternate } in row"
         :key="reed.hole"
@@ -36,15 +45,18 @@ function shortcut(r: Reed) {
             selected?.hole === reed.hole && selected.draw === reed.draw && selected.slide === slide,
           cursor: mapped && navigation?.hole === reed.hole && navigation.draw === reed.draw,
         }"
-        :aria-label="reed.hole + ' 孔' + (i ? '吸' : '吹')"
+        :aria-label="
+          tr('compositionHarmonica.holeLabel', {
+            v0: reed.hole,
+            v1: i ? tr('compositionHarmonica.draw') : tr('compositionHarmonica.blow'),
+          })
+        "
         :title="
-          reedText(reed) +
-          ' · ' +
-          label(midi) +
-          '，' +
-          (slide ? '松开' : '按下') +
-          '推键 ' +
-          label(alternate)
+          tr(slide ? 'compositionHarmonica.slideOut' : 'compositionHarmonica.slideIn', {
+            v0: reedText(reed),
+            v1: label(midi),
+            v2: label(alternate),
+          })
         "
         :aria-keyshortcuts="shortcut(reed)"
         :disabled="disabled"
@@ -70,7 +82,7 @@ function shortcut(r: Reed) {
 .breath {
   --breath: #c2abff;
   display: grid;
-  grid-template-columns: 1.2fr repeat(12, minmax(0, 1fr));
+  grid-template-columns: minmax(max-content, 1.2fr) repeat(12, minmax(0, 1fr));
   gap: 8px;
 }
 .draw {

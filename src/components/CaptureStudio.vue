@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import {
@@ -77,7 +78,7 @@ const {
 const desktop = isTauri()
 const livePitch = computed(() => {
   const hz = meter.value?.hz
-  if (!hz) return '等待清晰单音'
+  if (!hz) return tr('captureStudio.waitingForAClearSingleNote')
   const delta = Math.round(pitchError(hz, goal.value))
   return (
     label(Math.round(69 + 12 * Math.log2(hz / props.a4))) +
@@ -110,14 +111,18 @@ const reading = ref(false)
 const batchWarning = computed(() => importer.value?.warning || '')
 const draftWarning = computed(() =>
   attempts.value.length
-    ? '当前有 ' + attempts.value.length + ' 条候选尚未保存。'
+    ? tr('captureStudio.youHave') + attempts.value.length + tr('captureStudio.unsavedTakes')
     : alternative.value
-      ? '本次录音有可用的低频处理版本，尚未确认。'
+      ? tr('captureStudio.aVersionWithLowFrequencyNoise')
       : '',
 )
 const leaveWarning = computed(() =>
   [
-    recording.value ? (calibrating.value ? '离开将取消输入校准。' : '离开将停止本次录制。') : '',
+    recording.value
+      ? calibrating.value
+        ? tr('captureStudio.leavingWillCancelInputCalibration')
+        : tr('captureStudio.leavingWillStopThisRecording')
+      : '',
     draftWarning.value,
     batchWarning.value,
   ].join(''),
@@ -158,7 +163,12 @@ const bars = computed(() =>
       ? tracePeaks(take.value.pcm)
       : Array(80).fill(1),
 )
-const rows = ['松键吹', '松键吸', '按键吹', '按键吸']
+const rows = computed(() => [
+  tr('captureStudio.blowSlideOut'),
+  tr('captureStudio.drawSlideOut'),
+  tr('captureStudio.blowSlideIn'),
+  tr('captureStudio.drawSlideIn'),
+])
 const cells = computed(() =>
   Array.from({ length: 48 }, (_, i) => {
     const r = position(i),
@@ -176,36 +186,40 @@ const count = computed(() => cells.value.filter((c) => c.filled).length)
 const next = computed(() => nextReed(cells.value, action.value))
 const liveHint = computed(() => {
   const m = meter.value
-  if (calibrating.value) return '按平常音量保持单音，用于校准。'
-  if (!m) return '等待目标音，请平稳发声。'
-  if (m.peak >= 0) return '电平过高，请远离麦克风或调低输入。'
-  if (m.released) return '已收到持续单音，请停气等待检测。'
-  if (m.hz && !m.voiced) return '音高偏离目标，请核对孔位、吹吸与推键。'
+  if (calibrating.value) return tr('captureStudio.holdOneNoteAtYourUsual')
+  if (!m) return tr('captureStudio.waitingForTheTargetNotePlay')
+  if (m.peak >= 0) return tr('captureStudio.levelTooHighMoveAwayFrom')
+  if (m.released) return tr('captureStudio.sustainedNoteDetectedStopPlayingAnd')
+  if (m.hz && !m.voiced) return tr('captureStudio.pitchIsOffTargetCheckThe')
   if (m.voiced && m.snr !== null && m.snr < minContrast)
-    return '琴声与背景声接近，请靠近麦克风并避开气流。'
-  if (m.held >= 2) return '已保持 2 秒，停气后自动检测。'
-  if (m.onset !== null && m.voiced) return '正在保持单音 · ' + m.held.toFixed(1) + ' / 2 秒'
-  if (m.voiced) return '检测到 ' + label(target.value) + '，请平稳保持。'
-  return '等待 ' + label(target.value) + '，请平稳发声。'
+    return tr('captureStudio.backgroundNoiseIsNearlyAsLoud')
+  if (m.held >= 2) return tr('captureStudio.heldFor2SecondsStopPlaying')
+  if (m.onset !== null && m.voiced)
+    return tr('captureStudio.holdingNote') + m.held.toFixed(1) + tr('captureStudio.label2S')
+  if (m.voiced)
+    return tr('captureStudio.detected') + label(target.value) + tr('captureStudio.holdSteady')
+  return tr('captureStudio.waitingFor') + label(target.value) + tr('captureStudio.playSteadily')
 })
-const cue = computed(() => (reed.value.draw ? '现在吸气' : '现在吹气'))
+const cue = computed(() =>
+  reed.value.draw ? tr('captureStudio.drawNow') : tr('captureStudio.blowNow'),
+)
 const readyCaption = computed(() => {
   const m = meter.value
   if (!calibrating.value && m) {
-    if (m.released) return '等待检测'
-    if (m.held >= 2 && m.peak < 0 && (m.snr ?? 0) >= minContrast) return '可以停气'
+    if (m.released) return tr('captureStudio.awaitingAnalysis')
+    if (m.held >= 2 && m.peak < 0 && (m.snr ?? 0) >= minContrast) return tr('captureStudio.stopPlaying')
   }
   return cue.value
 })
 const status = computed(() => {
   if (!recording.value) return ''
-  if (!seconds.value) return '正在连接麦克风…'
-  if (seconds.value < quiet) return '请安静 · 正在测底噪'
+  if (!seconds.value) return tr('captureStudio.connectingMicrophone')
+  if (seconds.value < quiet) return tr('captureStudio.stayQuietMeasuringNoiseFloor')
   return (
-    (reed.value.draw ? '吸气' : '吹气') +
-    '保持单音 · 最多还可采集 ' +
+    (reed.value.draw ? tr('common.draw') : tr('common.blow')) +
+    tr('captureStudio.holdTheNoteUpTo') +
     Math.max(0, limit.value - seconds.value).toFixed(1) +
-    ' 秒'
+    tr('captureStudio.s')
   )
 })
 let ticket = 0,
@@ -216,7 +230,7 @@ async function refresh(id?: string) {
   banks.value = list
   const chosen = list.find((b) => b.id === id) ?? list.find((b) => b.id === active.value) ?? list[0]
   selected.value = chosen?.id ?? ''
-  name.value = chosen?.name ?? '我的口琴'
+  name.value = chosen?.name ?? tr('captureStudio.myHarmonica')
   newTop.value = chosen?.topD ?? props.topD
 }
 async function update(fn: () => Promise<void>, importing = false) {
@@ -227,7 +241,7 @@ async function update(fn: () => Promise<void>, importing = false) {
   try {
     await fn()
   } catch {
-    error.value = '操作未完成，请检查本地存储空间、文件或写入权限。'
+    error.value = tr('captureStudio.actionIncompleteCheckLocalStorageThe')
   } finally {
     busy.value = false
   }
@@ -255,7 +269,7 @@ watch(
       const entry = await readEntry(selected.value, key.value)
       if (id === ticket) current.value = entry
     } catch {
-      if (id === ticket) error.value = '无法读取这个单音。'
+      if (id === ticket) error.value = tr('captureStudio.couldNotReadThisSample')
     } finally {
       if (id === ticket) reading.value = false
     }
@@ -285,7 +299,7 @@ async function add() {
     await refresh(b.id)
     action.value = 0
     manage.value = false
-    message.value = '已新建音色库，录好后可用于练习。'
+    message.value = tr('captureStudio.sampleLibraryCreatedRecordSamplesTo')
   })
 }
 function rename() {
@@ -294,7 +308,7 @@ function rename() {
   void update(async () => {
     await changeBank(selected.value, { name: title })
     await refresh(selected.value)
-    message.value = '名称已更新。'
+    message.value = tr('captureStudio.nameUpdated')
   })
 }
 async function remove() {
@@ -307,7 +321,8 @@ async function remove() {
     await refresh(id)
     reset()
     confirm.value = undefined
-    message.value = kind === 'note' ? '已移除该单音。' : '已删除音色库。'
+    message.value =
+      kind === 'note' ? tr('captureStudio.sampleRemoved') : tr('captureStudio.sampleLibraryDeleted')
   })
 }
 let batch = 0
@@ -317,17 +332,17 @@ async function addBatch(entries: Entry[], importing = true) {
     let id = selected.value
     const initial = !id
     if (!initial) await addTakes(id, entries)
-    else id = (await createBank('我的口琴', top.value, entries)).id
+    else id = (await createBank(tr('captureStudio.myHarmonica'), top.value, entries)).id
     committed = true
     reset()
     await refresh(id)
     if (!active.value && (initial || localStorage.getItem(activeKey) === null)) activate(id)
     message.value =
-      '已追加轮换录音 · ' +
+      tr('captureStudio.addedAlternateTakes') +
       entries.length +
-      ' 个位置，共 ' +
+      tr('captureStudio.slots') +
       entries.reduce((n, e) => n + 1 + (e.variations?.length ?? 0), 0) +
-      ' 条。'
+      tr('captureStudio.takesInAll')
   }, importing)
   return committed
 }
@@ -336,9 +351,13 @@ async function appendSelected() {
   const { pcm, hz, loop, rate } = report.value.take
   const entry = { pcm, hz, loop, rate, key: key.value }
   try {
-    await unpack(pack({ id: '', name: '录音校验', topD: top.value, slots: [key.value] }, [entry]))
+    await unpack(
+      pack({ id: '', name: tr('captureStudio.recordingCheck'), topD: top.value, slots: [key.value] }, [
+        entry,
+      ]),
+    )
   } catch {
-    error.value = '循环段的音高不够稳定，请移动循环点或还原剪辑再追加。'
+    error.value = tr('captureStudio.loopPitchIsUnstableMoveThe')
     return
   }
   if (!disposed) await addBatch([entry], false)
@@ -353,25 +372,30 @@ async function save() {
     const entry = { ...sample, key: key.value, variations: current.value?.variations }
     // Reuse the import checks so every edited loop can be restored from backup.
     try {
-      await unpack(pack({ id: '', name: '录音校验', topD: top.value, slots: [entry.key] }, [entry]))
+      await unpack(
+        pack(
+          { id: '', name: tr('captureStudio.recordingCheck'), topD: top.value, slots: [entry.key] },
+          [entry],
+        ),
+      )
     } catch {
-      error.value = '循环段的音高不够稳定，请移动循环点或还原剪辑再保存。'
+      error.value = tr('captureStudio.loopPitchIsUnstableMoveThe2')
       return
     }
     const initial = !selected.value
     let id = selected.value
-    if (initial) id = (await createBank('我的口琴', top.value, [entry])).id
+    if (initial) id = (await createBank(tr('captureStudio.myHarmonica'), top.value, [entry])).id
     else await changeBank(id, { entry })
     await refresh(id)
     if (!active.value && (initial || localStorage.getItem(activeKey) === null)) activate(id)
     reset()
     current.value = entry
     message.value =
-      '已保存 ' +
+      tr('captureStudio.saved') +
       label(target.value) +
       ' · ' +
-      levels[layer.value] +
-      (active.value === id ? '，已用于口琴试听。' : '。')
+      uiLabel(levels[layer.value]) +
+      (active.value === id ? tr('captureStudio.nowUsedForHarmonicaPreviews') : '。')
     committed = true
   })
   if (
@@ -398,7 +422,9 @@ function cancel() {
   audio.silence()
   calibrating.value = false
   if (pending)
-    message.value = attempts.value.length ? '已取消录制，之前的候选仍可回听。' : '已取消录制，未保存。'
+    message.value = attempts.value.length
+      ? tr('captureStudio.recordingCanceledPreviousTakesAreStill')
+      : tr('captureStudio.recordingCanceledWithoutSaving')
 }
 function escape(e: KeyboardEvent) {
   if (e.key === 'Escape' && !confirmDiscard.value && !document.querySelector('dialog[open]')) {
@@ -444,24 +470,27 @@ async function record(check = false) {
     )
     if (controller.signal.aborted) return
     if (!check && report.value?.error && attempts.value.length) {
-      if (!alternative.value) error.value = report.value.error + ' 已保留之前的候选。'
+      if (!alternative.value) error.value = report.value.error + tr('captureStudio.previousTakesKept')
       bench.select(choice.value)
     }
     if (raw.endReason) {
       message.value =
-        raw.endReason + '，已检测前 ' + (raw.data.length / raw.rate).toFixed(1) + ' 秒的连续录音。'
+        raw.endReason +
+        tr('captureStudio.analyzedTheFirst') +
+        (raw.data.length / raw.rate).toFixed(1) +
+        tr('captureStudio.secondsOfContinuousRecording')
     }
   } catch (e) {
     if (controller.signal.aborted) return
     const err = e as Error
     error.value =
       err.name === 'NotAllowedError'
-        ? '麦克风未获授权，请在系统设置中允许访问。'
+        ? tr('captureStudio.microphoneAccessDeniedAllowAccessIn')
         : err.name === 'OverconstrainedError' || err.name === 'NotFoundError'
-          ? '所选设备不可用，请重新选择。'
+          ? tr('captureStudio.selectedDeviceUnavailableChooseAnotherDevice')
           : err.name === 'Error'
             ? err.message
-            : '无法使用麦克风，请检查输入设备。'
+            : tr('captureStudio.microphoneUnavailableCheckTheInputDevice')
   } finally {
     if (request.value === controller) {
       request.value = undefined
@@ -480,14 +509,14 @@ function download() {
     const source = await exportBank(selected.value)
     if (isTauri()) {
       const filename = await invoke<string>('export_harp', { source })
-      message.value = '已保存到下载文件夹 · ' + filename
+      message.value = tr('backupPanel.savedToDownloads') + filename
     } else {
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([source], { type: 'application/json' }))
       link.download = 'ScoreAlong-Harp.json'
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 3000)
-      message.value = '音色包已导出。'
+      message.value = tr('captureStudio.samplePackExported')
     }
   })
 }
@@ -501,7 +530,7 @@ function importFile() {
       if (chosen.size > packLimit) throw Error()
       data = await unpack(await chosen.text())
     } catch {
-      error.value = '音色包无效。请选择本应用导出的口琴音色包（上限 192 MB）。'
+      error.value = tr('captureStudio.invalidSamplePackChooseAHarmonica')
       return
     }
     if (disposed || !(await canDiscard())) return
@@ -513,7 +542,10 @@ function importFile() {
     manage.value = false
     action.value = b.slots.length ? b.slots[0] % 48 : 0
     layer.value = b.slots.length ? layers[Math.floor(b.slots[0] / 48)] : 'normal'
-    message.value = '已导入 ' + data.entries.length + ' 个单音，原有音色库未改动。'
+    message.value =
+      tr('captureStudio.imported') +
+      data.entries.length +
+      tr('captureStudio.samplesYourOriginalLibraryIsUnchanged')
   })
 }
 onMounted(() => {
@@ -536,8 +568,8 @@ onBeforeUnmount(() => {
   <div class="capture">
     <LeaveDialog
       v-if="confirmDiscard"
-      :warning="draftWarning + '继续操作将丢弃候选。'"
-      discard-label="放弃并继续"
+      :warning="draftWarning + tr('captureStudio.continuingWillDiscardTheseTakes')"
+      :discard-label="tr('captureStudio.discardAndContinue')"
       @stay="decide(false)"
       @discard="decide(true)"
     />
@@ -546,16 +578,17 @@ onBeforeUnmount(() => {
         <Harmonica :size="21" />
         <select
           v-if="banks.length"
-          aria-label="口琴音色库"
+          :aria-label="tr('captureStudio.harmonicaSampleLibrary')"
           :value="selected"
           @change="switchBank"
           :disabled="locked"
         >
           <option v-for="b in banks" :key="b.id" :value="b.id">
-            {{ b.name }} · {{ b.topD ? 'D7' : 'C7' }}{{ active === b.id ? ' · 使用中' : '' }}
+            {{ b.name }} · {{ b.topD ? 'D7' : 'C7'
+            }}{{ active === b.id ? tr('captureStudio.inUse') : '' }}
           </option>
         </select>
-        <b v-else>我的口琴 · {{ top ? 'D7' : 'C7' }}</b>
+        <b v-else>{{ tr('captureStudio.myHarmonica2', { v0: top ? 'D7' : 'C7' }) }}</b>
         <button
           class="mini"
           :disabled="locked"
@@ -565,7 +598,7 @@ onBeforeUnmount(() => {
             confirm = undefined
           "
         >
-          <MixerSliders :size="16" />管理音色库
+          <MixerSliders :size="16" />{{ tr('captureStudio.manageLibraries') }}
         </button>
       </div>
       <button
@@ -576,86 +609,105 @@ onBeforeUnmount(() => {
         @click="activate(active === selected ? '' : selected)"
       >
         <Check v-if="active === selected" :size="15" />{{
-          active === selected ? '使用中 · 切回内置' : '用于练习'
+          active === selected ? tr('captureStudio.inUseUseBuiltIn') : tr('captureStudio.useForPractice')
         }}
       </button>
-      <small v-else>首次保存将创建本地音色库</small>
+      <small v-else>{{ tr('captureStudio.savingYourFirstSampleCreatesA') }}</small>
     </div>
     <div class="panel admin" v-if="manage">
       <div class="tools">
         <input
-          aria-label="音色库名称"
+          :aria-label="tr('captureStudio.libraryName')"
           v-model="name"
           maxlength="36"
-          placeholder="音色库名称"
+          :placeholder="tr('captureStudio.libraryName')"
           :disabled="locked"
         />
         <button class="mini" v-if="bank" :disabled="locked || !name.trim()" @click="rename">
-          重命名
+          {{ tr('captureStudio.rename') }}
         </button>
-        <select v-model="newTop" aria-label="新口琴末孔按键吸音" :disabled="locked">
-          <option :value="false">末孔 C7</option>
-          <option :value="true">末孔 D7</option>
+        <select
+          v-model="newTop"
+          :aria-label="tr('captureStudio.slideInDrawOnTheLast')"
+          :disabled="locked"
+        >
+          <option :value="false">{{ tr('captureStudio.lastHoleC7') }}</option>
+          <option :value="true">{{ tr('captureStudio.lastHoleD7') }}</option>
         </select>
         <button class="mini" :disabled="locked || !name.trim()" @click="add">
-          <Plus :size="15" />新建音色库
+          <Plus :size="15" />{{ tr('captureStudio.newLibrary') }}
         </button>
       </div>
       <div class="tools">
         <button class="mini" :disabled="locked" @click="file?.click()">
-          <Upload :size="15" />导入音色包
+          <Upload :size="15" />{{ tr('captureStudio.importPack') }}
         </button>
         <input
           ref="file"
           type="file"
           hidden
           accept=".json"
-          aria-label="导入口琴音色包"
+          :aria-label="tr('captureStudio.importHarmonicaSamplePack')"
           @change="importFile"
         />
         <button class="mini" :disabled="locked || !bank" @click="download">
-          <Download :size="15" />导出音色包
+          <Download :size="15" />{{ tr('captureStudio.exportPack') }}
         </button>
         <button class="mini danger" v-if="bank" :disabled="locked" @click="confirm = 'bank'">
-          <Trash2 :size="15" />删除音色库
+          <Trash2 :size="15" />{{ tr('captureStudio.deleteLibrary') }}
         </button>
       </div>
-      <small>导入会创建独立副本。音色包与完整备份包含已保存的单音，轻量备份不含音频。</small>
+      <small>{{ tr('captureStudio.importsCreateASeparateCopySample') }}</small>
     </div>
     <div v-if="confirm" class="confirm row" role="alert">
-      确认删除{{
-        confirm === 'bank' ? '「' + bank?.name + '」及全部录音' : '当前指法的' + levels[layer] + '录音'
-      }}？
+      {{
+        tr('captureStudio.delete', {
+          v0:
+            confirm === 'bank'
+              ? '「' + bank?.name + tr('captureStudio.andAllItsRecordings')
+              : tr('captureStudio.theCurrentFingeringS') +
+                uiLabel(levels[layer]) +
+                tr('common.recording'),
+        })
+      }}
       <div class="tools">
-        <button @click="confirm = undefined">取消</button
-        ><button class="danger" :disabled="locked" @click="remove">确认删除</button>
+        <button @click="confirm = undefined">{{ tr('common.cancel') }}</button
+        ><button class="danger" :disabled="locked" @click="remove">
+          {{ tr('captureStudio.confirmDeletion') }}
+        </button>
       </div>
     </div>
     <p class="input-hint" v-if="batchWarning">
-      {{ batchWarning }}请在「批量补录」中确认或取消后继续录制。
+      {{ tr('captureStudio.confirmOrCancelInBatchRecording', { v0: batchWarning }) }}
     </p>
     <div class="routing" :class="{ native: desktop }">
-      <select v-if="desktop" v-model="native" aria-label="采集通道" :disabled="locked">
-        <option :value="false">兼容输入</option>
-        <option :value="true">Core Audio · 实验性</option>
+      <select
+        v-if="desktop"
+        v-model="native"
+        :aria-label="tr('captureStudio.inputPath')"
+        :disabled="locked"
+      >
+        <option :value="false">{{ tr('captureStudio.compatibleInput') }}</option>
+        <option :value="true">{{ tr('captureStudio.coreAudioExperimental') }}</option>
       </select>
-      <select aria-label="采集麦克风" :disabled="locked" v-model="device">
-        <option value="">系统默认输入</option>
+      <select :aria-label="tr('captureStudio.recordingMicrophone')" :disabled="locked" v-model="device">
+        <option value="">{{ tr('captureStudio.systemDefaultInput') }}</option>
         <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
       <button
         class="mini refresh"
-        aria-label="刷新"
-        title="刷新输入设备"
+        :aria-label="tr('captureStudio.refresh')"
+        :title="tr('captureStudio.refreshInputDevices')"
         :disabled="locked"
         @click="bench.refresh"
       >
         <RefreshCw :size="15" />
       </button>
       <label
-        >增益<input
+        >{{ tr('captureStudio.gain')
+        }}<input
           type="range"
-          aria-label="采集增益"
+          :aria-label="tr('captureStudio.inputGain')"
           min="-12"
           max="18"
           v-model.number="gain"
@@ -663,9 +715,9 @@ onBeforeUnmount(() => {
         /><b>{{ gain > 0 ? '+' : '' }}{{ gain }} dB</b></label
       >
       <button class="mini" :disabled="locked" @click="record(true)">
-        <AudioWaveform :size="16" />校准输入
+        <AudioWaveform :size="16" />{{ tr('captureStudio.calibrateInput') }}
       </button>
-      <label title="同步处理实时仪表、单音采集和校准。切换后重新校准。"
+      <label :title="tr('captureStudio.appliesToLiveMetersSampleCapture')"
         ><input
           type="checkbox"
           v-model="rumble"
@@ -674,27 +726,47 @@ onBeforeUnmount(() => {
             calibration = undefined;
             gain = 0
           "
-        />抑制低频风噪</label
+        />{{ tr('captureStudio.reduceLowFrequencyWindNoise') }}</label
       >
-      <label><input type="checkbox" v-model="continuous" :disabled="locked" />连续逐孔</label>
+      <label
+        ><input type="checkbox" v-model="continuous" :disabled="locked" />{{
+          tr('captureStudio.recordInSequence')
+        }}</label
+      >
     </div>
     <p v-if="deviceError" class="input-hint danger">{{ deviceError }}</p>
     <p v-if="calibration" class="input-hint" :class="{ danger: calibration.error }">
-      校准 · 底噪 {{ calibration.noise }} dBFS　峰值 {{ calibration.peak }} dBFS　电平差
-      {{ calibration.contrast }} dB　{{
-        calibration.error || '建议增益 ' + calibration.gain + ' dB，已自动应用，可微调。'
+      {{
+        tr('captureStudio.calibrationNoiseFloorDbfsPeakDbfs', {
+          v0: calibration.noise,
+          v1: calibration.peak,
+          v2: calibration.contrast,
+          v3:
+            calibration.error ||
+            tr('captureStudio.suggestedGainOf') +
+              calibration.gain +
+              tr('captureStudio.dbAppliedAdjustAsNeeded'),
+        })
       }}
     </p>
     <p class="input-hint" v-if="continuous">
-      连续模式 · 每次确认保存后自动开始下一空格，按 Esc 可停止。{{
-        batchNext ? '下一格 ' + reedText(position(batchNext.i)) : '本档已到最后一格。'
+      {{
+        tr('captureStudio.sequentialModeSavingEachSampleStarts', {
+          v0: batchNext
+            ? tr('captureStudio.nextSlot') + reedText(position(batchNext.i))
+            : tr('captureStudio.lastSlotInThisDynamicLevel'),
+        })
       }}
     </p>
     <section class="desk panel">
       <div class="console">
         <div class="row">
-          <span class="eyebrow"><AudioWaveform :size="17" />C 调 · 12 孔半音阶</span
-          ><span class="badge">{{ levels[layer] }} · {{ current ? '已采集' : '待采集' }}</span>
+          <span class="eyebrow"
+            ><AudioWaveform :size="17" />{{ tr('captureStudio.keyOfC12HoleChromatic') }}</span
+          ><span class="badge"
+            >{{ uiLabel(levels[layer]) }} ·
+            {{ current ? tr('captureStudio.recorded') : tr('captureStudio.pending') }}</span
+          >
         </div>
         <div class="pitch">
           <strong>{{ label(target) }}</strong>
@@ -716,21 +788,33 @@ onBeforeUnmount(() => {
         </svg>
         <div class="row live">
           <span>{{
-            status || (report?.take ? '本次录音 · 待保存' : current ? '已保存单音' : '等待录制')
+            status ||
+            (report?.take
+              ? tr('captureStudio.currentTakeUnsaved')
+              : current
+                ? tr('captureStudio.savedSample')
+                : tr('captureStudio.readyToRecord'))
           }}</span>
           <span v-if="recording"
             >{{ meter?.peak ?? Math.round(20 * Math.log10(Math.max(0.00001, peak))) }} dBFS</span
           >
-          <span v-else-if="take"
-            >{{ take.hz.toFixed(1) }} Hz · {{ (take.pcm.length / take.rate).toFixed(2) }} 秒</span
-          >
+          <span v-else-if="take">{{
+            tr('captureStudio.hzS', {
+              v0: take.hz.toFixed(1),
+              v1: (take.pcm.length / take.rate).toFixed(2),
+            })
+          }}</span>
         </div>
         <div v-if="recording && meter" class="bands">
           <div class="row">
             <b>{{ livePitch }}</b
-            ><span>{{ meter.noise === null ? '测量中' : '底噪 ' + meter.noise + ' dBFS' }}</span>
+            ><span>{{
+              meter.noise === null
+                ? tr('captureStudio.measuring')
+                : tr('captureStudio.noiseFloor') + meter.noise + ' dBFS'
+            }}</span>
           </div>
-          <svg viewBox="0 0 400 52" role="img" aria-label="实时频谱 0 至 8 千赫">
+          <svg viewBox="0 0 400 52" role="img" :aria-label="tr('captureStudio.liveSpectrumFrom0To8')">
             <rect
               v-for="(v, i) in meter.bands"
               :key="i"
@@ -750,40 +834,49 @@ onBeforeUnmount(() => {
       <div class="controls">
         <div class="tools">
           <button class="mini" :disabled="locked" v-reference="() => audition()">
-            <Volume2 :size="15" />内置参考
+            <Volume2 :size="15" />{{ tr('captureStudio.builtInReference') }}
           </button>
           <button class="mini" v-if="take" :disabled="locked" v-reference="() => audition(take)">
-            <Volume2 :size="15" />{{ report?.take ? '回听录音' : '回听已保存' }}
+            <Volume2 :size="15" />{{
+              report?.take ? tr('captureStudio.playRecording') : tr('captureStudio.playSavedSample')
+            }}
           </button>
         </div>
         <div v-if="report && !recording && (!draft || draft.noise)" class="stats">
-          <span>音差 <b>{{ report.cents ?? '—' }} ¢</b></span
-          ><span>波动 <b>{{ report.spread ?? '—' }} ¢</b></span>
-          <span>底噪 <b>{{ report.noise }} dBFS</b></span>
-          <span>峰值 <b>{{ report.peak }} dBFS</b></span>
-          <span class="contrast" v-if="report.seconds > 0"
-            >稳定片段 {{ report.seconds.toFixed(2) }} 秒</span
-          >
+          <span>{{ tr('captureStudio.pitchError') }} <b>{{ report.cents ?? '—' }} ¢</b></span
+          ><span>{{ tr('captureStudio.variation') }} <b>{{ report.spread ?? '—' }} ¢</b></span>
+          <span>{{ tr('captureStudio.noiseFloor2') }} <b>{{ report.noise }} dBFS</b></span>
+          <span>{{ tr('captureStudio.peak') }} <b>{{ report.peak }} dBFS</b></span>
+          <span class="contrast" v-if="report.seconds > 0">{{
+            tr('captureStudio.stableSegmentS', { v0: report.seconds.toFixed(2) })
+          }}</span>
           <span class="contrast" v-if="report.contrast !== undefined"
-            >稳定段比底噪高 <b>{{ report.contrast }} dB</b> · 需 {{ minContrast }} dB</span
+            >{{ tr('captureStudio.stableSegmentAboveNoiseFloor') }} <b>{{ report.contrast }} dB</b>
+            {{ tr('captureStudio.requiresDb', { v0: minContrast }) }}</span
           >
         </div>
         <div v-else-if="recording" class="guide" :class="{ ready: seconds >= quiet }">
           <strong role="status">{{
-            seconds >= quiet ? readyCaption : seconds ? '请先保持安静' : '正在连接麦克风'
+            seconds >= quiet
+              ? readyCaption
+              : seconds
+                ? tr('captureStudio.stayQuietFirst')
+                : tr('captureStudio.connectingMicrophone2')
           }}</strong>
           <p>
             {{
               seconds >= quiet
                 ? liveHint
                 : seconds
-                  ? '等绿色提示出现再发声'
-                  : deviceName || '请允许使用麦克风'
+                  ? tr('captureStudio.waitForTheGreenCueBefore')
+                  : deviceName || tr('captureStudio.allowMicrophoneAccess')
             }}
           </p>
         </div>
-        <p v-else-if="draft && !draft.noise">正在编辑已保存的单音。确认替换前原版本保持不变。</p>
-        <p v-else>先保持安静，看到绿色「{{ cue }}」再发声约 2 秒。停气后自动结束。</p>
+        <p v-else-if="draft && !draft.noise">
+          {{ tr('captureStudio.editingASavedSampleTheOriginal') }}
+        </p>
+        <p v-else>{{ tr('captureStudio.stayQuietUntilYouSeeIn', { v0: cue }) }}</p>
         <p
           v-if="!recording && !error && !alternative && report && (!draft || draft.noise)"
           :class="{ danger: report.error }"
@@ -792,14 +885,15 @@ onBeforeUnmount(() => {
           {{
             report.error ||
             ((report.contrast ?? 0) < 18
-              ? '检测通过，可能有背景声，请先回听。'
-              : '检测通过，回听满意后保存。')
+              ? tr('captureStudio.checkPassedListenForPossibleBackground')
+              : tr('captureStudio.checkPassedListenBackAndSave'))
           }}
         </p>
         <div v-if="alternative && !recording" class="recheck">
           <p>
-            低频风噪处理版通过检测，稳定段比底噪高
-            {{ alternative.result.contrast }} dB。请回听或跳过后再录。
+            {{
+              tr('captureStudio.theFilteredTakePassedTheStable', { v0: alternative.result.contrast })
+            }}
           </p>
           <button
             class="link"
@@ -807,17 +901,23 @@ onBeforeUnmount(() => {
             @click="
               bench.useAlternative();
               error = '';
-              message = '已加入候选，请回听后确认保存。';
+              message = tr('captureStudio.takeAddedListenBackBeforeSaving');
               audition(report?.take)
             "
           >
-            回听低频处理版
+            {{ tr('captureStudio.playFilteredTake') }}
           </button>
-          <button class="link" :disabled="locked" @click="alternative = undefined">跳过处理版</button>
+          <button class="link" :disabled="locked" @click="alternative = undefined">
+            {{ tr('captureStudio.skipFilteredTake') }}
+          </button>
         </div>
-        <small v-if="recording && meter"
-          >{{ deviceName }} · {{ meter.rate / 1000 }} kHz · 估计信噪比 {{ meter.snr ?? '—' }} dB</small
-        >
+        <small v-if="recording && meter">{{
+          tr('captureStudio.khzEstimatedSnrDb', {
+            v0: deviceName,
+            v1: meter.rate / 1000,
+            v2: meter.snr ?? '—',
+          })
+        }}</small>
         <div class="tools">
           <button
             v-if="!recording && current && report?.take && (current.variations?.length ?? 0) < 3"
@@ -825,10 +925,10 @@ onBeforeUnmount(() => {
             class="rec"
             @click="appendSelected"
           >
-            追加轮换
+            {{ tr('captureStudio.addAlternate') }}
           </button>
           <button v-if="recording" class="rec stop" @click="cancel">
-            <Square :size="15" />取消录制
+            <Square :size="15" />{{ tr('captureStudio.cancelRecording') }}
           </button>
           <template v-else>
             <button
@@ -836,18 +936,20 @@ onBeforeUnmount(() => {
               :disabled="locked || reading || !!alternative || attempts.length >= 4"
               @click="record(false)"
             >
-              <VoiceMic :size="16" />{{ report || current ? '重新录制' : '开始录制' }}
+              <VoiceMic :size="16" />{{
+                report || current ? tr('captureStudio.recordAgain') : tr('captureStudio.startRecording')
+              }}
             </button>
             <button class="rec save" v-if="report?.take" :disabled="busy" @click="save">
               <Save :size="16" />
               {{
                 continuous && batchNext
                   ? current
-                    ? '替换并继续'
-                    : '保存并继续'
+                    ? tr('captureStudio.replaceAndContinue')
+                    : tr('captureStudio.saveAndContinue')
                   : current
-                    ? '替换已保存'
-                    : '保存单音'
+                    ? tr('captureStudio.replaceSavedSample')
+                    : tr('captureStudio.saveSample')
               }}
             </button>
             <button
@@ -857,14 +959,16 @@ onBeforeUnmount(() => {
               :disabled="locked"
               @click="choose(next.i)"
             >
-              下一个缺音<ArrowRight :size="15" />
+              {{ tr('captureStudio.nextMissingNote') }}<ArrowRight :size="15" />
             </button>
           </template>
         </div>
       </div>
     </section>
     <div v-if="current && !recording" class="tools panel rotation">
-      <strong>循环轮换 · {{ 1 + (current.variations?.length ?? 0) }} / 4</strong>
+      <strong>{{
+        tr('captureStudio.roundRobin4', { v0: 1 + (current.variations?.length ?? 0) })
+      }}</strong>
       <button
         v-for="(t, i) in [current, ...(current.variations ?? [])]"
         :key="i"
@@ -872,12 +976,12 @@ onBeforeUnmount(() => {
         :disabled="locked"
         @click="audition(t)"
       >
-        试听第 {{ i + 1 }} 条
+        {{ tr('captureStudio.previewTake', { v0: i + 1 }) }}
       </button>
     </div>
     <section v-if="draft && !recording" class="panel candidates">
       <div class="tools">
-        <b>对比试听</b>
+        <b>{{ tr('captureStudio.compareTakes') }}</b>
         <button
           class="mini"
           v-for="(a, i) in attempts"
@@ -889,10 +993,10 @@ onBeforeUnmount(() => {
           {{ 'ABCD'[i] }} · {{ a.take.hz.toFixed(1) }} Hz
         </button>
         <button v-if="current" class="link" :disabled="locked" @click="audition(current)">
-          听原版
+          {{ tr('captureStudio.playOriginal') }}
         </button>
         <button class="mini" :aria-expanded="editor" :disabled="locked" @click="editor = !editor">
-          剪辑与降噪
+          {{ tr('captureStudio.editAndDenoise') }}
         </button>
         <button
           v-if="attempts.length > 1"
@@ -903,10 +1007,12 @@ onBeforeUnmount(() => {
             bench.discard()
           "
         >
-          移除候选
+          {{ tr('captureStudio.removeTake') }}
         </button>
       </div>
-      <p v-if="attempts.length === 4" class="input-hint">已保留 4 条候选，移除一条后可以继续录制。</p>
+      <p v-if="attempts.length === 4" class="input-hint">
+        {{ tr('captureStudio.youHave4TakesRemoveOne') }}
+      </p>
       <TakeEditor
         v-if="editor"
         :source="draft.source"
@@ -932,29 +1038,40 @@ onBeforeUnmount(() => {
         audio.problem.value ||
         message ||
         (report?.take
-          ? '只保存当前候选，其他候选会被丢弃。'
-          : '只保存你确认的单音，原始录音不会写入磁盘。')
+          ? tr('captureStudio.onlyTheCurrentTakeWillBe')
+          : tr('captureStudio.onlyConfirmedSamplesAreSavedRaw'))
       }}</span>
       <button v-if="report && !locked" @click="reset">
-        {{ attempts.length > 1 ? '放弃全部' : report.take ? '放弃本次' : '清除结果' }}
+        {{
+          attempts.length > 1
+            ? tr('captureStudio.discardAll')
+            : report.take
+              ? tr('captureStudio.discardTake')
+              : tr('captureStudio.clearResults')
+        }}
       </button>
       <button v-if="current && !report && !locked" class="link" @click="bench.useSaved(current)">
-        编辑单音
+        {{ tr('captureStudio.editSample') }}
       </button>
       <button v-if="current && !report && !locked" class="danger" @click="confirm = 'note'">
-        移除单音
+        {{ tr('captureStudio.removeSample') }}
       </button>
     </div>
     <section class="panel map">
       <div class="row">
         <h2>
           <ChartNoAxesColumn :size="18" />
-          {{ levels[layer] }}力度 · 采集进度
+          {{ tr('captureStudio.dynamicsProgress', { v0: uiLabel(levels[layer]) }) }}
           <small
-            >{{ count }} / 48 · {{ count === 48 ? '本档已齐' : '还差 ' + (48 - count) + ' 格' }}</small
+            >{{ count }} / 48 ·
+            {{
+              count === 48
+                ? tr('captureStudio.levelComplete')
+                : tr('captureStudio.stillNeed') + (48 - count) + tr('captureStudio.slots2')
+            }}</small
           >
         </h2>
-        <div class="levels" role="group" aria-label="采集力度">
+        <div class="levels" role="group" :aria-label="tr('captureStudio.recordingDynamics')">
           <button
             v-for="(title, k) in levels"
             :key="k"
@@ -962,13 +1079,14 @@ onBeforeUnmount(() => {
             :disabled="locked"
             @click="switchLayer(k)"
           >
-            {{ title }}
+            {{ uiLabel(title) }}
           </button>
         </div>
       </div>
       <div class="matrix">
-        <span>孔位</span><span v-for="hole in holes" :key="hole">{{ hole }}</span>
-        <template v-for="(row, j) in rows" :key="row">
+        <span>{{ tr('captureStudio.hole') }}</span
+        ><span v-for="hole in holes" :key="hole">{{ hole }}</span>
+        <template v-for="(row, j) in rows" :key="j">
           <b :class="{ draw: position(j * 12).draw }">{{ row }}</b>
           <button
             v-for="c in cells.slice(j * 12, j * 12 + 12)"
@@ -976,7 +1094,12 @@ onBeforeUnmount(() => {
             :class="{ filled: c.filled, priority: !c.filled && c.priority }"
             :disabled="locked"
             :aria-pressed="action === c.i"
-            :aria-label="reedText(position(c.i)) + ' ' + label(c.m) + (c.filled ? ' 已录' : ' 待录')"
+            :aria-label="
+              reedText(position(c.i)) +
+              ' ' +
+              label(c.m) +
+              (c.filled ? tr('captureStudio.recorded2') : tr('captureStudio.pending2'))
+            "
             @click="choose(c.i)"
           >
             {{ label(c.m) }}
@@ -984,16 +1107,18 @@ onBeforeUnmount(() => {
         </template>
       </div>
       <div class="row legend">
-        <span><i />建议先录，内置音色需移调两个半音</span
-        ><span title="每档 12 孔，每孔有松键吹、松键吸、按键吹和按键吸 4 种指法"
-          >三档力度合计 {{ bank?.slots.length ?? 0 }} / 144 格</span
-        >
+        <span><i />{{ tr('captureStudio.recordThisFirstTheBuiltIn') }}</span
+        ><span :title="tr('captureStudio.eachLevelHas12HolesEach')">{{
+          tr('captureStudio.allThreeLevels144Slots', { v0: bank?.slots.length ?? 0 })
+        }}</span>
       </div>
     </section>
     <p class="foot">
-      同音指法分别采集。缺少当前力度时先用同指法自然音，再用内置 Super 64。
-      <span v-if="top !== topD" class="danger">末孔配置与偏好设置不一致，请先核对。</span>
-      <span v-else>按 Esc 取消录制。</span>
+      {{ tr('captureStudio.recordEachAlternateFingeringSeparatelyMissing') }}
+      <span v-if="top !== topD" class="danger">{{
+        tr('captureStudio.theLastHoleDiffersFromPreferences')
+      }}</span>
+      <span v-else>{{ tr('captureStudio.pressEscToCancelRecording') }}</span>
     </p>
     <ReedBatch
       ref="importer"

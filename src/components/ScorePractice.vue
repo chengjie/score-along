@@ -21,6 +21,7 @@ let workspace:
 </script>
 
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import {
   computed,
   ref,
@@ -105,6 +106,8 @@ import TakeControls from './TakeControls.vue'
 import LeaveDialog from './LeaveDialog.vue'
 import { usePracticeRecording } from '../learning/usePracticeRecording'
 import {
+  barRangeLabel,
+  noteRangeLabel,
   bookmarkFlags,
   playableShift,
   noteGuide,
@@ -134,7 +137,7 @@ import {
   type SessionMode,
 } from '../learning/scoreModes'
 import { practiceTempo } from '../learning/coach'
-import { catalog, pitchRange, study, edition } from '../learning/repertoire'
+import { catalog, pitchRange, study, edition, categoryLabel, scoreTitle } from '../learning/repertoire'
 import { defaultIntroduction } from '../learning/scoreIntroduction'
 import ScoreJudge from './ScoreJudge.vue'
 const props = defineProps<{
@@ -228,11 +231,7 @@ function toggleTools() {
 }
 function closeTools() {
   closePanel()
-  void nextTick(() =>
-    root.value
-      ?.querySelector<HTMLButtonElement>('[aria-label="练习工具"]')
-      ?.focus({ preventScroll: true }),
-  )
+  void nextTick(() => toolsButton.value?.focus({ preventScroll: true }))
 }
 function paperRange(l: number, r: number) {
   if (tools.value) return toolsView.value?.point(l, r)
@@ -243,7 +242,12 @@ const preview = ref(false),
   loadingAudio = ref(false),
   playerError = ref('')
 const judge = ref<InstanceType<typeof ScoreJudge>>()
-const instruments = { harmonica: '口琴', piano: '钢琴单音', guitar: '吉他单音', voice: '人声' }
+const instruments = computed(() => ({
+  harmonica: tr('common.harmonica'),
+  piano: tr('compositionFiles.pianoSingleNotes'),
+  guitar: tr('compositionFiles.guitarSingleNotes'),
+  voice: tr('common.voice'),
+}))
 const instrument = ref<ScoreInstrument>(
   props.forInstrument ??
     (props.reader && !props.requested ? workspace?.instrument : undefined) ??
@@ -259,7 +263,7 @@ const showMini = computed({
     try {
       preferences.setItem(readingKey, storeMiniGuide(preferences.getItem(readingKey), kind, visible))
     } catch {
-      notice.value = '无法保存迷你乐器显示设置。'
+      notice.value = tr('scorePractice.couldnTSaveMiniInstrumentDisplay')
     }
   },
 })
@@ -285,16 +289,17 @@ const repeatCount = ref(0),
 let pausedRest = 0
 type Panel = 'selection' | 'restore' | 'continue'
 const rangePanel = ref<Panel>()
-const panelTitles: Record<Panel, string> = {
-  selection: '选段与书签',
-  restore: '从书签恢复练习',
-  continue: '选择要慢练的书签',
-}
+const panelTitles = computed<Record<Panel, string>>(() => ({
+  selection: tr('scorePractice.selectionBookmarks'),
+  restore: tr('scorePractice.resumeFromBookmark'),
+  continue: tr('scorePractice.chooseABookmarkForSlowPractice'),
+}))
 const choosingPractice = computed(() => rangePanel.value === 'continue')
 const tray = ref<HTMLDialogElement>()
 const songInfo = ref<HTMLDialogElement>()
 const viewingInfo = ref(false)
 const titleButton = ref<HTMLButtonElement>()
+const toolsButton = ref<HTMLButtonElement>()
 const { play: playNote, stop: stopNote, active: hearing, error: noteError } = useDemo()
 function listenToDrill(range: DrillRequest['local'], speed: number) {
   if (toolsBlocked.value) return
@@ -403,7 +408,7 @@ function editInCreator(data: Sheet) {
   } catch (error) {
     composeSource.value = {
       sheet: original,
-      editError: error instanceof Error ? error.message : '暂时无法编辑这份曲谱。',
+      editError: error instanceof Error ? error.message : tr('scorePractice.thisScoreCanTBeEdited'),
     }
     return
   }
@@ -491,19 +496,17 @@ function openBookmarks(s: Sheet) {
   openPanel('restore')
 }
 const onStand = computed(() => !!sheet.value && !drawer.value)
-function rangeLabel(start: number, end: number, score = steps.value) {
-  if (start === 0 && end === score.length - 1) return '全曲'
+function rangeLabel(start: number, end: number, score = steps.value, compact = false) {
+  if (start === 0 && end === score.length - 1) return tr('common.entirePiece')
   const first = score[start]?.bar
   const last = score[end]?.bar
-  return '第 ' + first + (first === last ? '' : '–' + last) + ' 小节'
+  return barRangeLabel(first, last, compact)
 }
 const rangeTitle = computed(() => rangeLabel(left.value, right.value))
-function noteRange(start: number, end: number) {
-  return start === end ? '第 ' + (start + 1) + ' 音' : '第 ' + (start + 1) + '–' + (end + 1) + ' 音'
-}
+const compactRange = computed(() => rangeLabel(left.value, right.value, steps.value, true))
 function bookmarkSummary(m: Mark) {
   const bars = rangeLabel(m.left, m.right)
-  const notes = noteRange(m.left, m.right)
+  const notes = noteRangeLabel(m.left, m.right)
   return [m.name.endsWith(bars) ? '' : bars, notes, m.bpm + ' BPM', loopSummary(m)]
     .filter(Boolean)
     .join(' · ')
@@ -565,25 +568,27 @@ const rangeWarning = computed(() => {
     recommended.value[current.value]
   )
     return ''
-  return active.value.midi + harmonicaShift.value < 60 ? '低于口琴音域' : '高于口琴音域'
+  return active.value.midi + harmonicaShift.value < 60
+    ? tr('scorePractice.belowHarmonicaRange')
+    : tr('scorePractice.aboveHarmonicaRange')
 })
 function shortName(i: number) {
   const s = sounding.value[i]
-  if (s.midi === null) return '休止'
+  if (s.midi === null) return tr('common.rest')
   return instrument.value === 'voice' ? label(s.midi + shift.value, !freeOctave.value) : s.name
 }
 function upcoming(i: number) {
-  if (continues(i) && i !== left.value) return '延音'
+  if (continues(i) && i !== left.value) return tr('scorePractice.tie')
   return shortName(i)
 }
 const holdText = computed(() => {
   const a = active.value
   return continues(current.value) && current.value !== left.value
-    ? '保持延音'
+    ? tr('scorePractice.holdNote')
     : current.value < right.value && continues(current.value + 1)
-      ? '延音开始'
+      ? tr('scorePractice.startTie')
       : a.midi !== null && current.value > left.value && a.midi === steps.value[current.value - 1]?.midi
-        ? '重新起音'
+        ? tr('scorePractice.rearticulate')
         : a.slur
 })
 const judging = ref(false),
@@ -646,15 +651,18 @@ const noteValue = computed(() => {
   const s = active.value
   const { items } = describeRhythm(s)
   return (
-    items.slice(1, 4).join(' · ') + ' · ' + Number(((60 * s.length) / bpm.value).toFixed(3)) + ' 秒'
+    items.slice(1, 4).join(' · ') +
+    ' · ' +
+    Number(((60 * s.length) / bpm.value).toFixed(3)) +
+    tr('captureStudio.s')
   )
 })
 const countIn = computed(() => leadLength(meter.value, 0, rhythm.value.lead))
 const meterLabel = computed(
   () =>
-    clicks[rhythm.value.click] +
+    uiLabel(clicks[rhythm.value.click]) +
     ' · ' +
-    divisions[rhythm.value.division - 1] +
+    uiLabel(divisions[rhythm.value.division - 1]) +
     ' · ' +
     rhythm.value.volume +
     '%',
@@ -677,18 +685,20 @@ const holdBeat = computed(() =>
 const rangeAdvice = computed(() => {
   const current = harpKey.value.transpose
   const n = playableShift(sounding.value, (midi) => hasFingering(midi, props.topD), current)
-  if (n === undefined) return '在 ±24 个半音内找不到适合整首主旋律的移调量，可以分段调整音区。'
+  if (n === undefined) return tr('scorePractice.noShiftWithin24SemitonesFits')
   if (!n) return ''
   const amount = Math.abs(n)
-  const distance = amount === 12 ? '一个八度' : amount === 24 ? '两个八度' : amount + ' 个半音'
-  return (
-    '建议将主旋律' +
-    (n > 0 ? '升高' : '降低') +
-    distance +
-    '。可在口琴旁选择「自定义移调」，将半音数设为 ' +
-    (current + n) +
-    '。'
-  )
+  const distance =
+    amount === 12
+      ? tr('scorePractice.oneOctave')
+      : amount === 24
+        ? tr('scorePractice.twoOctaves')
+        : amount + tr('scorePractice.semitones')
+  return tr('scorePractice.shiftAdvice', {
+    v0: (n > 0 ? tr('scorePractice.up') : tr('scorePractice.down')).trim(),
+    v1: distance,
+    v2: current + n,
+  })
 })
 let load = 0
 const newId = () => crypto.randomUUID()
@@ -751,7 +761,7 @@ function sync() {
   const speed = bpm.value / trackTempo.value
   if (speed < 0.25 || speed > 4) {
     a.pause()
-    problem.value = '同步速度超出范围'
+    problem.value = tr('scorePractice.syncTempoOutOfRange')
     return
   }
   if (a.playbackRate !== speed) a.playbackRate = speed
@@ -769,7 +779,7 @@ function sync() {
       )
         return
       backingEnabled.value = false
-      problem.value = '伴奏未能同步，跟谱继续。请检查格式和速度。'
+      problem.value = tr('scorePractice.backingOutOfSyncPracticeContinues')
     })
   }
 }
@@ -895,13 +905,13 @@ function breath(i: number) {
     if (continues(i) || steps.value[i]?.midi == null) return
     set.add(i)
   }
-  void save({ breaths: [...set] }, '换气位置已保存。')
+  void save({ breaths: [...set] }, tr('scorePractice.breathMarksSaved'))
 }
 async function refresh() {
   try {
     sheets.value = await list<Sheet>('sheet')
   } catch {
-    problem.value = '曲谱库暂不可用，仍可临时导入。'
+    problem.value = tr('scorePractice.myScoresIsUnavailableYouCan')
   }
 }
 const saved = computed(() => sheets.value.some((s) => s.id === sheet.value?.id))
@@ -987,7 +997,7 @@ const full = computed(() => left.value === 0 && right.value === steps.value.leng
 const guidedRange = computed(() =>
   full.value || phraseNumber.value
     ? rangeTitle.value
-    : rangeTitle.value + ' · ' + noteRange(left.value, right.value),
+    : rangeTitle.value + ' · ' + noteRangeLabel(left.value, right.value),
 )
 const guidedPace = computed(() => {
   if (guided.value?.source === 'bookmark') {
@@ -999,17 +1009,17 @@ const guidedPace = computed(() => {
       before.repeatCount === active.repeatCount &&
       before.restSeconds === active.restSeconds
     )
-      return '沿用书签设置'
+      return tr('scorePractice.useBookmarkSettings')
   }
   const target = Math.round(tempoBase.value * 0.75)
-  return bpm.value === target ? '原速的 75%' : ''
+  return bpm.value === target ? tr('scorePractice.label75OfOriginalTempo') : ''
 })
 const bar = computed(() => barAt(steps.value, current.value))
 const starter = catalog.find((c) => c.id === 'mozart')!
 const leaveWarning = computed(() => {
   const warning = take.warning()
   if (warning) return warning
-  if (sheet.value && draftChanged.value) return '当前曲谱还有未保存的书签或批注。'
+  if (sheet.value && draftChanged.value) return tr('scorePractice.thisScoreHasUnsavedBookmarksOr')
   return ''
 })
 function cancelPick() {
@@ -1066,9 +1076,9 @@ function point(i: number) {
     if (clip) take.cueNote(clip)
     else if (judge.value?.reviewing && !scoreSeconds.value) {
       replayHint.value = recordArmed.value
-        ? '本遍没有可回听的录音。下次评分已开启录音。'
-        : '本遍没有可回听的录音。下次评分前打开「录音」，就能点音符回听。'
-    } else if (noteClip.value) replayHint.value = '这个音符超出了本遍的录音范围。'
+        ? tr('scorePractice.noAudioFromThisTakeRecording')
+        : tr('scorePractice.noAudioFromThisTakeTurn')
+    } else if (noteClip.value) replayHint.value = tr('scorePractice.thisNoteFallsOutsideTheRecorded')
     return
   }
   if (first.value === undefined) {
@@ -1115,7 +1125,7 @@ function editCurrent() {
       }
       emit('editPractice', { fresh: false, source })
     } catch (e) {
-      problem.value = e instanceof Error ? e.message : '无法打开编辑器，原谱已保留。'
+      problem.value = e instanceof Error ? e.message : tr('scorePractice.couldnTOpenTheEditorThe')
     }
   })
 }
@@ -1143,7 +1153,9 @@ function acceptEdit(revised: Sheet, revision?: ScoreRevision) {
   problem.value = ''
   restorePractice(map(position), source)
   if (guide) guided.value = { ...guide, stage: 'listen', before: map(guide.before) }
-  notice.value = copy ? '已另存副本，保留原练习设置。' : '曲谱已更新，保留原练习设置。'
+  notice.value = copy
+    ? tr('scorePractice.savedACopyWithYourPractice')
+    : tr('scorePractice.scoreUpdatedPracticeSettingsKept')
 }
 watch(
   () => props.editing,
@@ -1169,7 +1181,7 @@ async function browseLibrary(catalog = graded.value) {
   drawer.value = true
   await nextTick()
   root.value?.closest('main')?.scrollTo(0, 0)
-  const selector = catalog ? '[aria-label="分级筛选"]' : '.my-scores'
+  const selector = catalog ? '.score-library .search input' : '.my-scores'
   root.value?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
 }
 // Explicit command search opens the whole catalog, even when favorites exist.
@@ -1194,13 +1206,13 @@ const featured = computed(() => {
     const bars = rangeLabel(mark.left, mark.right, target.steps)
     const customName = count === 1 && mark.name && !mark.name.endsWith(bars)
     return {
-      label: customName ? mark.name : '练习书签',
-      title: target.name,
+      label: customName ? mark.name : tr('scorePractice.practiceBookmark'),
+      title: scoreTitle(target),
       detail:
         count === 1
           ? [customName ? bars : mark.name || bars, mark.bpm + ' BPM', practicePlan(mark)].join(' · ')
-          : count + ' 个书签 · 选择一段继续练习',
-      action: '继续慢练',
+          : count + tr('scorePractice.bookmarksChooseAPassageToContinue'),
+      action: tr('scorePractice.resumeSlowPractice'),
       markCount: count,
     }
   }
@@ -1209,32 +1221,31 @@ const featured = computed(() => {
     const position = sheet.value ? current.value : resumeMark.value!.mark.position
     const tempo = sheet.value ? bpm.value : resumeMark.value!.mark.bpm
     return {
-      label: sheets.value.some((s) => s.id === activeSheet.id) ? '正在练习' : '当前预览',
-      title: activeSheet.name,
-      detail:
-        '第 ' +
-        activeSheet.steps[position].bar +
-        ' 小节 · 第 ' +
-        (position + 1) +
-        ' 音 · ' +
-        tempo +
-        ' BPM',
-      action: '返回看谱',
+      label: sheets.value.some((s) => s.id === activeSheet.id)
+        ? tr('scorePractice.practicing')
+        : tr('scorePractice.previewing'),
+      title: scoreTitle(activeSheet),
+      detail: tr('scorePractice.resumeAt', {
+        v0: activeSheet.steps[position].bar,
+        v1: position + 1,
+        v2: tempo,
+      }),
+      action: tr('scorePractice.backToScore'),
     }
   }
   const s = pick.value
   if (s)
     return {
-      label: s.star ? '收藏曲谱' : '我的曲谱',
-      title: s.name,
-      detail: [s.category, pitchRange(s), s.bpm + ' BPM'].filter(Boolean).join(' · '),
-      action: '打开曲谱',
+      label: s.star ? tr('scorePractice.favoriteScore') : tr('navigation.library'),
+      title: scoreTitle(s),
+      detail: [categoryLabel(s.category), pitchRange(s), s.bpm + ' BPM'].filter(Boolean).join(' · '),
+      action: tr('common.openScore'),
     }
   return {
-    label: '入门谱例',
-    title: starter.name,
-    detail: '先听示范，再跟着节拍练习',
-    action: '打开入门谱例',
+    label: tr('scorePractice.starterExample'),
+    title: uiLabel(starter.name),
+    detail: tr('scorePractice.listenToTheGuideThenPractice'),
+    action: tr('scorePractice.openStarterExample'),
   }
 })
 function openFeatured() {
@@ -1422,7 +1433,10 @@ function switchTrack(n: number) {
   showPart(sheetFromPart(filename.value, parts.value, n))
 }
 
-async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段、速度和循环需另存为书签。') {
+async function save(
+  change: Partial<Sheet> = {},
+  msg = tr('scorePractice.scoreSavedBookmarkTheSelectionTempo'),
+) {
   if (!sheet.value) return
   problem.value = ''
   const data = { ...sheet.value, ...change }
@@ -1430,7 +1444,7 @@ async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段
     const previous = sheets.value.find((s) => s.id === data.id)
     if (previous) data.introduction = previous.introduction
     if (!(await putSheetIfCurrent(data, previous))) {
-      problem.value = '曲谱已变化，请重新打开后再试。'
+      problem.value = tr('scorePractice.scoreChangedReopenItAndTry')
       return
     }
     await refresh()
@@ -1440,7 +1454,7 @@ async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段
     }
     return sheet.value?.id === data.id
   } catch {
-    if (sheet.value?.id === data.id) problem.value = '保存失败，请检查存储空间。'
+    if (sheet.value?.id === data.id) problem.value = tr('scorePractice.couldnTSaveCheckAvailableSpace')
   }
 }
 function selectedRange() {
@@ -1469,7 +1483,10 @@ const currentBookmark = computed(() => {
     )
   })
 })
-const displayName = computed(() => name.value.replace(/\.(musicxml|mxl|xml|midi?)$/i, '') || name.value)
+const pieceTitle = computed(() => (sheet.value ? scoreTitle(sheet.value) : name.value))
+const displayName = computed(
+  () => pieceTitle.value.replace(/\.(musicxml|mxl|xml|midi?)$/i, '') || pieceTitle.value,
+)
 async function storeBookmark(mark: Mark, index?: number) {
   if (!sheet.value || savingMark.value) return
   const updated = sheet.value.marks.slice()
@@ -1477,7 +1494,9 @@ async function storeBookmark(mark: Mark, index?: number) {
   savingMark.value = true
   const ok = await save(
     { marks: updated },
-    index === undefined ? '练习已存为书签。下次点曲名旁的书签恢复。' : '书签已更新，练习设置保持不变。',
+    index === undefined
+      ? tr('scorePractice.practiceBookmarkedClickTheBookmarkNext')
+      : tr('scorePractice.bookmarkUpdatedPracticeSettingsKept'),
   )
   savingMark.value = false
   return ok
@@ -1496,13 +1515,19 @@ async function bookmark() {
 function savePractice() {
   if (currentBookmark.value || savingMark.value) return
   if (edited.value || draftChanged.value) return openPanel('selection', true)
-  const prefix = guided.value && phraseNumber.value ? '第 ' + phraseNumber.value + ' 句 · ' : ''
+  const prefix =
+    guided.value && phraseNumber.value
+      ? tr('practiceTools.phrase', { v0: phraseNumber.value }) + ' · '
+      : ''
   void storeBookmark({ ...selectedRange(), name: prefix + rangeTitle.value })
 }
 async function removeMark(i: number) {
   if (!sheet.value || savingMark.value || edited.value) return
   savingMark.value = true
-  await save({ marks: sheet.value.marks.filter((_, j) => j !== i) }, '已删除书签。')
+  await save(
+    { marks: sheet.value.marks.filter((_, j) => j !== i) },
+    tr('scorePractice.bookmarkDeleted'),
+  )
   savingMark.value = false
   if (rangePanel.value === 'restore' && !sheet.value.marks.length) closePanel()
 }
@@ -1522,7 +1547,8 @@ function restorePractice(m: PracticePosition, source: RangeSource) {
 function applyMark(m: Mark, slow = false) {
   restorePractice({ ...m, position: m.left }, 'bookmark')
   if (slow) return beginPractice()
-  notice.value = '已恢复书签「' + m.name + '」的选段、速度和循环设置。'
+  notice.value =
+    tr('scorePractice.restoredTheSelectionTempoAndLoop') + m.name + tr('scorePractice.symbol')
 }
 function seek(i: number) {
   closePanel()
@@ -1559,7 +1585,7 @@ function switchPart(index: number) {
   )
 }
 async function deleteFromLibrary(target: Sheet) {
-  if (!(await book.eraseLibrarySheet(target))) throw Error('无法移除曲谱。')
+  if (!(await book.eraseLibrarySheet(target))) throw Error(tr('scorePractice.couldnTRemoveScore'))
   tunings.delete(target.id)
   // The library shares the reader's instance. Don't reopen a deleted search result as a preview.
   if (props.requested?.id === target.id) emit('clearRequest')
@@ -1579,7 +1605,7 @@ async function updateLibrary(changes: Sheet[], previous?: Sheet | null) {
   // A null snapshot expects an unsaved edition. Never overwrite a concurrent save.
   if (previous !== undefined) {
     if (changes.length !== 1 || !(await putSheetIfCurrent(changes[0], previous ?? undefined)))
-      throw Error('曲谱已变化，请重新打开后再试。')
+      throw Error(tr('scorePractice.scoreChangedReopenItAndTry'))
   } else await saveGroup(changes, sheets.value)
   // Merge metadata only. A preview can have unsaved breath marks and an active loop.
   const active = changes.find((s) => s.id === sheet.value?.id)
@@ -1634,7 +1660,7 @@ watch(instrument, (i) => {
   try {
     preferences.setItem(readingKey, storeInstrument(preferences.getItem(readingKey), i))
   } catch {
-    notice.value = '无法保存读谱对象。'
+    notice.value = tr('scorePractice.couldnTSaveTheSelectedInstrument')
   }
 })
 watch(
@@ -1660,13 +1686,13 @@ function withoutMic() {
   revealTransport()
 }
 const scoreHint = computed(() => {
-  if (drill.value || preparingDrill.value) return '专项练习不评分'
-  if (guided.value) return '保留选段和速度，切换到跟谱练习进行评分'
-  if (mode.value === 'wait') return '逐音练习只核对音高，不计分'
-  if (mode.value === 'free') return '选择跟谱练习后可评分'
-  if (mode.value === 'ramp') return '提速训练根据每遍评分调速，评分始终开启'
-  if (useJudge.value) return '关闭评分，恢复跟谱时的声音设置'
-  return '开启评分，暂时停用示范音和伴奏。点「开始评分」才会打开麦克风。'
+  if (drill.value || preparingDrill.value) return tr('scorePractice.drillsArenTScored')
+  if (guided.value) return tr('scorePractice.switchToPlayAlongForScoring')
+  if (mode.value === 'wait') return tr('scorePractice.noteByNoteChecksPitchWithout')
+  if (mode.value === 'free') return tr('scorePractice.selectPlayAlongToEnableScoring')
+  if (mode.value === 'ramp') return tr('scorePractice.speedTrainingAdjustsTempoAfterEach')
+  if (useJudge.value) return tr('scorePractice.turnOffScoringAndRestorePlay')
+  return tr('scorePractice.turnOnScoringAndTemporarilyMute')
 })
 function toggleScoring() {
   tools.value = undefined
@@ -1801,7 +1827,7 @@ function startClock(kind: 'follow' | 'preview' | 'grading', grading?: GradingClo
           ? () => {
               rhythm.value.demoEnabled = false
               loadingAudio.value = false
-              playerError.value = '示范音加载失败，跟谱继续。请检查音色后重新开启。'
+              playerError.value = tr('scorePractice.guideFailedToLoadPracticeContinues')
             }
           : undefined,
       move(state) {
@@ -1836,8 +1862,8 @@ function startClock(kind: 'follow' | 'preview' | 'grading', grading?: GradingClo
         playerError.value =
           message ||
           (grading
-            ? '耳机节拍中断，评分仍在继续。'
-            : '播放中断，请检查音频输出设备、音色和选段长度后重试。')
+            ? tr('scorePractice.headphoneClickInterruptedScoringContinues')
+            : tr('scorePractice.playbackInterruptedCheckTheOutputDevice'))
       },
     },
   )
@@ -1929,7 +1955,8 @@ function nextDrill() {
   if (!plan) return
   const settings = 'name' in next ? next : undefined
   const index = practicePhraseIndex(sections.value, next.left)
-  const title = settings?.name ?? (d.cumulative ? d.title : '第 ' + (index + 1) + ' 句')
+  const title =
+    settings?.name ?? (d.cumulative ? d.title : tr('practiceTools.phrase', { v0: index + 1 }))
   confirmRange(plan.local, () =>
     playDrill(
       {
@@ -1981,7 +2008,7 @@ function beginPractice(starter = false) {
   const source = rangeSource.value
   const part = source === 'cursor' ? sections.value[sectionIndex.value] : before
   if (!part || !steps.value.slice(part.left, part.right + 1).some((s) => s.midi !== null)) {
-    playerError.value = '这段只有休止符，请选择包含音符的片段。'
+    playerError.value = tr('scorePractice.thisPassageHasOnlyRestsChoose')
     return
   }
   const settings =
@@ -2094,7 +2121,7 @@ watch(
     try {
       preferences.setItem(rhythmKey, JSON.stringify(settings))
     } catch {
-      notice.value = '本次节拍设置未能保存。'
+      notice.value = tr('scorePractice.couldnTSaveTheClickSettings')
     }
   },
   { deep: true },
@@ -2162,29 +2189,35 @@ function activateTransport() {
   else toggle()
 }
 const actionLabel = computed(() => {
-  if (preparingDrill.value) return '开始局部练'
+  if (preparingDrill.value) return tr('scorePractice.startDrill')
   const g = guided.value
   if (!g)
     return resumePlay.value && !playing.value && !useJudge.value && !preview.value && !recording.pending
-      ? '继续练习'
+      ? tr('scorePractice.resume')
       : undefined
-  if (recording.pending) return '取消连接'
-  if (preview.value) return '停止示范'
-  if (playing.value) return g.drill ? '暂停练习' : '暂停跟练'
-  if (g.stage === 'done') return '再练一次'
-  if (g.drill) return g.stage === 'practice' ? '继续练习' : '开始练习'
-  if (g.stage === 'practice') return '继续慢练'
-  if (g.stage === 'ready') return '开始慢练'
-  if (!g.starter) return '直接跟练'
-  return phraseNumber.value === 1 ? '听第一句示范' : phraseNumber.value ? '听本句示范' : '听选段示范'
+  if (recording.pending) return tr('app.cancelConnection')
+  if (preview.value) return tr('scorePractice.stopGuide')
+  if (playing.value) return g.drill ? tr('scorePractice.pause') : tr('scorePractice.pause2')
+  if (g.stage === 'done') return tr('scorePractice.tryAgain')
+  if (g.drill) return g.stage === 'practice' ? tr('scorePractice.resume') : tr('scorePractice.start')
+  if (g.stage === 'practice') return tr('scorePractice.resumeSlowPractice')
+  if (g.stage === 'ready') return tr('scorePractice.startSlow')
+  if (!g.starter) return tr('scorePractice.playAlong')
+  return phraseNumber.value === 1
+    ? tr('scorePractice.hearFirstPhrase')
+    : phraseNumber.value
+      ? tr('scorePractice.hearPhrase')
+      : tr('scorePractice.hearSelection')
 })
 const demoLabel = computed(() => {
-  if (preparingDrill.value) return hearing.value ? '停止试听' : '试听片段'
+  if (preparingDrill.value)
+    return hearing.value ? tr('composer.stopPreview') : tr('scorePractice.previewClip')
   if (!guided.value) return undefined
-  if (drill.value) return '听示范'
-  if (guided.value.stage === 'ready') return '再听一遍'
-  if (guided.value.starter || guided.value.stage !== 'listen') return '试听选段示范'
-  return phraseNumber.value ? '听本句示范' : '听选段示范'
+  if (drill.value) return tr('scorePractice.hearGuide')
+  if (guided.value.stage === 'ready') return tr('earTraining.listenAgain')
+  if (guided.value.starter || guided.value.stage !== 'listen')
+    return tr('scorePractice.previewSelectionWithGuide')
+  return phraseNumber.value ? tr('scorePractice.hearPhrase') : tr('scorePractice.hearSelection')
 })
 function finishRound() {
   if (judging.value || judgeState.value.pending) return judge.value?.stop()
@@ -2209,9 +2242,9 @@ function restoreSound() {
   revealTransport()
 }
 const resultText = computed(() => {
-  if (recording.replaying) return '回放中'
-  if (recording.seconds) return recording.seconds.toFixed(1) + ' 秒'
-  return '本次'
+  if (recording.replaying) return tr('scorePractice.playing')
+  if (recording.seconds) return recording.seconds.toFixed(1) + tr('captureStudio.s')
+  return tr('practiceHistory.current2')
 })
 function hidden() {
   if (document.hidden) {
@@ -2311,27 +2344,27 @@ onBeforeUnmount(() => {
       <button
         v-if="onStand"
         class="back-library"
-        aria-label="曲谱库"
-        title="返回曲谱库"
+        :aria-label="tr('scorePractice.myScores')"
+        :title="tr('scorePractice.backToMyScores')"
         @click="protectTake(() => browseLibrary())"
       >
-        <ArrowLeft :size="16" /><span>曲谱库</span>
+        <ArrowLeft :size="16" /><span>{{ tr('scorePractice.myScores') }}</span>
       </button>
       <button
         v-if="onStand && compositionPractice && sheet && requested?.id === sheet.id"
         class="tool-button back-to-compose"
-        aria-label="返回编辑"
-        title="返回编辑器"
+        :aria-label="tr('scorePractice.backToEditing')"
+        :title="tr('scorePractice.backToEditor')"
         :disabled="toolsBlocked"
         @click="resumeEditor(sheet)"
       >
-        <ArrowLeft :size="15" /><span>返回编辑</span>
+        <ArrowLeft :size="15" /><span>{{ tr('scorePractice.backToEditing') }}</span>
       </button>
       <div class="score-title">
-        <h2 :title="name" :aria-label="displayName">
+        <h2 :title="pieceTitle" :aria-label="displayName">
           <button
             ref="titleButton"
-            :aria-label="'查看曲目信息 · ' + displayName"
+            :aria-label="tr('scorePractice.viewPieceDetails') + displayName"
             aria-haspopup="dialog"
             :disabled="toolsBlocked"
             @click="showSongInfo"
@@ -2342,8 +2375,8 @@ onBeforeUnmount(() => {
         <small
           v-if="onStand && !saved"
           class="preview-notice"
-          title="临时预览，关闭后不保留。保存曲谱仅保存原谱，存书签可同时保存练习设置。"
-          >临时预览</small
+          :title="tr('scorePractice.temporaryPreviewClosingDiscardsItSave')"
+          >{{ tr('scorePractice.temporaryPreview') }}</small
         >
         <small v-else-if="notice && !judging && !rangePanel" :title="notice" role="status">{{
           notice
@@ -2354,8 +2387,8 @@ onBeforeUnmount(() => {
           :disabled="!!drill"
           v-model="instrument"
           class="object-picker"
-          aria-label="跟谱对象"
-          title="练习对象决定谱面提示和评分目标"
+          :aria-label="tr('scorePractice.instrument')"
+          :title="tr('scorePractice.theInstrumentSetsTheScoreHints')"
         >
           <option v-for="(title, id) in instruments" :key="id" :value="id">{{ title }}</option>
         </select>
@@ -2367,18 +2400,20 @@ onBeforeUnmount(() => {
         />
         <div class="practice-mode" :inert="judgeState.pending || picking">
           <span v-if="guided" class="mode-name"
-            ><Repeat2 :size="15" />{{ drill ? '专项练习' : '分句慢练' }}</span
+            ><Repeat2 :size="15" />{{
+              drill ? tr('practiceTools.targetedPractice') : tr('scorePractice.slowPhrases')
+            }}</span
           >
-          <select v-else aria-label="曲谱练习模式" v-model="mode">
+          <select v-else :aria-label="tr('scorePractice.practiceMode')" v-model="mode">
             <option v-for="(title, key) in practiceModes" :value="key" :key="key">
-              {{ title }}
+              {{ uiLabel(title) }}
             </option>
           </select>
         </div>
         <button
           class="tool-button edit-score"
-          aria-label="编辑曲谱"
-          title="编辑曲谱 · 从当前音符开始"
+          :aria-label="tr('scoreLibrary.editScore2')"
+          :title="tr('scorePractice.editScoreFromTheCurrentNote')"
           :disabled="!!drill || savingMark || picking || toolsBlocked"
           @click="editCurrent"
         >
@@ -2387,44 +2422,84 @@ onBeforeUnmount(() => {
         <button
           v-if="sheet"
           class="tool-button favorite"
-          :aria-label="sheet.star ? '取消收藏' : saved ? '收藏曲谱' : '保存并收藏曲谱'"
-          :title="sheet.star ? '取消收藏' : saved ? '收藏曲谱' : '保存到我的曲谱并收藏'"
+          :aria-label="
+            sheet.star
+              ? tr('scoreLibrary.unfavorite2')
+              : saved
+                ? tr('scorePractice.favoriteScore')
+                : tr('scorePractice.saveFavorite')
+          "
+          :title="
+            sheet.star
+              ? tr('scoreLibrary.unfavorite2')
+              : saved
+                ? tr('scorePractice.favoriteScore')
+                : tr('scorePractice.saveToMyScoresAndAdd')
+          "
           :aria-pressed="sheet.star"
           :disabled="!!drill || savingMark || picking"
-          @click="save({ star: !sheet.star }, sheet.star ? '已取消收藏。' : '已收藏曲谱。')"
+          @click="
+            save(
+              { star: !sheet.star },
+              sheet.star
+                ? tr('scorePractice.removedFromFavorites')
+                : tr('scorePractice.addedToFavorites'),
+            )
+          "
         >
           <Star :size="17" :fill="sheet.star ? 'currentColor' : 'none'" />
         </button>
-        <div class="bookmark-actions" role="group" aria-label="曲谱与书签">
+        <div class="bookmark-actions" role="group" :aria-label="tr('scorePractice.scoreBookmarks')">
           <button
             class="store"
-            :aria-label="!saved ? '保存曲谱' : currentBookmark ? '已存为书签' : '保存这段练习'"
+            :aria-label="
+              !saved
+                ? tr('common.saveScore')
+                : currentBookmark
+                  ? tr('scorePractice.bookmarked')
+                  : tr('scorePractice.saveThisPractice')
+            "
             :disabled="savingMark || picking || !!drill || (saved && !!currentBookmark)"
             :title="
               !saved
-                ? '保存原谱到曲谱库'
+                ? tr('scorePractice.saveOriginalToMyScores')
                 : currentBookmark
-                  ? '已存为书签'
-                  : '将' + rangeTitle + '、' + bpm + ' BPM 和循环设置存为书签'
+                  ? tr('scorePractice.bookmarked')
+                  : tr('scorePractice.bookmarkSettings', { v0: rangeTitle, v1: bpm })
             "
             @click="saved ? savePractice() : save()"
           >
             <Bookmark :size="15" :fill="currentBookmark ? 'currentColor' : 'none'" />
-            <span>{{ !saved ? '保存曲谱' : currentBookmark ? '已存书签' : '存书签' }}</span>
+            <span>{{
+              !saved
+                ? tr('common.saveScore')
+                : currentBookmark
+                  ? tr('scorePractice.saved')
+                  : tr('scorePractice.bookmark2')
+            }}</span>
           </button>
-          <StandPopover below label="书签菜单" :disabled="!!drill || picking" title="恢复或管理书签">
+          <StandPopover
+            below
+            :label="tr('scorePractice.bookmarkMenu')"
+            :disabled="!!drill || picking"
+            :title="tr('scorePractice.restoreOrManageBookmarks')"
+          >
             <template #button><ChevronDown :size="14" /></template>
-            <button v-if="!saved" :disabled="savingMark" @click="savePractice">保存这段练习</button>
-            <button :disabled="!sheet?.marks.length" @click="openPanel('restore')">
-              从书签恢复练习
+            <button v-if="!saved" :disabled="savingMark" @click="savePractice">
+              {{ tr('scorePractice.saveThisPractice') }}
             </button>
-            <button @click="openPanel('selection', true)">选段与书签</button>
+            <button :disabled="!sheet?.marks.length" @click="openPanel('restore')">
+              {{ tr('scorePractice.resumeFromBookmark') }}
+            </button>
+            <button @click="openPanel('selection', true)">
+              {{ tr('scorePractice.selectionBookmarks') }}
+            </button>
           </StandPopover>
         </div>
         <button
           class="tool-button"
-          title="用这首谱练唱"
-          aria-label="用这首谱练唱"
+          :title="tr('scorePractice.singWithThisScore')"
+          :aria-label="tr('scorePractice.singWithThisScore')"
           :disabled="toolsBlocked"
           @click="sing"
         >
@@ -2432,13 +2507,14 @@ onBeforeUnmount(() => {
         </button>
         <button
           class="tool-button"
-          title="练习工具 · 专项、分段、乐器、伴奏和回顾"
-          aria-label="练习工具"
+          ref="toolsButton"
+          :title="tr('scorePractice.practiceToolsDrillsSectionsInstrumentsBacking')"
+          :aria-label="tr('practiceTools.practiceTools')"
           :aria-expanded="!!tools && !toolsCollapsed"
           :disabled="toolsBlocked"
           @click="toggleTools"
         >
-          <SlidersHorizontal :size="16" /><span>工具</span>
+          <SlidersHorizontal :size="16" /><span>{{ tr('commandCenter.tools') }}</span>
         </button>
       </template>
       <button
@@ -2446,10 +2522,12 @@ onBeforeUnmount(() => {
         class="focus-toggle"
         @click="toggleFocus"
         :aria-keyshortcuts="focused ? 'Escape' : singleLine ? undefined : 'F'"
-        :title="focused ? '退出看谱 · Esc' : '收起侧栏和曲谱管理工具，放大阅读区'"
+        :title="
+          focused ? tr('scorePractice.exitFocusEsc') : tr('scorePractice.hideSidebarAndScoreToolsFor')
+        "
       >
         <Minimize2 v-if="focused" :size="16" /><Maximize2 v-else :size="16" />{{
-          focused ? '退出看谱' : '专注看谱'
+          focused ? tr('scorePractice.exitFocus') : tr('scorePractice.focus')
         }}<kbd aria-hidden="true" v-if="focused || !singleLine">{{ focused ? 'Esc' : 'F' }}</kbd>
       </button>
     </div>
@@ -2457,7 +2535,7 @@ onBeforeUnmount(() => {
     <LeaveDialog
       v-if="pendingDiscard"
       :warning="take.warning()"
-      discard-label="放弃录音并继续"
+      :discard-label="tr('scorePractice.discardAudioAndContinue')"
       @stay="pendingDiscard = undefined"
       @discard="discardTake"
     />
@@ -2502,7 +2580,11 @@ onBeforeUnmount(() => {
         >
           <div v-if="(playerError || problem) && !rangePanel" class="player-alert" role="alert">
             {{ playerError || problem }}
-            <button class="link" aria-label="关闭练习提示" @click="problem = playerError = ''">
+            <button
+              class="link"
+              :aria-label="tr('scorePractice.dismissPracticeTips')"
+              @click="problem = playerError = ''"
+            >
               <X :size="16" />
             </button>
           </div>
@@ -2531,7 +2613,7 @@ onBeforeUnmount(() => {
             ref="progress"
             style="width: 100%"
             :max="to - from"
-            aria-label="跟谱进度"
+            :aria-label="tr('scorePractice.practiceProgress')"
           ></progress>
           <template v-if="showMini">
             <MiniPiano v-if="instrument === 'piano'" :step="active" :preparing="awaitingEntry" />
@@ -2578,7 +2660,7 @@ onBeforeUnmount(() => {
           :sections="sections"
           :breaths="breaths"
           :assessment="judge?.assessment"
-          :warning="'当前音域为 C4–' + (topD ? 'D7' : 'C♯7') + '。' + rangeAdvice"
+          :warning="tr('scorePractice.rangeWarning', { v0: topD ? 'D7' : 'C♯7', v1: rangeAdvice })"
           :shift="instrument === 'harmonica' ? harmonicaShift : shift"
           :free-octave="freeOctave"
           v-model:span="span"
@@ -2619,7 +2701,13 @@ onBeforeUnmount(() => {
           class="practice-area"
           :class="{ 'phrase-practice': guided }"
           :aria-label="
-            drill ? '专项练习' : guided ? (guided.starter ? '入门练习' : '分句慢练') : '演奏控制'
+            drill
+              ? tr('practiceTools.targetedPractice')
+              : guided
+                ? guided.starter
+                  ? tr('scorePractice.gettingStarted')
+                  : tr('scorePractice.slowPhrases')
+                : tr('scorePractice.playbackControls')
           "
         >
           <div class="feedback-slot">
@@ -2629,37 +2717,52 @@ onBeforeUnmount(() => {
               @click="restoreSound"
               :title="
                 mutedOutput === 'demo'
-                  ? '示范音量为零，点击恢复示范声'
-                  : '当前只显示拍点，点击开启节拍声'
+                  ? tr('scorePractice.guideVolumeIsZeroClickTo')
+                  : tr('scorePractice.visualBeatsOnlyClickToEnable')
               "
             >
-              <VolumeX :size="15" />{{ mutedOutput === 'demo' ? '恢复示范声' : '开启节拍声' }}
+              <VolumeX :size="15" />{{
+                mutedOutput === 'demo'
+                  ? tr('scorePractice.unmuteGuide')
+                  : tr('scoreMetronome.enableClick')
+              }}
             </button>
             <span v-if="recording.error && !judge?.dialogOpen" class="pick-hint" role="alert">
               <span :title="recording.error">{{ recording.error }}</span>
-              <button class="link" aria-label="关闭录音提示" @click="recording.error = ''">
+              <button
+                class="link"
+                :aria-label="tr('scorePractice.dismissRecordingTip')"
+                @click="recording.error = ''"
+              >
                 <X :size="16" />
               </button>
             </span>
             <span v-else-if="replayHint" class="pick-hint" role="status">
               <span :title="replayHint">{{ replayHint }}</span>
-              <button class="link" aria-label="关闭回听提示" @click="replayHint = ''">
+              <button
+                class="link"
+                :aria-label="tr('scorePractice.dismissPlaybackTip')"
+                @click="replayHint = ''"
+              >
                 <X :size="16" />
               </button>
             </span>
             <span role="status" v-else-if="picking" class="pick-hint"
               >{{
                 first === undefined
-                  ? '点选起点与终点，或在谱面上拖选。'
-                  : '起点为第 ' + (first + 1) + ' 音，再点终点。'
+                  ? tr('scorePractice.clickTheStartAndEndOr')
+                  : tr('scorePractice.startAtNote') + (first + 1) + tr('scorePractice.chooseTheEnd')
               }}
             </span>
             <span v-else-if="preparingDrill && toolsView?.practice" class="pick-hint" role="status">
-              <span
-                >{{ rangeLabel(toolsView.practice.left, toolsView.practice.right) }} · 免麦跟练 ·
-                预备一小节</span
-              >
-              <button v-if="toolsCollapsed" class="link" @click="toggleTools">展开工具</button>
+              <span>{{
+                tr('scorePractice.noMicOneBarCountIn', {
+                  v0: rangeLabel(toolsView.practice.left, toolsView.practice.right),
+                })
+              }}</span>
+              <button v-if="toolsCollapsed" class="link" @click="toggleTools">
+                {{ tr('scorePractice.showTools') }}
+              </button>
             </span>
             <div
               class="cursor"
@@ -2673,15 +2776,23 @@ onBeforeUnmount(() => {
                     beforeFirstTick ? 'ready' : starting ? 'lead' : silent ? 'quiet' : 'normal'
                   "
                 >
-                  <template v-if="resting">休息 {{ resting }} 秒 · 第 {{ lap + 1 }} 遍</template>
-                  <template v-else-if="loadingAudio">准备示范…</template>
-                  <template v-else-if="beforeFirstTick">准备起拍…</template>
-                  <template v-else-if="starting">预备 · 还有 {{ starting }} 拍</template>
-                  <template v-else>第 {{ active.bar }} 小节 · 第 {{ pulse.beat }} 拍</template>
+                  <template v-if="resting">{{
+                    tr('scorePractice.restSTake', { v0: resting, v1: lap + 1 })
+                  }}</template>
+                  <template v-else-if="loadingAudio">{{ tr('scorePractice.preparingGuide') }}</template>
+                  <template v-else-if="beforeFirstTick">{{
+                    tr('scorePractice.preparingCountIn')
+                  }}</template>
+                  <template v-else-if="starting">{{
+                    tr('scorePractice.countInBeatsLeft', { v0: starting })
+                  }}</template>
+                  <template v-else>{{
+                    tr('scorePractice.barBeat', { v0: active.bar, v1: pulse.beat })
+                  }}</template>
                 </small>
                 <div
                   class="pulses"
-                  :aria-label="pulse.beats + '/' + 4 / pulse.unit + ' 拍'"
+                  :aria-label="pulse.beats + '/' + 4 / pulse.unit + tr('composer.beats')"
                   :class="{ quiet: silent }"
                 >
                   <template v-if="pulse.beats <= 12">
@@ -2696,7 +2807,7 @@ onBeforeUnmount(() => {
                 </div>
                 <button
                   class="note-detail"
-                  :title="drill ? undefined : '查看音符详情'"
+                  :title="drill ? undefined : tr('scorePractice.viewNoteDetails')"
                   :disabled="judging || !!drill"
                   @click="openPanel('selection')"
                 >
@@ -2708,7 +2819,7 @@ onBeforeUnmount(() => {
               <button
                 v-if="rangeWarning"
                 class="range-warning"
-                title="查看口琴音域与移调建议"
+                :title="tr('scorePractice.viewHarmonicaRangeAndTranspositionTips')"
                 :disabled="toolsBlocked"
                 @click="openTools('instrument')"
               >
@@ -2720,28 +2831,28 @@ onBeforeUnmount(() => {
               <span v-if="challenge" class="challenge" :class="{ silent: silent }">{{
                 playing && !starting && clockReady
                   ? (!rhythm.audible || rhythm.volume === 0
-                      ? '已静音 · '
+                      ? tr('scorePractice.muted')
                       : silent
-                        ? '静默 '
-                        : '有声 ') +
+                        ? tr('scorePractice.silent')
+                        : tr('scorePractice.on')) +
                     (((pulse.bar - firstBar) % 2) + 1) +
                     '/2'
-                  : '响两小节 · 停两小节'
+                  : tr('scorePractice.twoBarsOnTwoBarsOff')
               }}</span>
               <span v-else-if="instrument === 'harmonica' && advice" class="advice" :title="advice">{{
                 advice
               }}</span>
-              <span v-else-if="instrument === 'voice' && breaths.includes(current)" class="advice"
-                >换气</span
-              >
-              <span v-else-if="free && !preview" class="advice">← → 逐音</span>
+              <span v-else-if="instrument === 'voice' && breaths.includes(current)" class="advice">{{
+                tr('scorePractice.breathe')
+              }}</span>
+              <span v-else-if="free && !preview" class="advice">{{ tr('scorePractice.notes') }}</span>
               <span
                 v-if="following !== undefined"
                 class="up-next"
                 :title="guide(following) || undefined"
-                >下一音 <b>{{ upcoming(following) }}</b></span
+                >{{ tr('scorePractice.next') }} <b>{{ upcoming(following) }}</b></span
               >
-              <span v-else class="up-next">段末</span>
+              <span v-else class="up-next">{{ tr('scorePractice.end') }}</span>
             </div>
             <div
               v-show="
@@ -2810,38 +2921,53 @@ onBeforeUnmount(() => {
               <div class="phrase-context drill-context">
                 <b :title="drill.title" :class="{ completed: guided.stage === 'done' }">{{
                   guided.stage === 'done'
-                    ? '已练 ' + (loop ? repeatCount : 1) + ' 遍'
+                    ? loop
+                      ? tr('scorePractice.played') + repeatCount + tr('phrasePractice.passes')
+                      : tr('scorePractice.playedOnce')
                     : drill.joined
-                      ? '接回原句'
+                      ? tr('scorePractice.rejoinPhrase')
                       : drill.title
                 }}</b>
                 <span
                   >{{ rangeTitle }} ·
-                  {{ drill.joined ? '只练一遍' : practicePlan(currentSettings) }}</span
+                  {{ drill.joined ? tr('scorePractice.oneTake') : practicePlan(currentSettings) }}</span
                 >
                 <button class="link" :disabled="savingMark || savedDrill" @click="saveDrill">
-                  <Bookmark :size="14" />{{ savedDrill ? '已存难点' : '留作难点' }}
+                  <Bookmark :size="14" />{{
+                    savedDrill ? tr('scorePractice.flagged') : tr('scorePractice.flagSpot')
+                  }}
                 </button>
               </div>
               <div class="drill-buttons" v-if="extension">
-                <span role="alert">{{ extension.label }} 含原选段外的音</span>
-                <button @click="extension.run()">确认练习</button>
-                <button @click="extension = undefined">取消</button>
+                <span role="alert">{{
+                  tr('scorePractice.includesNotesOutsideTheOriginalSelection', { v0: extension.label })
+                }}</span>
+                <button @click="extension.run()">{{ tr('scorePractice.confirmPractice') }}</button>
+                <button @click="extension = undefined">{{ tr('common.cancel') }}</button>
               </div>
               <div class="drill-buttons" v-else>
                 <button :disabled="playing || preview" @click="joinDrill()">
-                  {{ drill.joined ? '再练局部' : '接回原句试一次' }}
+                  {{
+                    drill.joined
+                      ? tr('scorePractice.retryDrill')
+                      : tr('scorePractice.rejoinTheFullPhraseOnce')
+                  }}
                 </button>
                 <button
                   v-if="!drill.joined && guided.before.bpm !== bpm && !playing && !preview"
-                  :title="'按进入前的 ' + guided.before.bpm + ' BPM 接回原句试一次'"
-                  aria-label="按进入前速度试"
+                  :title="
+                    tr('scorePractice.rejoinThePhraseOnceAtThe') +
+                    guided.before.bpm +
+                    tr('scorePractice.bpm')
+                  "
+                  :aria-label="tr('scorePractice.tryOldTempo')"
                   @click="joinDrill(true)"
                 >
-                  按 {{ guided.before.bpm }} BPM 试
+                  {{ tr('scorePractice.tryBpm', { v0: guided.before.bpm }) }}
                 </button>
                 <button v-if="drill.next?.length" :disabled="playing || preview" @click="nextDrill">
-                  {{ drill.cumulative ? '再加一句' : '下一段' }}<ChevronRight :size="14" />
+                  {{ drill.cumulative ? tr('scorePractice.addPhrase') : tr('scorePractice.nextSection')
+                  }}<ChevronRight :size="14" />
                 </button>
               </div>
             </template>
@@ -2864,10 +2990,10 @@ onBeforeUnmount(() => {
               :plan="practicePlan(currentSettings)"
             />
           </div>
-          <div class="range-row" role="group" aria-label="练习范围">
+          <div class="range-row" role="group" :aria-label="tr('scorePractice.practiceRange')">
             <button
-              aria-label="上一句"
-              title="上一句"
+              :aria-label="tr('scorePractice.prevPhrase')"
+              :title="tr('scorePractice.prevPhrase')"
               :disabled="phraseLocked || (guided ? startSection : sectionIndex) <= 0"
               @click="stepPhrase(-1)"
             >
@@ -2877,23 +3003,34 @@ onBeforeUnmount(() => {
               class="scope"
               :label="rangeTitle"
               :disabled="rangeLocked || !!guided"
-              :title="rangeTitle + ' · ' + noteRange(left, right) + ' · 选择小节或乐句'"
+              :title="
+                rangeTitle +
+                ' · ' +
+                noteRangeLabel(left, right) +
+                tr('scorePractice.selectBarsOrPhrases')
+              "
             >
-              <template #button
-                ><span>{{ rangeTitle.replace(/^第 /, '') }}</span><ChevronDown :size="13"
-              /></template>
+              <template #button><span>{{ compactRange }}</span><ChevronDown :size="13" /></template>
               <button
                 :disabled="rangeSource === 'cursor'"
                 @click="retry(0, steps.length - 1, 'cursor')"
               >
-                {{ full && rangeSource !== 'cursor' ? '取消选段' : '恢复全曲' }}
+                {{
+                  full && rangeSource !== 'cursor'
+                    ? tr('scorePractice.clearSelection')
+                    : tr('scorePractice.fullPiece')
+                }}
               </button>
-              <button :disabled="sectionIndex < 0" @click="choosePhrase()">只练本句</button>
-              <button @click="openPanel('selection')">指定小节或音符…</button>
+              <button :disabled="sectionIndex < 0" @click="choosePhrase()">
+                {{ tr('scorePractice.thisPhrase') }}
+              </button>
+              <button @click="openPanel('selection')">
+                {{ tr('scorePractice.chooseBarsOrNotes') }}
+              </button>
             </StandPopover>
             <button
-              aria-label="下一句"
-              title="下一句"
+              :aria-label="tr('scorePractice.nextPhrase')"
+              :title="tr('scorePractice.nextPhrase')"
               :disabled="
                 phraseLocked ||
                 (guided ? endSection : sectionIndex) < 0 ||
@@ -2904,47 +3041,58 @@ onBeforeUnmount(() => {
               <ChevronRight :size="17" />
             </button>
             <button
-              :aria-label="picking ? '取消选段' : '点谱选段'"
-              :title="picking ? '取消选段 · Esc' : '点起点和终点，也可直接拖选。双击音符只练本小节。'"
+              :aria-label="
+                picking ? tr('scorePractice.clearSelection') : tr('scorePractice.selectOnScore')
+              "
+              :title="
+                picking
+                  ? tr('scorePractice.clearSelectionEsc')
+                  : tr('scorePractice.clickTheStartAndEndOr2')
+              "
               :disabled="!picking && (rangeLocked || !!guided)"
               :aria-pressed="picking"
               @click="selectRange"
             >
               <X v-if="picking" :size="15" /><ScanLine v-else :size="15" /><span>{{
-                picking ? '取消' : '选段'
+                picking ? tr('common.cancel') : tr('composer.selection')
               }}</span>
             </button>
-            <button v-if="drill" @click="returnDrill" aria-label="回原位置" title="退出专项，回原位置">
-              回原位置
+            <button
+              v-if="drill"
+              @click="returnDrill"
+              :aria-label="tr('scorePractice.goBack')"
+              :title="tr('scorePractice.exitDrillAndReturnToThe')"
+            >
+              {{ tr('scorePractice.goBack') }}
             </button>
             <button v-else-if="guided" :disabled="recording.saving" @click="protectTake(freeReading)">
-              {{ guided.starter ? '自由看谱' : '自由练习' }}
+              {{ guided.starter ? tr('scorePractice.freeReading') : tr('earHistory.freePractice') }}
             </button>
-            <StandPopover v-else label="练法" :disabled="rangeLocked">
-              <template #button>练法<ChevronDown :size="13" /></template>
+            <StandPopover v-else :label="tr('scorePractice.methods')" :disabled="rangeLocked">
+              <template #button>{{ tr('scorePractice.methods') }}<ChevronDown :size="13" /></template>
               <button
                 class="slow-practice"
                 :title="
                   rangeSource === 'bookmark'
-                    ? '按当前书签的速度和循环设置练习'
-                    : '放慢至原速的 75%，保留更慢速度，练两遍'
+                    ? tr('scorePractice.practiceWithTheCurrentBookmarkS')
+                    : tr('scorePractice.practiceTwiceAt75OfThe')
                 "
                 @click="protectTake(() => beginPractice())"
               >
-                <Repeat2 :size="15" />分句慢练
+                <Repeat2 :size="15" />{{ tr('scorePractice.slowPhrases') }}
               </button>
               <button :disabled="toolsBlocked" @click="openTools()">
-                <ScanLine :size="15" />练这一处
+                <ScanLine :size="15" />{{ tr('scorePractice.practiceHere') }}
               </button>
               <button :disabled="toolsBlocked" @click="openTools('sections')">
-                <ListMusic :size="15" />分段练习
+                <ListMusic :size="15" />{{ tr('practiceTools.sectionPractice') }}
               </button>
             </StandPopover>
             <div class="results" :class="{ ready: recording.seconds || judge?.reportLabel }">
               <button
                 v-if="judge?.reportLabel"
-                aria-label="演奏点评"
-                title="查看本次演奏点评"
+                :aria-label="tr('performanceComment.performanceFeedback')"
+                :title="tr('scorePractice.viewPerformanceFeedback')"
                 :disabled="judging || preparingDrill || picking || playing || preview"
                 @click="
                   replayHint = '';
@@ -2955,13 +3103,16 @@ onBeforeUnmount(() => {
                 {{ judge.reportLabel }}
               </button>
               <StandPopover
-                label="本次练习"
+                :label="tr('scorePractice.thisSession')"
                 :disabled="judging || playing || preview || judgeState.pending || preparingDrill"
                 persistent
                 :title="
                   recording.seconds
-                    ? '本次录音 · ' + (recording.saved ? '已保存' : '临时录音，点此回放或保存')
-                    : '本次练习与历史回顾'
+                    ? tr('scorePractice.thisRecording') +
+                      (recording.saved
+                        ? tr('scorePractice.saved2')
+                        : tr('scorePractice.temporaryRecordingClickToPlayOr'))
+                    : tr('scorePractice.thisSessionAndPracticeReview')
                 "
               >
                 <template #button
@@ -2977,9 +3128,9 @@ onBeforeUnmount(() => {
                     @save="saveTake"
                     @dismiss="dismissTake"
                   />
-                  <span v-else>本次暂无录音</span>
+                  <span v-else>{{ tr('scorePractice.noRecordingThisTime') }}</span>
                   <button class="link" :disabled="toolsBlocked" @click="openTools('history')">
-                    查看练习回顾
+                    {{ tr('scorePractice.practiceReview') }}
                   </button>
                 </div>
               </StandPopover>
@@ -3039,14 +3190,14 @@ onBeforeUnmount(() => {
                 v-if="preparingDrill && toolsView"
                 class="drill-count"
                 :title="practicePlan(toolsView.settings)"
-                aria-label="专项遍数"
+                :aria-label="tr('scorePractice.drillRepeats')"
                 v-model="toolsView.repeats"
               >
                 <option v-if="toolsView.savedRepeat" value="saved">
-                  书签 · {{ practicePlan(toolsView.savedRepeat) }}
+                  {{ tr('scorePractice.bookmark3', { v0: practicePlan(toolsView.savedRepeat) }) }}
                 </option>
-                <option value="once">一遍</option>
-                <option value="twice">两遍 · 间隔 2 秒</option>
+                <option value="once">{{ tr('scorePractice.once') }}</option>
+                <option value="twice">{{ tr('scorePractice.twice2SBreak') }}</option>
               </select>
             </template>
             <div class="input-actions">
@@ -3064,20 +3215,30 @@ onBeforeUnmount(() => {
                 :armed="guided ? recording.enabled : recordArmed"
                 :idle="!showInput"
                 :disabled="preview || loadingAudio || recording.saving"
-                :label="guided?.stage === 'done' ? '再练时录音' : '录下本次练习'"
+                :label="
+                  guided?.stage === 'done'
+                    ? tr('scorePractice.recordOnRetry')
+                    : tr('recordingControl.recordThisSession')
+                "
                 @toggle="toggleInput"
               />
               <button
                 v-else
                 disabled
                 class="no-record"
-                :title="recording.seconds ? '在本次练习中处理已录音频' : '此模式不录音'"
+                :title="
+                  recording.seconds
+                    ? tr('scorePractice.manageAudioRecordedDuringThisSession')
+                    : tr('scorePractice.noRecordingInThisMode')
+                "
               >
-                录音
+                {{ tr('scoreTransport.record') }}
               </button>
               <button
                 class="mic-choice"
-                :aria-label="guided ? '本句评分' : '开麦评分'"
+                :aria-label="
+                  guided ? tr('scorePractice.phraseScore') : tr('scorePractice.scoreWithMic')
+                "
                 :aria-pressed="!guided && !preparingDrill && controls.scored"
                 :disabled="
                   !!drill ||
@@ -3093,7 +3254,7 @@ onBeforeUnmount(() => {
                 :title="scoreHint"
                 @click="toggleScoring"
               >
-                <Mic :size="15" />评分
+                <Mic :size="15" />{{ tr('common.score') }}
               </button>
             </div>
           </ScoreTransport>
@@ -3103,25 +3264,37 @@ onBeforeUnmount(() => {
         v-if="viewingInfo && onStand && sheet"
         ref="songInfo"
         @close="onSongInfoClose"
-        aria-label="曲目信息"
+        :aria-label="tr('scorePractice.pieceDetails')"
         class="song-info"
         @click.self="songInfo?.close()"
       >
         <div>
           <div class="info-heading">
             <h2>{{ displayName }}</h2>
-            <button aria-label="关闭曲目信息" @click="songInfo?.close()"><X :size="18" /></button>
+            <button :aria-label="tr('scorePractice.closePieceDetails')" @click="songInfo?.close()">
+              <X :size="18" />
+            </button>
           </div>
-          <p class="info-stats">谱面音域 {{ pitchRange(sheet) }}　·　原速 {{ tempoBase }} BPM</p>
-          <p v-if="instrument === 'harmonica'">
-            中音 1　谱面 {{ harpKey.written }} → 口琴实奏 {{ harpKey.sounding }}
+          <p class="info-stats">
+            {{
+              tr('scorePractice.writtenRangeOriginalTempoBpm', { v0: pitchRange(sheet), v1: tempoBase })
+            }}
           </p>
-          <p v-if="work">{{ work.author }} · {{ work.source }} · {{ work.form }}</p>
+          <p v-if="instrument === 'harmonica'">
+            {{
+              tr('scorePractice.middle1WrittenHarmonica', { v0: harpKey.written, v1: harpKey.sounding })
+            }}
+          </p>
+          <p v-if="work">
+            {{ uiLabel(work.author) }} · {{ uiLabel(work.source) }} · {{ uiLabel(work.form) }}
+          </p>
           <section>
-            <h3>曲谱介绍</h3>
+            <h3>{{ tr('introductionField.scoreDescription') }}</h3>
             <p class="score-introduction">{{ introduction }}</p>
           </section>
-          <p v-if="work && instrument === 'harmonica'"><b>难点与换气　</b>{{ study[work.id][2] }}</p>
+          <p v-if="work && instrument === 'harmonica'">
+            <b>{{ tr('scorePractice.trickySpotsBreathing') }}</b>{{ uiLabel(study[work.id][2]) }}
+          </p>
         </div>
       </dialog>
       <dialog
@@ -3144,7 +3317,11 @@ onBeforeUnmount(() => {
             </div>
             <button
               class="link"
-              :aria-label="choosingPractice ? '返回曲谱库' : '返回跟谱控制'"
+              :aria-label="
+                choosingPractice
+                  ? tr('scorePractice.backToMyScores')
+                  : tr('practiceTools.backToPlayAlongControls')
+              "
               @click="dismissPanel"
             >
               <X :size="20" />
@@ -3152,50 +3329,71 @@ onBeforeUnmount(() => {
           </div>
           <template v-if="rangePanel === 'selection'">
             <div class="inspected">
-              <strong
-                >第 {{ active.bar }} 小节 · 第 {{ current + 1 }} 音　{{ active.name }}　{{
-                  Number(active.length.toFixed(3))
-                }}
-                ♩</strong
-              >
+              <strong>{{
+                tr('scorePractice.barNote', {
+                  v0: active.bar,
+                  v1: current + 1,
+                  v2: uiLabel(active.name),
+                  v3: Number(active.length.toFixed(3)),
+                })
+              }}</strong>
               <span v-if="rangeWarning || guide(current) || holdText"
                 >{{ rangeWarning || guide(current) }} {{ holdText }}</span
               >
-              <small v-if="instrument === 'harmonica' && active.midi !== null"
-                >口琴实奏 {{ shortName(current) }} · {{ harmonicaShiftLabel(harmonicaShift) }}</small
-              >
+              <small v-if="instrument === 'harmonica' && active.midi !== null">{{
+                tr('practiceTools.harmonicaPitch', {
+                  v0: shortName(current),
+                  v1: harmonicaShiftLabel(harmonicaShift),
+                })
+              }}</small>
               <small>{{ noteValue }}</small>
               <small v-if="flags[current]" class="annotation">{{ flags[current].text }}</small>
               <small v-if="issues[current]">{{ issues[current] }}</small>
               <div v-if="active.midi !== null" class="note-actions">
-                <button class="link" @click="editCurrent"><PencilLine :size="15" />编辑此音</button>
-                <button class="link" @click="hearNote">
-                  <AudioLines :size="15" />{{ hearing ? '停止试听' : '试听此音' }}
+                <button class="link" @click="editCurrent">
+                  <PencilLine :size="15" />{{ tr('scorePractice.editNote') }}
                 </button>
-                <button class="link" @click="atlas()"><BookOpen :size="15" />查这个音</button>
+                <button class="link" @click="hearNote">
+                  <AudioLines :size="15" />{{
+                    hearing ? tr('composer.stopPreview') : tr('revisionEditor.previewNote')
+                  }}
+                </button>
+                <button class="link" @click="atlas()">
+                  <BookOpen :size="15" />{{ tr('practiceTools.lookUpThisNote') }}
+                </button>
               </div>
               <small v-if="noteError" role="alert">{{ noteError }}</small>
             </div>
             <div class="selection-heading">
-              <b>{{ full ? '全曲' : '选段' }} · 第 {{ left + 1 }}–{{ right + 1 }} 音</b>
-              <small>{{ Math.ceil(((to - from) * 60) / bpm) }} 秒 / 遍</small>
-              <button class="link" @click="selectRange">点谱选段</button>
+              <b>{{
+                tr('practiceHistory.notes3', {
+                  v0: full ? tr('common.entirePiece') : tr('composer.selection'),
+                  v1: left + 1,
+                  v2: right + 1,
+                })
+              }}</b>
+              <small>{{
+                tr('scorePractice.sTake', { v0: Math.ceil(((to - from) * 60) / bpm) })
+              }}</small>
+              <button class="link" @click="selectRange">{{ tr('scorePractice.selectOnScore') }}</button>
             </div>
             <div :inert="picking">
               <div class="tools">
-                <button :disabled="!bar?.left" @click="chooseBar(-1)">上一小节</button>
-                <button @click="chooseBar(0)">只练本小节</button>
+                <button :disabled="!bar?.left" @click="chooseBar(-1)">
+                  {{ tr('scorePractice.prevBar') }}
+                </button>
+                <button @click="chooseBar(0)">{{ tr('scorePractice.thisBar') }}</button>
                 <button :disabled="!bar || bar.right >= steps.length - 1" @click="chooseBar(1)">
-                  下一小节
+                  {{ tr('scorePractice.nextBar') }}
                 </button>
                 <button
                   :disabled="rangeSource === 'cursor'"
                   @click="retry(0, steps.length - 1, 'cursor')"
                 >
-                  恢复全曲
+                  {{ tr('scorePractice.fullPiece') }}
                 </button>
               </div>
-              <small>可在谱面直接拖选，双击音符只练所在小节。点击下方乐句即可循环。</small>
+              <small>{{ tr('scorePractice.dragAcrossTheScoreToSelect') }}</small>
               <div class="tools phrase-list">
                 <button
                   v-for="(p, i) in sections"
@@ -3203,21 +3401,29 @@ onBeforeUnmount(() => {
                   :aria-pressed="p.left === left && p.right === right"
                   @click="retry(p.left, p.right)"
                 >
-                  第 {{ i + 1 }} 句 · {{ steps[p.left].bar }}–{{ steps[p.right].bar }} 小节
+                  {{
+                    tr('scorePractice.phraseBars', {
+                      v0: i + 1,
+                      v1: steps[p.left].bar,
+                      v2: steps[p.right].bar,
+                    })
+                  }}
                 </button>
               </div>
               <div class="bounds" :inert="judging" v-memo="[steps, left, right, judging]">
                 <label
-                  >从<select v-model="left" aria-label="选段起点">
+                  >{{ tr('scorePractice.from')
+                  }}<select v-model="left" :aria-label="tr('scorePractice.selectionStart')">
                     <option v-for="(s, i) in steps" :key="i" :value="i" :disabled="i > right">
-                      {{ s.bar }} 小节 · {{ i + 1 }} {{ s.name }}
+                      {{ tr('scorePractice.bar', { v0: s.bar, v1: i + 1, v2: uiLabel(s.name) }) }}
                     </option>
                   </select></label
                 >
                 <label
-                  >到<select v-model="right" aria-label="选段终点">
+                  >{{ tr('scorePractice.to')
+                  }}<select v-model="right" :aria-label="tr('scorePractice.selectionEnd')">
                     <option v-for="(s, i) in steps" :key="i" :value="i" :disabled="i < left">
-                      {{ s.bar }} 小节 · {{ i + 1 }} {{ s.name }}
+                      {{ tr('scorePractice.bar', { v0: s.bar, v1: i + 1, v2: uiLabel(s.name) }) }}
                     </option>
                   </select></label
                 >
@@ -3229,53 +3435,61 @@ onBeforeUnmount(() => {
             class="bookmarks"
             :class="{ restoring: rangePanel === 'restore' || choosingPractice }"
             :inert="judging || savingMark"
-            aria-label="选段书签"
+            :aria-label="tr('scorePractice.selectionBookmarks2')"
           >
             <template v-if="rangePanel === 'selection'">
               <div class="mark-summary">
-                <b>{{ edited ? '编辑书签' : '保存为书签' }}</b>
+                <b>{{
+                  edited ? tr('scorePractice.editBookmark') : tr('scorePractice.saveBookmark')
+                }}</b>
                 <span
                   >{{ rangeLabel(markSettings.left, markSettings.right) }} · {{ markSettings.bpm }} BPM
                   · {{ loopSummary(markSettings) }}</span
                 >
               </div>
-              <small v-if="edited">只更新名称、难点和批注，保留原选段、速度和循环设置。</small>
-              <small v-else
-                >{{
-                  saved ? '' : '曲谱将一并入库。'
-                }}下次点曲谱旁的书签，恢复选段、速度和循环设置。</small
-              >
+              <small v-if="edited">{{ tr('scorePractice.onlyTheNameFlagAndNotes') }}</small>
+              <small v-else>{{
+                tr('scorePractice.nextTimeClickTheBookmarkBy', {
+                  v0: saved ? '' : tr('scorePractice.theScoreWillAlsoBeSaved'),
+                })
+              }}</small>
               <div class="mark-editor">
                 <input
                   ref="markInput"
                   v-model="markName"
                   maxlength="36"
-                  aria-label="书签名"
-                  placeholder="书签名（可选）"
+                  :aria-label="tr('scorePractice.bookmarkName')"
+                  :placeholder="tr('scorePractice.bookmarkNameOptional')"
                 />
-                <label><input type="checkbox" v-model="difficult" />标记难点</label>
+                <label
+                  ><input type="checkbox" v-model="difficult" />{{
+                    tr('scorePractice.flagTrickySpot')
+                  }}</label
+                >
                 <button v-if="edited || draftChanged" @click="editMark()" class="cancel-mark">
-                  取消
+                  {{ tr('common.cancel') }}
                 </button>
                 <button class="primary" @click="bookmark">
-                  {{ edited ? '更新书签' : '保存这段练习' }}
+                  {{
+                    edited ? tr('scorePractice.updateBookmark') : tr('scorePractice.saveThisPractice')
+                  }}
                 </button>
               </div>
               <textarea
                 v-model="memo"
-                aria-label="选段批注"
+                :aria-label="tr('scorePractice.selectionNote')"
                 maxlength="180"
                 rows="2"
-                placeholder="批注（可选）"
+                :placeholder="tr('scorePractice.noteOptional')"
               />
-              <b v-if="sheet.marks.length" class="restore-title">点击书签恢复练习</b>
+              <b v-if="sheet.marks.length" class="restore-title">{{
+                tr('scorePractice.clickABookmarkToResume')
+              }}</b>
             </template>
             <template v-else>
-              <b>{{ name }}</b>
-              <small v-if="choosingPractice"
-                >沿用书签的速度和循环设置，选好后可听示范或直接跟练。</small
-              >
-              <small v-else>选择书签，回到选段起点并恢复速度和循环设置。</small>
+              <b>{{ pieceTitle }}</b>
+              <small v-if="choosingPractice">{{ tr('scorePractice.useTheBookmarkSTempoAnd') }}</small>
+              <small v-else>{{ tr('scorePractice.chooseABookmarkToReturnTo') }}</small>
             </template>
             <div class="bookmark-row" v-for="(m, i) in sheet.marks" :key="i">
               <button
@@ -3286,7 +3500,7 @@ onBeforeUnmount(() => {
               >
                 <span
                   ><Bookmark :size="14" :class="{ difficult: m.difficult }" />{{
-                    m.difficult ? '难点 · ' : ''
+                    m.difficult ? tr('scorePractice.trickySpot') : ''
                   }}{{ m.name }}</span
                 >
                 <small :id="'mark-settings-' + i">{{ bookmarkSummary(m) }}</small>
@@ -3295,8 +3509,8 @@ onBeforeUnmount(() => {
               <button
                 v-if="!choosingPractice"
                 :disabled="draftChanged"
-                :aria-label="'编辑书签 ' + m.name"
-                title="编辑名称与批注"
+                :aria-label="tr('scorePractice.editBookmark2') + m.name"
+                :title="tr('scorePractice.editNameAndNotes')"
                 @click="editMark(i)"
               >
                 <PencilLine :size="15" />
@@ -3304,8 +3518,8 @@ onBeforeUnmount(() => {
               <button
                 v-if="!choosingPractice"
                 :disabled="!!edited"
-                :aria-label="'删除书签 ' + m.name"
-                title="删除书签"
+                :aria-label="tr('scorePractice.deleteBookmark') + m.name"
+                :title="tr('scorePractice.deleteBookmark2')"
                 @click="removeMark(i)"
               >
                 <X :size="16" />

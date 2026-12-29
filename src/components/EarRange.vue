@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref, onMounted } from 'vue'
 import { X } from '@lucide/vue'
 import { label } from '../music'
@@ -24,34 +25,38 @@ function toggle(value: number) {
   <dialog
     ref="dialog"
     class="panel"
-    aria-label="练耳范围"
+    :aria-label="tr('earRange.earTrainingRange')"
     @cancel.prevent="emit('close')"
     @click.self="emit('close')"
   >
     <section>
       <div class="row">
-        <h2>练耳范围</h2>
-        <button aria-label="关闭练耳范围" @click="emit('close')"><X :size="17" /></button>
+        <h2>{{ tr('earRange.earTrainingRange') }}</h2>
+        <button :aria-label="tr('earRange.closeEarTrainingRange')" @click="emit('close')">
+          <X :size="17" />
+        </button>
       </div>
       <div class="fields">
         <label v-if="config.mode === 'degree' && config.level < 5"
-          >主音
+          >{{ tr('earRange.tonic') }}
           <select v-model.number="draft.tonic">
             <option v-for="v in earKeys" :key="v" :value="v">1 = {{ label(60 + v, false) }}</option>
           </select>
         </label>
         <label
-          >基础音区
+          >{{ tr('earRange.baseRegister') }}
           <select v-model.number="draft.octave">
             <option v-for="oct in [3, 4, 5]" :key="oct" :value="oct">
-              {{ ['低音', '中音', '高音'][oct - 3] }} · C{{ oct }}
+              {{ [tr('common.low'), tr('earRange.middle'), tr('earRange.high')][oct - 3] }} · C{{ oct }}
             </option>
           </select>
         </label>
       </div>
       <div class="row">
-        <h3>练习选项</h3>
-        <button class="link" @click="draft.choices = [...defaultRange.choices]">全选</button>
+        <h3>{{ tr('earRange.practiceOptions') }}</h3>
+        <button class="link" @click="draft.choices = [...defaultRange.choices]">
+          {{ tr('earRange.selectAll') }}
+        </button>
       </div>
       <div class="pool">
         <button
@@ -64,9 +69,13 @@ function toggle(value: number) {
         </button>
       </div>
       <div class="row">
-        <small>{{ draft.choices.length < 2 ? '至少选择两项' : '已答题目保留在历史中。' }}</small>
+        <small>{{
+          draft.choices.length < 2
+            ? tr('earRange.selectAtLeastTwoOptions')
+            : tr('earRange.answeredQuestionsStayInYourHistory')
+        }}</small>
         <button class="primary" :disabled="!validEarConfig(draft)" @click="emit('apply', draft)">
-          应用并开始新一轮
+          {{ tr('earRange.applyAndStartNewRound') }}
         </button>
       </div>
     </section>
@@ -86,6 +95,13 @@ section {
   padding: 22px;
   display: grid;
   gap: 16px;
+}
+.row:last-child {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.row:last-child .primary {
+  margin-left: auto;
 }
 h3 {
   font-size: 14px;

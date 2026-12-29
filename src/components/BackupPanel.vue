@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { tr, locale } from '../i18n'
+import { nativeMessage } from '../i18n/native'
 import { Archive, DatabaseBackup, Download, FolderOpen, LockKeyhole, RotateCcw } from '@lucide/vue'
 import { identifier } from '../../src-tauri/tauri.conf.json'
 import { readTone } from '../tones'
 import { readLevel } from '../samples'
 import { toneChoice, level } from '../tonePreference'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { Settings } from '../learning/session'
 import type { Preferences } from '../learning/preferences'
@@ -18,28 +20,39 @@ import {
   lastCopy,
   backupStatus,
 } from '../learning/vault'
+
+type Notice = { key: string; file?: string; error?: unknown }
+function notice(value?: Notice) {
+  if (!value) return ''
+  // Retain the recovery guidance and append only recognized native causes.
+  // Filenames are data and must not be looked up in the language pack.
+  const reason = nativeMessage(value.error, '')
+  return tr(value.key) + (value.file ?? '') + (reason ? ' · ' + reason : '')
+}
 const secret = ref(''),
   confirmSecret = ref('')
 async function protect(mode: 'auto' | 'stop' | 'now') {
   if (busy.value) return
   busy.value = true
-  info.value = ''
+  info.value = undefined
   try {
     if (mode === 'stop') {
       await autoBackup(preferences(), null)
       return
     }
     if (secret.value !== confirmSecret.value || secret.value.length < 10) {
-      info.value = '请两次输入相同的口令，至少 10 个字符。'
+      info.value = { key: 'backupPanel.enterTheSamePassphraseTwiceUse' }
       return
     }
     const v = await vault(secret.value)
     if (mode === 'auto') await autoBackup(preferences(), v)
     else
-      info.value =
-        '已加密保存至 Backups · ' + (await snapshot(preferences(), (s) => writeEncrypted(s, v)))
-  } catch {
-    info.value = '加密备份失败，请检查空间及权限。'
+      info.value = {
+        key: 'backupPanel.encryptedBackupSavedToBackups',
+        file: await snapshot(preferences(), (s) => writeEncrypted(s, v)),
+      }
+  } catch (error) {
+    info.value = { key: 'backupPanel.encryptedBackupFailedCheckAvailableSpace', error }
   } finally {
     busy.value = false
     secret.value = confirmSecret.value = ''
@@ -47,17 +60,18 @@ async function protect(mode: 'auto' | 'stop' | 'now') {
 }
 const full = ref<File>(),
   fullPicker = ref<HTMLInputElement>(),
-  info = ref('')
+  info = shallowRef<Notice>()
 function chooseFull() {
   full.value = fullPicker.value?.files?.[0]
   if (fullPicker.value) fullPicker.value.value = ''
-  info.value = ''
+  info.value = undefined
 }
 async function archive(restore = false) {
   if (busy.value) return
   busy.value = true
   try {
-    if (!restore) info.value = '已保存到下载文件夹 · ' + (await snapshot(preferences()))
+    if (!restore)
+      info.value = { key: 'backupPanel.savedToDownloads', file: await snapshot(preferences()) }
     else if (full.value) {
       const encrypted = full.value.name.toLowerCase().endsWith('.msvault')
       if (full.value.size > maxArchive + (encrypted ? vaultOverhead : 0)) throw Error()
@@ -71,17 +85,20 @@ async function archive(restore = false) {
         v ? (s) => writeEncrypted(s, v) : undefined,
       )
       alert(
-        '完整恢复成功，即将重新加载。恢复前快照已保存在' +
-          (v ? 'Backups' : '下载文件夹') +
+        tr('backupPanel.fullRestoreCompleteReloadingShortlyPrevious') +
+          (v ? 'Backups' : tr('backupPanel.downloads')) +
           ' · ' +
           result.before,
       )
       location.reload()
     }
-  } catch {
-    info.value = restore
-      ? '恢复未完成。请检查口令、文件完整性和存储空间，已合并的记录可安全重试。'
-      : '备份失败，请检查下载文件夹权限、空间或备份大小。'
+  } catch (error) {
+    info.value = {
+      key: restore
+        ? 'backupPanel.restoreIncompleteCheckThePassphraseFile'
+        : 'backupPanel.backupFailedCheckDownloadsPermissionsAvailable',
+      error,
+    }
   } finally {
     secret.value = confirmSecret.value = ''
     busy.value = false
@@ -90,7 +107,7 @@ async function archive(restore = false) {
 const props = defineProps<{ settings: Settings }>()
 const emit = defineEmits<{ restore: [s: Settings] }>()
 const busy = ref(false),
-  message = ref(''),
+  message = shallowRef<Notice>(),
   file = ref<File | null>(null)
 const desktop = isTauri()
 const picker = ref<HTMLInputElement>()
@@ -122,11 +139,16 @@ async function run(restore: boolean) {
       localStorage.setItem('voice.high', String(p.high))
       localStorage.setItem('studio.minutes', String(p.minutes))
       emit('restore', p)
-      message.value = '已恢复偏好设置并合并旧版数据。'
+      message.value = { key: 'backupPanel.preferencesRestoredAndLegacyDataMerged' }
       file.value = null
-    } else message.value = '备份已保存 · ' + (await save())
-  } catch {
-    message.value = restore ? '未完成恢复，请核对备份格式与磁盘空间。' : '备份失败，请检查磁盘空间。'
+    } else message.value = { key: 'backupPanel.backupSaved', file: await save() }
+  } catch (error) {
+    message.value = {
+      key: restore
+        ? 'backupPanel.restoreIncompleteCheckTheBackupFormat'
+        : 'backupPanel.backupFailedCheckAvailableDiskSpace',
+      error,
+    }
   } finally {
     busy.value = false
   }
@@ -134,99 +156,100 @@ async function run(restore: boolean) {
 function pick() {
   file.value = picker.value?.files?.[0] ?? null
   if (picker.value) picker.value.value = ''
-  message.value = ''
+  message.value = undefined
 }
 </script>
 <template>
   <section v-if="desktop" class="panel lesson full">
-    <h2><DatabaseBackup :size="18" />完整数据备份</h2>
-    <p>
-      包含已入库曲谱、书签、偏好、练耳记录、已保存的评分与录音、自录音色。升级前的旧版数据也会随备份保留。普通导出未加密，保存在下载文件夹，请妥善保管。上限
-      256 MB。
-    </p>
+    <h2><DatabaseBackup :size="18" />{{ tr('backupPanel.fullBackup') }}</h2>
+    <p>{{ tr('backupPanel.includesSavedScoresBookmarksPreferencesEar') }}</p>
     <div class="sources">
-      <button :disabled="busy" @click="archive()"><Download :size="16" />导出完整备份</button>
+      <button :disabled="busy" @click="archive()">
+        <Download :size="16" />{{ tr('backupPanel.exportFullBackup') }}
+      </button>
       <button :disabled="busy" @click="fullPicker?.click()">
-        <FolderOpen :size="16" />选择完整备份
+        <FolderOpen :size="16" />{{ tr('backupPanel.chooseFullBackup') }}
       </button>
       <input ref="fullPicker" hidden type="file" accept=".json,.msvault" @change="chooseFull" />
     </div>
     <details :open="full?.name.toLowerCase().endsWith('.msvault')">
-      <summary>加密备份 · {{ lastCopy ? '每日自动备份已开启' : '按需启用' }}</summary>
-      <p>
-        加密文件保存在下方 Backups 目录。启用后立即保存，此后在应用运行期间每隔至少 24
-        小时保存一次。请定期整理旧文件。忘记口令无法恢复。
-      </p>
+      <summary>
+        {{
+          tr('backupPanel.encryptedBackup', {
+            v0: lastCopy ? tr('backupPanel.dailyBackupEnabled') : tr('backupPanel.optional'),
+          })
+        }}
+      </summary>
+      <p>{{ tr('backupPanel.encryptedFilesGoToTheBackups') }}</p>
       <div class="sources">
         <input
           type="password"
           v-model="secret"
           autocomplete="new-password"
-          placeholder="备份或恢复口令"
-          aria-label="备份或恢复口令"
+          :placeholder="tr('backupPanel.backupOrRestorePassphrase')"
+          :aria-label="tr('backupPanel.backupOrRestorePassphrase')"
         />
         <input
           v-if="!full"
           type="password"
           v-model="confirmSecret"
           autocomplete="new-password"
-          placeholder="再次输入口令"
-          aria-label="再次输入口令"
+          :placeholder="tr('backupPanel.repeatPassphrase')"
+          :aria-label="tr('backupPanel.repeatPassphrase')"
         />
         <button v-if="!full" :disabled="busy" @click="protect('now')">
-          <LockKeyhole :size="16" />加密导出
+          <LockKeyhole :size="16" />{{ tr('backupPanel.exportEncryptedBackup') }}
         </button>
         <button v-if="!lastCopy && !full" :disabled="busy" @click="protect('auto')">
-          开启每日加密备份
+          {{ tr('backupPanel.enableDailyEncryptedBackups') }}
         </button>
-        <button v-if="lastCopy" :disabled="busy" @click="protect('stop')">停用自动备份</button>
+        <button v-if="lastCopy" :disabled="busy" @click="protect('stop')">
+          {{ tr('backupPanel.disableAutomaticBackups') }}
+        </button>
       </div>
-      <p v-if="lastCopy">上次自动备份 · {{ new Date(lastCopy).toLocaleString() }}</p>
+      <p v-if="lastCopy">
+        {{ tr('backupPanel.lastAutomaticBackup', { v0: new Date(lastCopy).toLocaleString(locale) }) }}
+      </p>
       <p role="status">{{ backupStatus }}</p>
     </details>
     <template v-if="full">
-      <p>
-        从
-        {{ full.name }}
-        恢复设置，补入缺失的曲谱、评分、录音、采样和旧版数据。已有同一编号的内容优先。恢复前自动备份，完成后重新加载。
-      </p>
+      <p>{{ tr('backupPanel.restorePreferencesFromAndAddMissing', { v0: full.name }) }}</p>
       <div class="sources">
         <button :disabled="busy" @click="archive(true)" class="primary">
-          <RotateCcw :size="16" />确认完整恢复
+          <RotateCcw :size="16" />{{ tr('backupPanel.confirmFullRestore') }}
         </button>
-        <button :disabled="busy" @click="full = undefined">取消</button>
+        <button :disabled="busy" @click="full = undefined">{{ tr('common.cancel') }}</button>
       </div>
     </template>
-    <p v-if="busy || info" role="status">{{ busy ? '处理中…' : info }}</p>
+    <p v-if="busy || info" role="status">{{ busy ? tr('backupPanel.processing') : notice(info) }}</p>
   </section>
   <section class="panel lesson legacy-backup">
-    <h2><Archive :size="18" />本地备份与恢复</h2>
-    <p>
-      轻量备份仅包含标准音、口琴末孔、音准容差、试听音色、舒适音区和旧版数据。备份曲谱、评分和音频请使用完整备份。
-    </p>
+    <h2><Archive :size="18" />{{ tr('backupPanel.localBackupAndRestore') }}</h2>
+    <p>{{ tr('backupPanel.aLightweightBackupIncludesOnlyReference') }}</p>
     <template v-if="desktop">
       <code>~/Library/Application Support/{{ identifier }}/Backups/</code>
-      <p>在访达按 ⇧⌘G，粘贴上方目录可查看 JSON 备份。</p>
+      <p>{{ tr('backupPanel.inFinderPressGAndPaste') }}</p>
       <div class="sources">
-        <button :disabled="busy" @click="run(false)"><Download :size="16" />立即备份</button>
-        <button :disabled="busy" @click="picker?.click()"><FolderOpen :size="16" />选择备份文件</button>
+        <button :disabled="busy" @click="run(false)">
+          <Download :size="16" />{{ tr('backupPanel.backUpNow') }}
+        </button>
+        <button :disabled="busy" @click="picker?.click()">
+          <FolderOpen :size="16" />{{ tr('backupPanel.chooseBackupFile') }}
+        </button>
         <input ref="picker" hidden type="file" accept=".json" @change="pick" />
       </div>
       <template v-if="file">
-        <p>
-          将从
-          {{ file.name }} 补入缺失的旧版数据，并恢复上述偏好。操作前自动备份当前数据，已有记录优先。
-        </p>
+        <p>{{ tr('backupPanel.addMissingLegacyDataFromAnd', { v0: file.name }) }}</p>
         <div class="sources">
           <button :disabled="busy" @click="run(true)" class="primary">
-            <RotateCcw :size="16" />确认恢复
+            <RotateCcw :size="16" />{{ tr('backupPanel.confirmRestore') }}
           </button>
-          <button :disabled="busy" @click="file = null">取消</button>
+          <button :disabled="busy" @click="file = null">{{ tr('common.cancel') }}</button>
         </div>
       </template>
-      <p role="status">{{ busy ? '处理中…' : message }}</p>
+      <p role="status">{{ busy ? tr('backupPanel.processing') : notice(message) }}</p>
     </template>
-    <p v-else>请在 Mac 桌面版中备份和恢复 SQLite 数据。</p>
+    <p v-else>{{ tr('backupPanel.useTheMacAppToBack') }}</p>
   </section>
 </template>
 <style scoped>

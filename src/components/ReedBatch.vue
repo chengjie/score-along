@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, ref, shallowRef, onBeforeUnmount } from 'vue'
 import { reviewBatch, readReed, parseSlot, type PendingReed } from '../capture/batch'
 import type { Bank, Entry } from '../capture/bank'
@@ -20,9 +21,11 @@ const pending = shallowRef<PendingReed[]>([]),
 const review = computed(() => reviewBatch(pending.value, counts.value, excluded.value))
 const warning = computed(() =>
   working.value
-    ? '正在核对批量录音。'
+    ? tr('reedBatch.checkingRecordingsInThisBatch')
     : pending.value.length
-      ? '有 ' + pending.value.length + ' 条批量录音尚未确认导入。'
+      ? tr('compositionActions.count') +
+        pending.value.length +
+        tr('reedBatch.recordingsAwaitingImportConfirmation')
       : '',
 )
 defineExpose({ warning })
@@ -47,7 +50,7 @@ async function load(e: Event) {
   clear()
   const run = token
   if (files.length > 576) {
-    status.value = '一次最多 576 条'
+    status.value = tr('reedBatch.upTo576RecordingsAtA')
     return
   }
   const accepted: PendingReed[] = []
@@ -57,10 +60,10 @@ async function load(e: Event) {
     const ctx = new OfflineAudioContext(1, 1, 44100)
     for (const [i, f] of files.entries()) {
       if (token !== run) return
-      status.value = '正在核对 ' + (i + 1) + ' / ' + files.length
+      status.value = tr('reedBatch.checking') + (i + 1) + ' / ' + files.length
       try {
         parseSlot(f.name)
-        if (f.size > 8 * 1024 * 1024) throw Error('文件超过 8 MB')
+        if (f.size > 8 * 1024 * 1024) throw Error(tr('reedBatch.fileExceeds8Mb'))
         const a = await ctx.decodeAudioData(await f.arrayBuffer())
         if (token !== run) return
         const entry = await readReed(f.name, a.getChannelData(0), a.sampleRate, props.topD, props.a4)
@@ -85,7 +88,7 @@ async function load(e: Event) {
     pending.value = accepted
     status.value = ''
   } catch {
-    if (token === run) status.value = '未能读取音频或音色库，请重新选择。'
+    if (token === run) status.value = tr('reedBatch.couldnTReadTheAudioOr')
   } finally {
     if (token === run) working.value = false
   }
@@ -94,19 +97,16 @@ async function save() {
   if (props.locked || !review.value.entries.length) return
   const done = await props.commit(review.value.entries)
   if (done) clear()
-  else status.value = '写入未完成，已保留本次选择，可重试。'
+  else status.value = tr('reedBatch.writeIncompleteYourSelectionIsIntact')
 }
 </script>
 <template>
   <details class="panel lesson batch">
-    <summary>批量补录 · 逐孔音频</summary>
-    <p>
-      选择有权使用的独立单音录音，按「孔号-吹吸-推键-力度-序号」命名。例如 05-吸-按-自然-1.wav 或
-      05-draw-in-normal-2.wav。松键用「松」或 out。可选自然、轻柔、重音。每格最多四条，超限整批不写入。
-    </p>
-    <p>请核对同音指法。每条保持稳定音至少 1.5 秒，最长 12 秒，取左声道。文件按已裁去准备段处理。</p>
+    <summary>{{ tr('reedBatch.batchRecordingIndividualHoles') }}</summary>
+    <p>{{ tr('reedBatch.chooseSingleNoteRecordingsYouHave') }}</p>
+    <p>{{ tr('reedBatch.checkAlternateFingeringsForTheSame') }}</p>
     <button v-if="!warning" class="pick" :disabled="locked" @click="chooser?.click()">
-      选择逐孔音频
+      {{ tr('reedBatch.chooseHoleSamples') }}
     </button>
     <input
       ref="chooser"
@@ -114,40 +114,49 @@ async function save() {
       type="file"
       multiple
       accept="audio/*"
-      aria-label="批量选择口琴录音"
+      :aria-label="tr('reedBatch.selectHarmonicaRecordings')"
       :disabled="!!warning || locked"
       @change="load"
     />
     <p role="status" v-if="status">{{ status }}</p>
     <p v-if="review.conflicts.length" role="status">
-      已选 {{ pending.length - excluded.size }} 条 · 跳过 {{ fail.length + excluded.size }} 条 ·
-      暂未写入
+      {{
+        tr('reedBatch.selectedSkippedNothingSavedYet', {
+          v0: pending.length - excluded.size,
+          v1: fail.length + excluded.size,
+        })
+      }}
     </p>
     <p v-else-if="pending.length || fail.length" role="status">
-      可导入 {{ review.total }} 条 · {{ review.entries.length }} 个位置 · 跳过
-      {{ fail.length + excluded.size }} 条
+      {{
+        tr('reedBatch.readySlotsSkipped', {
+          v0: review.total,
+          v1: review.entries.length,
+          v2: fail.length + excluded.size,
+        })
+      }}
     </p>
     <ul v-if="fail.length" class="file-list">
       <li v-for="(s, i) in fail" :key="i">{{ s }}</li>
     </ul>
     <p v-if="review.conflicts.length" role="alert">
-      有 {{ review.conflicts.length }} 条超过四条上限，请取消勾选超限文件或同格其他录音。
+      {{ tr('reedBatch.takesExceedTheFourTakeLimit', { v0: review.conflicts.length }) }}
       <button class="link" @click="review.conflicts.forEach((i) => excluded.add(i))">
-        排除超限文件
+        {{ tr('reedBatch.excludeExtraFiles') }}
       </button>
     </p>
     <div class="file-list" v-if="pending.length">
       <label v-for="(file, i) in pending" :key="i">
         <input
           type="checkbox"
-          :aria-label="'导入 ' + file.name"
+          :aria-label="tr('reedBatch.import') + file.name"
           :disabled="locked"
           :checked="!excluded.has(i)"
           @change="excluded.has(i) ? excluded.delete(i) : excluded.add(i)"
         />
         <span>{{ file.name }}</span>
-        <small>已有 {{ counts.get(file.entry.key) ?? 0 }} / 4</small>
-        <b v-if="review.conflicts.includes(i)">超限</b>
+        <small>{{ tr('reedBatch.existing4', { v0: counts.get(file.entry.key) ?? 0 }) }}</small>
+        <b v-if="review.conflicts.includes(i)">{{ tr('reedBatch.overLimit') }}</b>
       </label>
     </div>
     <div class="actions" v-if="warning">
@@ -157,9 +166,11 @@ async function save() {
         :disabled="locked || !review.entries.length"
         @click="save"
       >
-        确认追加到音色库
+        {{ tr('reedBatch.addToSoundLibrary') }}
       </button>
-      <button class="link" :disabled="locked" @click="clear">取消批量导入</button>
+      <button class="link" :disabled="locked" @click="clear">
+        {{ tr('reedBatch.cancelBatchImport') }}
+      </button>
     </div>
   </details>
 </template>

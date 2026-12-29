@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLabel } from '../i18n'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import PlayAlong from './PlayAlong.vue'
 import { selectedInput } from '../audio'
@@ -50,14 +51,14 @@ watch([a, b, pattern, bpm, measure, () => props.tuning], reset)
 function transition() {
   if (!since.value) {
     since.value = performance.now()
-    msg.value = '换好和弦后点确认'
+    msg.value = tr('fretSkills.clickConfirmAfterChangingChords')
     return
   }
   changes.value++
   turn.value = 1 - turn.value
   if (changes.value === 8) {
     const spent = Math.round((performance.now() - since.value) / 100) / 10
-    msg.value = '八次换位用时 ' + spent + ' 秒 · 自行确认各弦清晰度。'
+    msg.value = tr('fretSkills.eightChangesIn') + spent + tr('fretSkills.sCheckThatEachStringRings')
     since.value = 0
     changes.value = 0
   }
@@ -92,7 +93,7 @@ async function strum() {
       stream = input
       input.getAudioTracks()[0].onended = () => {
         stop()
-        msg.value = '扫弦输入已断开'
+        msg.value = tr('fretSkills.strummingInputDisconnected')
       }
       mic = c.createAnalyser()
       mic.fftSize = 1024
@@ -134,22 +135,22 @@ async function strum() {
           )
           stop()
           if (!times.length) {
-            msg.value = '未检测到扫弦起音，本轮不计分。'
+            msg.value = tr('fretSkills.noStrumAttacksDetectedThisRound')
             return
           }
           msg.value =
-            '扫弦节奏 ' +
+            tr('fretSkills.strummingRhythm') +
             r.score +
-            ' 分 · 平均偏移 ' +
+            tr('fretSkills.ptsAverageOffset') +
             r.mean +
-            ' ms · 漏 ' +
+            tr('fretSkills.msMissed') +
             r.miss +
-            ' · 多 ' +
+            tr('fretSkills.extra') +
             r.extra
           return
         }
         stop()
-        msg.value = '扫弦结束，检查上行时是否抢拍。'
+        msg.value = tr('fretSkills.finishedCheckWhetherYourUpstrokesCame')
         return
       }
       pulse.value = k % pattern.value.length
@@ -158,7 +159,7 @@ async function strum() {
     tick()
   } catch {
     stop()
-    msg.value = '请检查麦克风权限和音频设备。'
+    msg.value = tr('fretSkills.checkMicrophonePermissionsAndYourAudio')
   }
 }
 function key(e: KeyboardEvent) {
@@ -177,15 +178,15 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="panel lab frets3">
-    <h2>音阶指型 · 六线谱</h2>
+    <h2>{{ tr('fretSkills.scalePatternsTab') }}</h2>
     <div class="tools">
-      <select v-model="root" aria-label="指型主音">
+      <select v-model="root" :aria-label="tr('fretSkills.scaleTonic')">
         <option v-for="n in 12" :key="n" :value="47 + n">{{ label(47 + n) }}</option></select
-      ><label><input type="checkbox" v-model="minor" />自然小调</label
-      ><small>最上方为一弦。点品位设为调音目标。</small>
+      ><label><input type="checkbox" v-model="minor" />{{ tr('fretSkills.naturalMinor') }}</label
+      ><small>{{ tr('fretSkills.string1IsAtTheTop') }}</small>
     </div>
     <div class="tabline" v-for="i in 6" :key="i">
-      <b>{{ i }} 弦</b
+      <b>{{ tr('fretSkills.string', { v0: i }) }}</b
       ><button
         v-for="s in scale"
         :key="s.midi"
@@ -196,12 +197,12 @@ onBeforeUnmount(() => {
       </button>
     </div>
     <template v-if="tuning === 'standard'">
-      <h3>横按与和弦转换</h3>
+      <h3>{{ tr('fretSkills.barreChordsAndChordChanges') }}</h3>
       <div class="tools">
         <select
           v-for="i in 2"
           :key="i"
-          :aria-label="'换和弦 ' + i"
+          :aria-label="tr('fretSkills.changeChord') + i"
           :value="i === 1 ? a : b"
           @change="
             i === 1
@@ -212,34 +213,40 @@ onBeforeUnmount(() => {
           <option v-for="(s, j) in shapes" :key="j" :value="j">{{ s[0] }}</option>
         </select>
         <button :disabled="a === b" @click="transition">
-          {{ since ? '确认换位 ' + changes + '/8' : '开始换和弦' }}
+          {{
+            since ? tr('fretSkills.confirmChange') + changes + '/8' : tr('fretSkills.startChordChanges')
+          }}
         </button>
       </div>
       <div class="stage">
-        <b>{{ shape[0] }}　六弦至一弦　{{ shape[1] }}</b>
-        <p>{{ shape[2] }}</p>
+        <b>{{ tr('fretSkills.strings6To1', { v0: shape[0], v1: shape[1] }) }}</b>
+        <p>{{ uiLabel(shape[2]) }}</p>
       </div></template
     >
     <PlayAlong :tuning="tuning" />
-    <h3>扫弦节奏</h3>
-    <label><input type="checkbox" v-model="measure" :disabled="active" />麦克风分析扫弦起音</label>
-    <p v-if="measure">
-      戴耳机，开始后安静一秒，再跟拍扫弦。按音量突增估计时间，方向请自行核对。正值偏晚。
-    </p>
+    <h3>{{ tr('fretSkills.strummingRhythm2') }}</h3>
+    <label
+      ><input type="checkbox" v-model="measure" :disabled="active" />{{
+        tr('fretSkills.detectStrumAttacksWithTheMicrophone')
+      }}</label
+    >
+    <p v-if="measure">{{ tr('fretSkills.wearHeadphonesStayQuietForOne') }}</p>
     <div class="tools">
-      <select aria-label="扫弦方式" v-model="pattern">
-        <option>下上下上</option>
-        <option>下空下上空上下上</option>
-        <option>下空下空</option>
+      <select :aria-label="tr('fretSkills.strummingPattern')" v-model="pattern">
+        <option value="下上下上">{{ tr('fretSkills.symbol') }}</option>
+        <option value="下空下上空上下上">{{ tr('fretSkills.symbol2') }}</option>
+        <option value="下空下空">{{ tr('fretSkills.symbol3') }}</option>
       </select>
       <input type="range" min="40" max="140" v-model.number="bpm" />{{ bpm }} BPM<button
         @click="active ? stop() : strum()"
       >
-        {{ active ? '停止扫弦' : '跟拍扫弦' }}
+        {{ active ? tr('fretSkills.stopStrumming') : tr('fretSkills.strumToTheBeat') }}
       </button>
     </div>
     <div class="strip3">
-      <span v-for="(s, i) in pattern" :key="i" :class="{ now: i === pulse }">{{ s }}</span>
+      <span v-for="(s, i) in pattern" :key="i" :class="{ now: i === pulse }">{{
+        uiLabel(pattern)[i] ?? s
+      }}</span>
     </div>
     <p role="status">{{ msg }}</p>
   </section>

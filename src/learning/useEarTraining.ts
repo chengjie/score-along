@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { createEarPlayback } from './earPlayback'
 import type { EarReview } from './earReview'
@@ -173,7 +174,7 @@ export function useEarTraining(a4: number) {
       )
       if (ended && token === current && kind === 'ask' && round.value) round.value.ready = true
     } catch {
-      if (token === current) error.value = '播放失败，请检查音频输出设备后重试。'
+      if (token === current) error.value = tr('useEarTraining.playbackFailedCheckYourAudioOutput')
     } finally {
       if (token === current) {
         playing.value = undefined
@@ -184,17 +185,20 @@ export function useEarTraining(a4: number) {
   function ask() {
     if (playing.value && playing.value !== 'demo') return stop()
     const q = question.value
-    if (q) void play('ask', [earNotes(config.value, q.root, q.answer)], ['正在播放'])
+    if (q) void play('ask', [earNotes(config.value, q.root, q.answer)], [tr('useEarTraining.playing')])
   }
   function compare(a: EarAnswer) {
     const c = config.value
     const result = earNotes(c, a.root, a.answer)
-    if (a.choice === a.answer) void play('slow', [result], ['慢速重听'])
+    if (a.choice === a.answer) void play('slow', [result], [tr('earTraining.replaySlowly')])
     else
       void play(
         'compare',
         [earNotes(c, a.root, a.choice), result],
-        ['你的选择 · ' + earLabel(c, a.choice), '正确答案 · ' + earLabel(c, a.answer)],
+        [
+          tr('useEarTraining.yourChoice') + earLabel(c, a.choice),
+          tr('useEarTraining.correctAnswer') + earLabel(c, a.answer),
+        ],
       )
   }
   function select(value: number) {
@@ -212,7 +216,7 @@ export function useEarTraining(a4: number) {
       void play(
         'demo',
         [earNotes(config.value, q.root, value)],
-        ['试音 · ' + earLabel(config.value, value)],
+        [tr('useEarTraining.testNote') + earLabel(config.value, value)],
       )
       return
     }

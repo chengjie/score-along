@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { compositionLayout, type Melody, type Note } from './composition'
 import { degreeName, pitchName } from './notation'
 import { pitch, type Step } from './score'
@@ -46,11 +47,12 @@ export function markHarmony(
 ): Melody {
   const { steps, first, origins } = plan
   const step = steps[stepIndex]
-  if (!step) throw Error('先写一个音或休止符。')
+  if (!step) throw Error(tr('compositionHarmony.enterANoteOrRestFirst'))
   if (step.harmony === name) return music
   if (name !== undefined) {
-    if (step.harmony && !harmonyCandidate(step.harmony)) throw Error('该和弦可保留，暂不支持试配。')
-    if (!harmonyCandidate(name)) throw Error('请选择支持的和弦。')
+    if (step.harmony && !harmonyCandidate(step.harmony))
+      throw Error(tr('compositionHarmony.thisChordCanBeKeptBut'))
+    if (!harmonyCandidate(name)) throw Error(tr('compositionHarmony.chooseASupportedChord'))
   }
   const index = origins[stepIndex]
   const notes = music.notes.slice()

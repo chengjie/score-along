@@ -1,3 +1,4 @@
+import { tr, uiLabel } from '../i18n'
 import type { Sheet } from './scoreFiles'
 import { positions, type Tuning } from './instruments'
 import { label } from '../music'
@@ -16,13 +17,11 @@ export function chordName(keys: number[]) {
     for (const [form, name] of forms) {
       if (form.length === set.length && form.every((n) => set.includes((root + n) % 12))) {
         const inv = form.indexOf((Math.min(...keys) - root + 120) % 12)
-        return (
-          label(root + 60, false) +
-          ' ' +
-          name +
-          '和弦 · ' +
-          ['原位', '第一转位', '第二转位', '第三转位'][inv]
-        )
+        return tr('ensemble.chordName', {
+          root: label(root + 60, false),
+          quality: uiLabel(name),
+          inversion: uiLabel(['原位', '第一转位', '第二转位', '第三转位'][inv]),
+        })
       }
     }
   return ''

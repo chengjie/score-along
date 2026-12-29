@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { label, names, reedText, type Reed } from '../music'
 import { GUITAR_TUNINGS } from '../utils/guitarTunings'
 import type { Step } from './score'
@@ -8,6 +9,17 @@ import { maxHarmonicaTranspose } from './harmonicaShift'
 
 export { pianoKey }
 
+export function barRangeLabel(first: string, last: string, compact = false) {
+  if (first === last) return tr(compact ? 'scorePractice.shortBar' : 'recorder.bar', { v0: first })
+  return tr(compact ? 'scorePractice.shortBars' : 'scorePractice.measureRange', { v0: first, v1: last })
+}
+
+export function noteRangeLabel(start: number, end: number) {
+  return start === end
+    ? tr('scanScore.note', { v0: start + 1 })
+    : tr('scorePractice.noteRange', { v0: start + 1, v1: end + 1 })
+}
+
 export type ScoreInstrument = 'harmonica' | 'voice' | 'piano' | 'guitar'
 export type { NoteFeedback } from './scoreFeedback'
 
@@ -16,7 +28,13 @@ export function bookmarkFlags(marks: Mark[]) {
   const flags: Record<number, { difficult: boolean; text: string }> = {}
   for (const m of marks) {
     const prior = flags[m.left]
-    const label = [m.difficult ? '难点' : '书签', m.name, m.memo].filter(Boolean).join(' · ')
+    const label = [
+      m.difficult ? tr('scoreGuide.trickySpot') : tr('scoreGuide.bookmark'),
+      m.name,
+      m.memo,
+    ]
+      .filter(Boolean)
+      .join(' · ')
     flags[m.left] = {
       difficult: !!(prior?.difficult || m.difficult),
       text: prior ? prior.text + ' ／ ' + label : label,
@@ -78,9 +96,10 @@ export function singingGuide(midi: number | null, shift = 0, freeOctave = false)
 // carry a printed harmony, but it never has a finger or a sounding pitch.
 export function scoreMark(step: Step, instrument?: ScoreInstrument, breath = false) {
   if (instrument === 'piano' && step.midi !== null && validFinger(step.fingering))
-    return step.fingering + ' 指'
+    return tr('scoreGuide.fingerNumber', { v0: step.fingering })
   if (instrument === 'guitar') return step.harmony ?? ''
-  if (breath && (instrument === 'voice' || instrument === 'harmonica')) return '换气'
+  if (breath && (instrument === 'voice' || instrument === 'harmonica'))
+    return tr('scorePractice.breathe')
   return ''
 }
 
@@ -93,27 +112,41 @@ export function noteGuide(
 ) {
   if (instrument === 'harmonica') {
     if (reed === undefined || step.midi === null) return ''
-    return reed ? reedText(reed) : '超出口琴音域'
+    return reed ? reedText(reed) : tr('miniHarmonica.outsideHarmonicaRange')
   }
   const mark = scoreMark(step, instrument)
-  const printed = mark ? '谱面 ' + mark + ' · ' : ''
-  if (step.midi === null) return printed + '休止'
+  const printed = mark ? tr('compositionActions.written') + mark + ' · ' : ''
+  if (step.midi === null) return printed + tr('common.rest')
   switch (instrument) {
     case 'voice': {
       const v = singingGuide(step.midi, shift, freeOctave)!
-      return v.syllable + ' · 实唱 ' + v.target + (freeOctave ? '（自由八度）' : '')
+      return (
+        v.syllable + tr('scoreGuide.sing') + v.target + (freeOctave ? tr('scoreGuide.anyOctave') : '')
+      )
     }
     case 'piano': {
       const key = pianoKey(step.midi)
       return (
         printed +
-        (key ? '第 ' + key.number + ' 键 · ' + (key.black ? '黑键' : '白键') : '超出 88 键音域')
+        (key
+          ? tr('scoreGuide.keyGuide', {
+              v0: key.number,
+              v1: key.black ? tr('scoreGuide.blackKey') : tr('scoreGuide.whiteKey'),
+            })
+          : tr('scoreGuide.outsideThe88KeyRange'))
       )
     }
     case 'guitar': {
       const f = fretFor(step.midi)
-      if (!f) return printed + '超出标准调弦 0–20 品'
-      return printed + (mark ? '推荐 ' : '') + f.string + ' 弦 · ' + (f.fret ? f.fret + ' 品' : '空弦')
+      if (!f) return printed + tr('scoreGuide.outsideFrets020InStandard')
+      return (
+        printed +
+        (mark ? tr('scoreGuide.suggested') : '') +
+        tr('scoreGuide.stringGuide', {
+          v0: f.string,
+          v1: f.fret ? tr('scoreGuide.fretNumber', { v0: f.fret }) : tr('compositionGuitar.openString'),
+        })
+      )
     }
   }
 }

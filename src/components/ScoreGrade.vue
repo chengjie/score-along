@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { stages } from '../learning/repertoire'
+import { categoryLabel, stages } from '../learning/repertoire'
 import { scoreGrade, type LibraryEntry } from '../learning/scoreLibrary'
 
 const props = defineProps<{ entry: LibraryEntry }>()
 const grade = computed(() => scoreGrade(props.entry))
-const label = computed(() => grade.value || props.entry.sheet.category || '未分类')
+const label = computed(() => categoryLabel(grade.value || props.entry.sheet.category || '未分类'))
 const level = computed(() => stages.indexOf(grade.value ?? ''))
 </script>
 

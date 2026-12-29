@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref } from 'vue'
 import { FileUp } from '@lucide/vue'
 
@@ -11,7 +12,7 @@ function choose(event: Event) {
   const files = input.value?.files
   chosen.value = files?.length
     ? files.length > 1
-      ? '已选 ' + files.length + ' 个文件'
+      ? tr('earTraining.selected') + files.length + tr('filePicker.files')
       : files[0].name
     : ''
   emit('change', event)

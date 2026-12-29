@@ -15,7 +15,7 @@ vi.mock('../src/detector', () => ({ createDetector: () => detect }))
 vi.mock('../src/capture/library', () => ({ personal: vi.fn() }))
 vi.mock('../src/tonePreference', async () => {
   const { ref } = await import('vue')
-  return { level: ref('normal'), playbackInfo: ref(''), toneChoice: ref('auto') }
+  return { level: ref('normal'), playbackSource: ref(''), toneChoice: ref('auto') }
 })
 
 let scope: ReturnType<typeof effectScope>

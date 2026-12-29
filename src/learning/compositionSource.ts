@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import {
   checkMelody,
   compositionDrafts,
@@ -9,6 +10,7 @@ import { draftRevision, stepIds } from './compositionMapping'
 import { cutsGroup } from './compositionPhrases'
 import { draftWidth, flatten, layout } from './editor'
 import { keyFor } from './notation'
+import { scoreTitle } from './repertoire'
 import type { Step } from './score'
 import type { Sheet } from './scoreFiles'
 import { normalizeSheet } from './scoreRegister'
@@ -32,7 +34,8 @@ function copyParts(sheet: Sheet) {
 function wholeBars(steps: Step[], range: ScoreSpan) {
   const first = barAt(steps, range.left)
   const last = barAt(steps, range.right)
-  if (!first || !last || range.left > range.right) throw Error('找不到选段，请回到原谱重新选择。')
+  if (!first || !last || range.left > range.right)
+    throw Error(tr('compositionSource.selectionMissingSelectItAgainIn'))
   let { left } = first
   let { right } = last
   while (cutsGroup(steps, left)) left = barAt(steps, left - 1)!.left
@@ -41,11 +44,20 @@ function wholeBars(steps: Step[], range: ScoreSpan) {
 }
 
 function problem(step: Step, reason: string): never {
-  throw Error('第 ' + step.bar + ' 小节' + reason + '，无法原样复制。')
+  throw Error(tr('recorder.bar', { v0: step.bar }) + reason + tr('compositionSource.canTCopyAsWritten'))
+}
+
+// Only display translated titles for linked, unrenamed catalog entries.
+export function compositionTitle(draft: Composition) {
+  return scoreTitle({ id: draft.sheetId ?? draft.preview?.id ?? draft.id, name: draft.name })
 }
 
 function describeCopy(draft: Composition, sheet: Sheet, selection?: ScoreSpan) {
-  draft.name = sheet.name.replace(/\.(musicxml|mxl|xml|midi?)$/i, '').slice(0, 85) + ' · 改编'
+  const suffix = tr('compositionSource.arrangement').slice(0, 90)
+  draft.name =
+    scoreTitle(sheet)
+      .replace(/\.(musicxml|mxl|xml|midi?)$/i, '')
+      .slice(0, 90 - suffix.length) + suffix
   draft.category = '改编'
   if (!selection && sheet.introduction) draft.introduction = sheet.introduction
 }
@@ -61,22 +73,31 @@ export function compositionSource(sheet: Sheet, selection?: ScoreSpan) {
   const fifths = first.fifths ?? 0
   const root = 60 + ((120 + fifths * 7) % 12)
   if (!Number.isInteger(bpm) || bpm < 30 || bpm > 200)
-    throw Error('原速超出创作支持的 30–200 BPM 整数范围。')
+    throw Error(tr('compositionSource.originalTempoMustBeAWhole'))
   if (first.unit !== 1 || ![2, 3, 4, 5, 6].includes(beats))
-    problem(first, '为 ' + beats + '/' + 4 / first.unit + ' 拍')
-  if (keyFor(root) !== fifths) problem(first, '使用了创作暂不支持的调号')
+    problem(
+      first,
+      tr('compositionSource.uses') +
+        tr('describeRhythm.meter', { meter: beats + '/' + 4 / first.unit }),
+    )
+  if (keyFor(root) !== fifths) problem(first, tr('compositionSource.usesAKeySignatureTheEditor'))
   const part = steps.slice(left, right + 1).map((s, i) => {
-    if (s.unit !== 1 || (s.beats ?? 4) !== beats) problem(s, '变拍')
-    if ((s.fifths ?? 0) !== fifths) problem(s, '变调')
+    if (s.unit !== 1 || (s.beats ?? 4) !== beats) problem(s, tr('compositionSource.meterChange'))
+    if ((s.fifths ?? 0) !== fifths) problem(s, tr('compositionSource.keyChange'))
     if (
       !Number.isFinite(s.length) ||
       s.length <= 0 ||
       Math.abs(Math.round(s.length * 960) / 960 - s.length) > 1e-7
     )
-      problem(s, '的时值无法精确记谱')
+      problem(s, tr('compositionSource.hasADurationThatCanT'))
     const next = steps[left + i + 1]
     if (next?.offset === 0 && Math.abs(s.offset + s.length - beats) > 1e-7)
-      problem(s, left + i === barAt(steps, 0)?.right ? '为弱起或不足整小节' : '拍数与拍号不符')
+      problem(
+        s,
+        left + i === barAt(steps, 0)?.right
+          ? tr('compositionSource.isAPickupOrIncompleteBar')
+          : tr('compositionSource.hasABeatCountInconsistentWith'),
+      )
     return {
       ...s,
       start: s.start - first.start,
@@ -105,9 +126,10 @@ export function compositionSource(sheet: Sheet, selection?: ScoreSpan) {
       s.harmony !== n.harmony ||
       s.fingering !== n.fingering
     )
-      problem(s, '的节奏或谱面标记不受支持')
+      problem(s, tr('compositionSource.usesUnsupportedRhythmsOrMarkings'))
   }
-  if (copy.length !== part.length) problem(steps[right], '的音符跨越了不完整小节')
+  if (copy.length !== part.length)
+    problem(steps[right], tr('compositionSource.hasNotesSpanningAnIncompleteBar'))
   const draft = newComposition()
   describeCopy(draft, sheet, selection)
   draft.music = {
