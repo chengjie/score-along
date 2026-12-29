@@ -1,0 +1,57 @@
+name: ScoreAlong website
+on:
+  push:
+    branches: [main, 'release/**']
+    paths:
+      - website/index.html
+      - website/styles.css
+      - website/site.js
+      - website/assets/**
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: score-along-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    # Early publication also requires an explicit branch grant in the github-pages environment.
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-pages]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run check:public
+      - run: node --check website/site.js
+      - name: Collect website files
+        working-directory: website
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          cp -R index.html styles.css site.js assets "$RUNNER_TEMP/site/"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

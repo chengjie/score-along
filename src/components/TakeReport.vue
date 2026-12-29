@@ -147,7 +147,7 @@ async function save() {
     </template>
     <p v-if="prior && report">
       <template v-if="comparable">本次与对比录音相差 {{ report.score - prior.score }} 分。</template>
-      <template v-else>只在速度、覆盖范围相同，演奏音区一致且都能对齐谱面时比较分数。</template>
+      <template v-else>只在速度、覆盖范围相同，目标音高一致且都能对齐谱面时比较分数。</template>
     </p>
   </section>
 </template>

@@ -1,7 +1,8 @@
 import { catalog, edition, stages } from './repertoire'
 import type { Composition } from './composition'
 import type { Sheet } from './scoreFiles'
-import { harmonicaOffset, signature } from './notation'
+import { signature } from './notation'
+import { harmonicaKey, type HarmonicaTuning } from './harmonicaPractice'
 
 export function initialFilters() {
   return { query: '', category: '', instrument: '', low: 0, high: 127, speed: 200 }
@@ -54,7 +55,12 @@ export function meter(s: Pick<Sheet, 'steps'>) {
   return step?.beats && step.unit ? step.beats + '/' + 4 / step.unit : ''
 }
 
-export function filterEntries(entries: LibraryEntry[], f: LibraryFilters, graded: boolean) {
+export function filterEntries(
+  entries: LibraryEntry[],
+  f: LibraryFilters,
+  graded: boolean,
+  tunings?: ReadonlyMap<string, HarmonicaTuning>,
+) {
   if (graded && rangeError(f)) return []
   const term = f.query.trim().toLowerCase()
   return entries.filter(({ sheet: s, work }) => {
@@ -68,7 +74,7 @@ export function filterEntries(entries: LibraryEntry[], f: LibraryFilters, graded
     }
     if (!graded) return true
     if (s.bpm > f.speed) return false
-    const offset = f.instrument === '口琴' ? harmonicaOffset('harmonica', s.tonicOctave) : 0
+    const offset = f.instrument === '口琴' ? harmonicaKey(s, tunings?.get(s.id)).shift : 0
     return (
       (f.low === 0 && f.high === 127) ||
       s.steps.every(

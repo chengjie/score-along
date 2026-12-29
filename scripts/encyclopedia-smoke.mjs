@@ -62,6 +62,16 @@ export async function encyclopediaSmoke(page, click, shot) {
       '<score-partwise><part><measure number="7"><attributes><divisions>2</divisions><key><fifths>-1</fifths></key><time><beats>6</beats><beat-type>8</beat-type></time></attributes><note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>3</duration></note></measure></part></score-partwise>',
     ),
   })
+  // B-flat is degree 4 in F. The atlas must follow the player's key while
+  // preserving the written note and the original time signature.
+  const mode = page.getByLabel('口琴演奏调性', { exact: true })
+  assert.equal(await mode.inputValue(), 'c')
+  await lookupScoreNote()
+  assert.equal(await target.inputValue(), '70')
+  assert.equal(await book.locator('.primary').innerText(), '试听 F5')
+  assert.match(await book.locator('.reed-list').innerText(), /6 孔 · 吸气 · 松开推键/)
+  await click('返回演奏')
+  await mode.selectOption('original')
   await lookupScoreNote()
   assert.equal(await target.inputValue(), '70')
   assert.equal(await tonic.inputValue(), '5')

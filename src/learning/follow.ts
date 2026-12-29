@@ -1,7 +1,7 @@
 import { atBeat, type Step } from './score'
 import type { Item } from './shelf'
 import { pitchDistance, vocalShift, type VocalSettings } from './vocalShift'
-import { performanceName } from './notation'
+import { soundingName } from './notation'
 import { label } from '../music'
 
 // This is a property of the take, not the written score or the detected pitch.
@@ -13,7 +13,7 @@ export function targetShift(pitch: ScoringPitch) {
 export function targetName(step: Step, pitch: ScoringPitch) {
   const shift = targetShift(pitch)
   if (step.midi === null || (!shift && pitch.register !== 'free')) return step.name
-  if (pitch.harmonicaShift) return performanceName(step.name, shift)
+  if (pitch.harmonicaShift) return soundingName(step.midi, step.name, shift, step.fifths)
   return label(step.midi + shift, pitch.register !== 'free')
 }
 

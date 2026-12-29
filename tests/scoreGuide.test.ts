@@ -14,8 +14,8 @@ import {
   readDisplay,
   readInstrument,
   readLyrics,
-  readMiniPiano,
-  storeMiniPiano,
+  readMiniGuides,
+  storeMiniGuide,
   storeDisplay,
   storeInstrument,
 } from '../src/learning/reading'
@@ -39,9 +39,10 @@ function step(midi: number | null): Step {
 
 it('按练习对象恢复独立的谱种和缩放，兼容旧版口琴偏好', () => {
   const old = { zoom: 135, lines: [true, false] }
-  let data = JSON.stringify({ ...old, lines: [true, false, true] })
+  const harmonica = { ...old, lines: [true, false, true] }
+  let data = JSON.stringify(old)
   expect(readInstrument(data)).toBe('harmonica')
-  expect(readDisplay(data, 'harmonica')).toEqual(old)
+  expect(readDisplay(data, 'harmonica')).toEqual(harmonica)
   expect(readDisplay(data, 'guitar')).toEqual({ zoom: 100, lines: [true, false, true] })
   data = storeInstrument(data, 'voice')
   data = storeDisplay(data, 'voice', { zoom: 175, lines: [false, true, false] }, false)
@@ -50,11 +51,11 @@ it('按练习对象恢复独立的谱种和缩放，兼容旧版口琴偏好', (
   expect(readDisplay(data, 'voice')).toEqual({ zoom: 175, lines: [false, true, false] })
   expect(readDisplay(data, 'piano')).toEqual({ zoom: 80, lines: [true, true, false] })
   expect(readLyrics(data)).toBe(false)
-  expect(readDisplay(data, 'harmonica')).toEqual(old)
+  expect(readDisplay(data, 'harmonica')).toEqual(harmonica)
   expect(readDisplay(data)).toEqual(old)
 })
 it('未设置或损坏的显示选项使用乐器默认值', () => {
-  expect(readDisplay(null, 'harmonica').lines).toEqual([false, true])
+  expect(readDisplay(null, 'harmonica').lines).toEqual([false, true, true])
   expect(readDisplay(null, 'voice').lines).toEqual([false, true, true])
   expect(readDisplay(null, 'piano').lines).toEqual([true, false, true])
   expect(readInstrument('{"instrument":"__proto__"}')).toBe('harmonica')
@@ -66,19 +67,25 @@ it('未设置或损坏的显示选项使用乐器默认值', () => {
   ])
   expect(readLyrics(null)).toBe(true)
 })
-it('记住迷你键盘开关，和琴键号、缩放、其他乐器分别保存', () => {
-  expect(readMiniPiano(null)).toBe(true)
-  expect(readMiniPiano('{')).toBe(true)
+it('兼容旧钢琴键盘开关，三种迷你乐器独立于谱层和缩放保存', () => {
+  const defaults = { piano: true, guitar: true, harmonica: true }
+  expect(readMiniGuides(null)).toEqual(defaults)
+  expect(readMiniGuides('{')).toEqual(defaults)
   const display = { zoom: 120, lines: [false, false, true] }
-  let data = storeMiniPiano(null, false)
+  let data = JSON.stringify({ piano: { keyboard: false } })
+  expect(readMiniGuides(data)).toEqual({ ...defaults, piano: false })
+  data = storeMiniGuide(data, 'harmonica', false)
+  data = storeDisplay(data, 'harmonica', display, true)
   data = storeDisplay(data, 'piano', display, true)
   data = storeInstrument(data, 'guitar')
+  expect(readMiniGuides(data)).toEqual({ piano: false, guitar: true, harmonica: false })
+  data = storeMiniGuide(data, 'guitar', false)
   data = storeDisplay(data, 'guitar', { zoom: 80, lines: [true, true, false] }, true)
-  expect(readMiniPiano(data)).toBe(false)
-  data = storeMiniPiano(data, true)
-  expect(readMiniPiano(data)).toBe(true)
+  data = storeMiniGuide(data, 'piano', true)
+  expect(readMiniGuides(data)).toEqual({ piano: true, guitar: false, harmonica: false })
   expect(readInstrument(data)).toBe('guitar')
   expect(readDisplay(data, 'piano')).toEqual(display)
+  expect(readDisplay(data, 'harmonica')).toEqual(display)
   expect(readDisplay(data, 'guitar').zoom).toBe(80)
 })
 it('从 A0 起按白键等宽排满，黑键位于两白键之间，中央 C 是第 40 键', () => {
@@ -130,28 +137,39 @@ it('视唱保留原谱并提示实际目标，包含低八度、移调与自由�
   expect(singingGuide(69, 3, true)).toEqual({ syllable: 'Do', target: 'C' })
   expect(source.midi).toBe(69)
 })
-it('口琴练谱不提示孔位，旧版只显示孔谱时保留缩放并回退到简谱', () => {
-  for (const midi of [null, 48, 60, 61, 72, 96, 98]) expect(noteGuide(step(midi), 'harmonica')).toBe('')
+it('口琴谱只在启用时提示实奏孔位，区分推键、休止与越界', () => {
+  expect(noteGuide(step(60), 'harmonica')).toBe('')
+  expect(noteGuide(step(null), 'harmonica', 0, false, null)).toBe('')
+  expect(noteGuide(step(86), 'harmonica', 0, false, null)).toBe('超出口琴音域')
+  expect(noteGuide(step(86), 'harmonica', 0, false, fingerings(98, true)[0])).toBe(
+    '12 孔 · 吸气 · 按下推键',
+  )
+})
+it('口琴旧偏好补入口琴谱开关，保留缩放、单层显示和主动关闭的选择', () => {
   for (const [before, after] of [
     [
       [false, false, true],
-      [false, true],
+      [false, false, true],
     ],
     [
-      [true, true, true],
       [true, true],
+      [true, true, true],
     ],
     [
-      [false, true, true],
       [false, true],
+      [false, true, true],
     ],
     [
       [true, false, false],
-      [true, false],
+      [true, false, false],
     ],
     [
       [false, false],
-      [false, true],
+      [false, true, true],
+    ],
+    [
+      [false, false, false],
+      [false, true, true],
     ],
   ]) {
     const voice = { zoom: 110, lines: [true, true, true], lyrics: false }
@@ -210,6 +228,10 @@ it('按实际可用簧片校验整首主旋律，优先八度，不改变音高�
   expect(fit([55, 90])).toBe(5)
   expect(fit([47, 61])).toBe(24)
   expect(fit([35])).toBeUndefined()
+  // The recommendation is a delta from the current transposition. The
+  // resulting custom value must remain in [-24, 24].
+  expect(playableShift([step(32)], (midi) => midi >= 60, -24)).toBe(36)
+  expect(playableShift([step(59)], (midi) => midi >= 60, 24)).toBeUndefined()
   // A pair of endpoints may both fit while an intermediate pitch is unavailable.
   const notes = [60, 62, 64].map(step)
   expect(playableShift(notes, (midi) => midi >= 60 && midi <= 65 && midi !== 62)).toBe(1)

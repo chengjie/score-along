@@ -82,6 +82,18 @@ it('锁定优先于惯用，惯用优先于更短的换孔路径，无可靠设�
   expect(keys(suggested(input(74, 72, 74), false))[1]).toBe('5-0-0')
 })
 
+it('C 调演奏中音 1 固定五孔吹，切回原调保留原来的同音选择', () => {
+  const steps = input(71, 72, 72, 71, 84)
+  const locks = { 1: '4-1-1', 4: '9-0-0' }
+  const habits = { 72: '4-0-0' }
+  for (const topD of [false, true]) {
+    const fixed = keys(suggested(steps, topD, locks, habits, true))
+    expect(fixed.slice(1, 3)).toEqual(['5-0-0', '5-0-0'])
+    expect(fixed[4]).toBe('9-0-0')
+    expect(keys(suggested(steps, topD, locks, habits))[1]).toBe('4-1-1')
+  }
+})
+
 it('切换末孔不采纳旧配置中已换音的指法，休止与超音域阻断同音指法传递', () => {
   const locks = { 0: '12-1-1', 1: '12-1-1' }
   expect(keys(suggested(input(96, 98), false, locks))).toEqual(['12-1-1', null])

@@ -49,6 +49,22 @@ it('口琴录音只对原关联谱使用保存的音区，旧录音复评仍按�
   expect(score.steps[0]).toMatchObject({ midi: 57, name: 'A3' })
 })
 
+it('移调后的口琴录音按本次实奏音高复评，报告按实际半音数标注', () => {
+  const tape = { ...recording(1.05, [0, 1]), sheet: 's' }
+  for (const [harmonicaShift, description] of [
+    [2, '比谱面高 2 个半音'],
+    [-3, '比谱面低 3 个半音'],
+    [12, '比谱面高八度'],
+  ] as const) {
+    const shifted = { ...tape, harmonicaShift }
+    const score = sheet(makeSteps([[69 - harmonicaShift, 1]]))
+    expect(recordingSteps(shifted, score)[0]).toMatchObject({ midi: 69, name: 'A4' })
+    const result = review(shifted, score, 440, 25)
+    expect(result.score).toBe(100)
+    expect(result.text).toContain(description)
+  }
+})
+
 it('高速十六分音符保存为 22050 Hz 录音后仍逐音评估，包括同音重奏', () => {
   const melody = [60, 62, 64, 65, 67, 67, 71, 72]
   const bpm = 180

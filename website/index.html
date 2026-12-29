@@ -1,0 +1,712 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-type="software"
+  data-buttons="pill"
+  data-radius="round"
+  data-ground="sky"
+  data-theme="dark"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta name="theme-color" content="#080b12" />
+    <title>循谱 ScoreAlong · Mac 上的离线练谱与练耳工具</title>
+    <meta
+      name="description"
+      content="在 Mac 上对照五线谱和简谱，跟着《欢乐颂》演示选段、降速和循环。预览循谱 1.0.5 的练耳功能，试着听高低、听唱名、辨音程。"
+    />
+    <meta property="og:title" content="循谱 ScoreAlong · 跟着曲谱，练好每一句。" />
+    <meta
+      property="og:description"
+      content="跟着《欢乐颂》逐句慢练，看看循谱 1.0.5 怎样帮你听辨唱名、对比错题。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://chengjie.github.io/score-along/assets/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/icon.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      document.documentElement.classList.add('m-enter')
+    </script>
+    <script src="site.js" defer></script>
+    <noscript>
+      <style>
+        .nav__actions,
+        .player,
+        .enlarge,
+        #start,
+        .choices,
+        .expand {
+          display: none;
+        }
+        .chapters button span span,
+        [role='tabpanel'][hidden] {
+          display: block !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <!-- ScoreAlong · split hero / sky / blue-black-cornflower / system type / centred nav / pill / close-type / footer-dark -->
+    <header class="nav nav--centre">
+      <div class="wrap nav__bar">
+        <a class="skip-link" href="#top" data-en="Skip to content">跳到正文</a>
+        <a class="brand" href="#top"
+          ><img src="assets/icon.png" width="44" height="44" alt="" />ScoreAlong<span>循谱</span></a
+        >
+        <nav id="menu" class="nav__links" aria-label="主导航" data-label="Navigation">
+          <a href="#top" aria-current="location" data-en="Overview">概览</a>
+          <a href="#guide" data-en="Walkthrough">上手教程</a>
+          <a href="#instruments" data-en="Instruments">乐器与人声</a>
+          <a href="#ear-training" data-en="Ear training">练耳</a>
+          <a href="#faq" data-en="FAQ">常见问题</a>
+          <a
+            data-dmg
+            href="https://github.com/chengjie/score-along/releases"
+            class="menu-get"
+            data-en="Get the app"
+            >获取循谱</a
+          >
+        </nav>
+        <div class="nav__actions">
+          <button id="language" class="icon-btn" aria-label="Switch to English" title="English">
+            <svg aria-hidden="true"><use href="#globe" /></svg><span>EN</span>
+          </button>
+          <button id="theme" class="icon-btn" aria-label="切换到浅色" aria-pressed="false">
+            <svg aria-hidden="true"><use href="#sun" /></svg>
+          </button>
+          <a class="btn nav-get" data-dmg href="https://github.com/chengjie/score-along/releases"
+            ><span data-en="Get the app">获取循谱</span
+            ><svg aria-hidden="true"><use href="#down" /></svg
+          ></a>
+          <button
+            class="icon-btn nav__toggle"
+            aria-expanded="false"
+            aria-controls="menu"
+            aria-label="导航菜单"
+            data-label="Navigation menu"
+          >
+            <svg aria-hidden="true"><use href="#bars" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" tabindex="-1">
+      <section class="hero hero--split" data-enter aria-labelledby="headline">
+        <canvas id="strings" class="layer" aria-hidden="true"></canvas>
+        <div class="wrap">
+          <div class="hero-text grid">
+            <div class="hero__text">
+              <h1 id="headline">
+                <small class="hero__kicker" data-en="Offline music practice for Mac"
+                  ><svg aria-hidden="true"><use href="#wave" /></svg>Mac 上的离线练谱工具</small
+                >
+                <span data-en="Follow the score.">跟着曲谱，</span
+                ><span data-en="Master each phrase.">练好每一句。</span>
+              </h1>
+              <p class="hero__lead">
+                <span data-en="Read staff and numbered notation side by side. "
+                  >对照五线谱和简谱，选中难句，放慢循环。</span
+                ><span data-en="Loop a tricky bar, slow it down and listen back to each note."
+                  >练完逐音回听，找到音准和节奏的偏差。</span
+                >
+              </p>
+              <div class="btn-row">
+                <a class="btn btn--primary" href="#guide" id="watch"
+                  ><svg aria-hidden="true"><use href="#play" /></svg
+                  ><span data-en="Watch demo">观看演示</span></a
+                >
+                <div class="repo-actions" role="group" aria-label="GitHub">
+                  <a
+                    class="repo-star"
+                    href="https://github.com/chengjie/score-along"
+                    aria-label="前往 GitHub 给循谱加 Star"
+                    data-label="Star ScoreAlong on GitHub"
+                    aria-describedby="star-count"
+                  >
+                    <svg aria-hidden="true"><use href="#repo" /></svg>Star
+                    <span id="star-count" data-count="stargazers_count"></span>
+                  </a>
+                  <a
+                    class="repo-fork"
+                    href="https://github.com/chengjie/score-along/fork"
+                    aria-label="在 GitHub 上 Fork 循谱"
+                    data-label="Fork ScoreAlong on GitHub"
+                    aria-describedby="fork-count"
+                  >
+                    <svg aria-hidden="true"><use href="#fork" /></svg>Fork
+                    <span id="fork-count" data-count="forks_count"></span>
+                  </a>
+                </div>
+              </div>
+              <p class="compat" data-en="macOS 13+ · Apple Silicon · Open source">
+                <svg aria-hidden="true"><use href="#laptop" /></svg>macOS 13+ · Apple Silicon · 免费开源
+              </p>
+            </div>
+            <div class="showcase hero__window" data-visual data-enter-media>
+              <div class="app-frame">
+                <div class="mac-bar">
+                  <i aria-hidden="true"></i>ScoreAlong
+                  <button
+                    class="icon-btn enlarge"
+                    data-expand="performance"
+                    aria-label="放大乐谱演示"
+                    data-label="Enlarge the score"
+                  >
+                    <svg aria-hidden="true"><use href="#expand" /></svg>
+                  </button>
+                </div>
+                <video
+                  id="performance"
+                  src="assets/ode.mp4"
+                  playsinline
+                  preload="none"
+                  poster="assets/reader.webp"
+                  width="1756"
+                  height="1116"
+                  aria-label="贝多芬《欢乐颂》前四小节的钢琴跟谱示范"
+                  data-label="Piano demonstration of the first four bars of Beethoven’s Ode to Joy"
+                ></video>
+              </div>
+              <div class="player">
+                <button id="listen" class="round" aria-label="试听欢乐颂">
+                  <svg aria-hidden="true"><use href="#play" /></svg>
+                </button>
+                <label class="track" for="position">
+                  <strong data-en="Ode to Joy">欢乐颂 · 主题</strong>
+                  <span data-en="Beethoven · Piano">贝多芬 · 钢琴</span>
+                </label>
+                <div class="timeline">
+                  <div class="waveform" aria-hidden="true"></div>
+                  <input
+                    id="position"
+                    type="range"
+                    aria-label="试听进度"
+                    data-label="Music playback position"
+                    min="0"
+                    max="10"
+                    value="0"
+                    step=".01"
+                  />
+                </div>
+                <time id="time" datetime="PT10S">0:10</time>
+              </div>
+              <p class="media-error" hidden>
+                <a class="link" href="assets/ode.mp4" data-en="Open the piano clip">打开钢琴示范视频</a>
+              </p>
+            </div>
+            <a
+              href="#guide"
+              class="hero-next"
+              aria-label="前往上手教程"
+              data-label="Go to the walkthrough"
+              ><svg aria-hidden="true"><use href="#chevron" /></svg
+            ></a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="guide" aria-labelledby="guide-title">
+        <div class="wrap">
+          <h2 id="guide-title" data-en="Play the first two bars of Ode to Joy">
+            跟着《欢乐颂》练两小节
+          </h2>
+          <p
+            class="intro"
+            data-en="Jump to any step in the silent walkthrough. The app and its controls are in Chinese."
+          >
+            点击步骤跳转，观看 33 秒静音演示。
+          </p>
+          <div class="tour grid">
+            <div class="movie">
+              <video
+                id="lesson"
+                src="assets/walkthrough.mp4"
+                poster="assets/walkthrough-poster.jpg"
+                width="1920"
+                height="1280"
+                controls
+                playsinline
+                muted
+                preload="none"
+                aria-label="循谱上手教程，从选曲到循环跟练"
+                data-label="Choosing a piece, selecting bars and practising on repeat"
+              ></video>
+              <button
+                id="start"
+                class="round"
+                aria-label="播放上手教程"
+                data-label="Play the walkthrough"
+              >
+                <svg aria-hidden="true"><use href="#play" /></svg>
+              </button>
+              <a
+                class="media-error link"
+                hidden
+                href="assets/walkthrough.mp4"
+                data-en="Open the walkthrough"
+                >打开教学视频</a
+              >
+            </div>
+            <ol class="chapters">
+              <li>
+                <button data-seek="0" aria-current="step">
+                  <span class="num">01</span
+                  ><span
+                    ><strong data-en="Open the score">打开曲谱</strong
+                    ><span data-en="Press ⌘1 and open 欢乐颂 · 主题. Select 钢琴单音."
+                      >按 ⌘1 进入「我的曲谱」，打开「欢乐颂 · 主题」，选择「钢琴单音」。</span
+                    ></span
+                  >
+                </button>
+              </li>
+              <li>
+                <button data-seek="2.45">
+                  <span class="num">02</span
+                  ><span
+                    ><strong data-en="Select a phrase">选中前两小节</strong
+                    ><span
+                      data-en="Drag from the first note to the end of bar two. Double-click any note to select just its bar."
+                      >从第一个音拖到第二小节末尾。只想练一小节时，双击其中任意音符即可。</span
+                    ></span
+                  >
+                </button>
+              </li>
+              <li>
+                <button data-seek="6.05">
+                  <span class="num">03</span
+                  ><span
+                    ><strong data-en="Slow down to 72 BPM">降速到 72 BPM</strong
+                    ><span data-en="Click 96 BPM and choose 75% 慢练."
+                      >点底栏「96 BPM」，选「75% 慢练」。</span
+                    ></span
+                  >
+                </button>
+              </li>
+              <li>
+                <button data-seek="9.75">
+                  <span class="num">04</span
+                  ><span
+                    ><strong data-en="Repeat twice">设置循环两遍</strong
+                    ><span data-en="Open the menu beside 循环 and choose two repetitions."
+                      >打开「循环」，点旁边的箭头，将遍数设为两遍。</span
+                    ></span
+                  >
+                </button>
+              </li>
+              <li>
+                <button data-seek="12.88">
+                  <span class="num">05</span
+                  ><span
+                    ><strong data-en="Count in and play">听四拍预备，再跟奏</strong
+                    ><span data-en="Turn on 示范音 and click 开始练习. Count four beats, then play."
+                      >打开「示范音」，点「开始练习」。数完四拍再弹第一个音。</span
+                    ></span
+                  >
+                </button>
+              </li>
+              <li>
+                <button data-seek="20.18">
+                  <span class="num">06</span
+                  ><span
+                    ><strong data-en="Follow the highlighted keys">对照谱面和琴键</strong
+                    ><span
+                      data-en="Watch the notes and keys light up together. The second pass takes you back to bar one."
+                      >看五线谱、简谱和琴键同步亮起。第二遍会自动回到第一小节。</span
+                    ></span
+                  >
+                </button>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="instruments" aria-labelledby="instruments-title">
+        <div class="wrap">
+          <h2 id="instruments-title" data-en="One score, four ways to practise">
+            同一份曲谱，四种练法
+          </h2>
+          <p
+            class="intro"
+            data-en="Switch the instrument at the top of the score. See how each view guides you through bar two."
+          >
+            在演奏页顶栏切换练习对象。试着换一换，看看第二小节的最后一个音怎么弹、怎么唱。
+          </p>
+          <div class="tour grid">
+            <div class="instruments">
+              <div class="choices" role="tablist" aria-label="练习对象" data-label="Instrument">
+                <button id="tab-piano" role="tab" aria-selected="true" aria-controls="part-piano">
+                  <svg aria-hidden="true"><use href="#keys" /></svg><span data-en="Piano">钢琴</span>
+                </button>
+                <button
+                  id="tab-guitar"
+                  role="tab"
+                  tabindex="-1"
+                  aria-selected="false"
+                  aria-controls="part-guitar"
+                >
+                  <svg aria-hidden="true"><use href="#guitar" /></svg><span data-en="Guitar">吉他</span>
+                </button>
+                <button
+                  id="tab-harmonica"
+                  role="tab"
+                  tabindex="-1"
+                  aria-selected="false"
+                  aria-controls="part-harmonica"
+                >
+                  <svg aria-hidden="true"><use href="#harp" /></svg
+                  ><span data-en="Harmonica">口琴</span>
+                </button>
+                <button
+                  id="tab-voice"
+                  role="tab"
+                  tabindex="-1"
+                  aria-selected="false"
+                  aria-controls="part-voice"
+                >
+                  <svg aria-hidden="true"><use href="#mic" /></svg><span data-en="Voice">人声</span>
+                </button>
+              </div>
+              <div id="part-piano" role="tabpanel" aria-labelledby="tab-piano">
+                <h3 data-en="Find E5 on the piano">在键盘上找到 E5</h3>
+                <p
+                  data-en="Select 钢琴单音 and enable 迷你键盘. The 88-key strip lights up the 56th key, a white key. Enable 钢琴键位 to add note names and key numbers below the score."
+                >
+                  选「钢琴单音」，打开「迷你键盘」。88 键里高亮的是第 56
+                  键，一枚白键。勾选「钢琴键位」，谱面下方还会显示音名和键号。
+                </p>
+              </div>
+              <div id="part-guitar" role="tabpanel" aria-labelledby="tab-guitar" hidden>
+                <h3 data-en="Play the first string at fret 12">按下一弦第 12 品</h3>
+                <p
+                  data-en="Select 吉他单音 and enable 六线谱 and 迷你指板. The top line is the first string. The number 12 points to the same fret on the strip below."
+                >
+                  选「吉他单音」，勾选「六线谱」和「迷你指板」。六线谱最上方是一弦，数字 12
+                  是品位。对照下方指板上亮起的位置落指。
+                </p>
+              </div>
+              <div id="part-harmonica" role="tabpanel" aria-labelledby="tab-harmonica" hidden>
+                <h3 data-en="Draw on hole nine">在第 9 孔吸气</h3>
+                <p
+                  data-en="Choose 口琴 and C 调演奏 for a 12-hole chromatic harmonica. In this setting, draw on hole 9 with the slide out. The marker shows the target fingering."
+                >
+                  选 12 孔半音阶口琴，保持「C 调演奏」。看口琴谱上的孔号和吹吸提示，这里要松开推键，在第
+                  9 孔吸气。迷你口琴会标出目标孔位。
+                </p>
+              </div>
+              <div id="part-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
+                <h3 data-en="Sing Mi with the melody">跟着唱名唱出 Mi</h3>
+                <p
+                  data-en="Select 人声 and enable 唱名. This note is 2 in the numbered score and E5 in pitch. To practise the song with lyrics or change key, open the microphone icon in the top bar."
+                >
+                  选「人声」，勾选「唱名」。这里的简谱数字是 2，实际音高是 E5，对应固定唱名
+                  Mi。点顶栏麦克风图标进入练唱，还能移调或跟着歌词唱。
+                </p>
+              </div>
+              <a
+                class="link guide-link"
+                href="https://github.com/chengjie/score-along/blob/main/docs/guide.md"
+                ><span data-en="Read the full guide (中文)">查看完整使用指南</span
+                ><svg aria-hidden="true"><use href="#external" /></svg
+              ></a>
+            </div>
+            <button
+              class="screen"
+              data-expand="instrument"
+              aria-label="放大查看练习界面"
+              data-label="Enlarge the instrument view"
+            >
+              <img
+                id="instrument"
+                src="assets/piano.webp"
+                width="1802"
+                height="1139"
+                loading="lazy"
+                alt="钢琴单音练习的五线谱、简谱和迷你键盘"
+              />
+              <span class="expand"
+                ><svg aria-hidden="true"><use href="#expand" /></svg
+              ></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="ear-training" aria-labelledby="ear-title">
+        <div class="wrap">
+          <h2 id="ear-title" data-en="Ear training with Do, Mi and Sol">练耳，从 1、3、5 开始</h2>
+          <p class="intro">
+            <strong data-en="1.0.5 preview">1.0.5 功能预览</strong>
+            <span
+              data-en="Press ⌘7 to open 音乐工具 → 练耳. Pick piano or harmonica. No score or microphone needed."
+              >按 ⌘7 打开「音乐工具 → 练耳」。选钢琴或口琴音色，无需曲谱和麦克风。</span
+            >
+          </p>
+          <div class="tour grid">
+            <div class="ear-modes">
+              <h3 data-en="Compare pitches">听高低</h3>
+              <p
+                data-en="Is the second note higher, lower or the same? Start four semitones apart and work down to one."
+              >
+                听两个音，判断第二个音更高、更低，还是一样高。从相差四个半音练到只差一个半音。
+              </p>
+              <h3 data-en="Name the note">听唱名</h3>
+              <p
+                data-en="Listen to Do, then identify the next note. Picked Sol instead of Mi? Click 对比听 to hear Do–Sol, then Do–Mi."
+              >
+                先听主音 1，再选第二个音。把 3（Mi）听成了 5（Sol）？点「对比听」，先听 1 到 5，再听 1
+                到 3。
+              </p>
+              <h3 data-en="Identify the interval">辨音程</h3>
+              <p
+                data-en="Start with minor thirds, major thirds and perfect fifths. Practise ascending and descending intervals separately."
+              >
+                两个音隔了多远？先分清小三度、大三度和纯五度，再分别练习上行和下行。
+              </p>
+            </div>
+            <button
+              class="screen"
+              data-expand="ear-example"
+              aria-label="放大查看听唱名错题"
+              data-label="Enlarge the ear training example"
+            >
+              <img
+                id="ear-example"
+                src="assets/ear-training.png"
+                width="1802"
+                height="1139"
+                loading="lazy"
+                alt="听唱名错题，键盘上标出正确的 3（Mi）和误选的 5（Sol）"
+                data-alt="The keyboard marks Mi (3) as correct and Sol (5) as the mistaken choice"
+              />
+              <span class="expand"
+                ><svg aria-hidden="true"><use href="#expand" /></svg
+              ></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq" aria-labelledby="faq-title">
+        <div class="wrap">
+          <h2 id="faq-title" data-en="Practice questions">练习常见问题</h2>
+          <div class="faq-list">
+            <details open>
+              <summary data-en="How do I check my pitch and timing?">怎么知道哪个音没弹准？</summary>
+              <p
+                data-en="In 跟谱练习, enable 评分 and click 开始评分 to allow microphone access. Click the result for pitch, onset and duration. Use headphones and play one note at a time. Chords and speaker bleed can affect the result."
+              >
+                顶栏选「跟谱练习」，底栏打开「评分」，点「开始评分」授权麦克风。练完点分数，打开「演奏点评」，逐音核对音准、起音和时值。建议戴耳机，先练单声部，和弦和外放伴奏会影响判断。
+              </p>
+            </details>
+            <details>
+              <summary data-en="Can I listen back to one note?">能只听刚才弹错的那个音吗？</summary>
+              <p
+                data-en="Turn on 录音 as well as 评分 before you start. After the take, click a notehead or number to hear that note. Choose 保存到录音库 to keep the take. Saving a score alone does not save the recording."
+              >
+                开始评分前另行打开「录音」。结束后，点谱上的音符或简谱数字就能听这一音。要保留整段原声，再点「保存到录音库」。单独保存评分不会保存录音。
+              </p>
+            </details>
+            <details>
+              <summary data-en="How do I resume a phrase and compare takes?">
+                下次怎么接着练、比较两遍的变化？
+              </summary>
+              <p
+                data-en="Use 存书签 to keep the passage. To compare takes, save each result with 保存本次评分. Repeat with the same settings, then open 工具 → 回顾 to see changes note by note and revisit trouble spots."
+              >
+                选段后点「存书签」，下次从「我的曲谱」继续慢练。在点评中点「保存本次评分」，用相同条件再练并保存一次。打开「工具
+                → 回顾」，就能逐音比较两次表现，点反复出错的位置回到谱面。
+              </p>
+            </details>
+            <details>
+              <summary data-en="How does ear training pick my next questions?">
+                练耳题是怎么出的？总听混的两个音怎么练？
+              </summary>
+              <p
+                data-en="Free practice gives you five questions from your chosen range. Each daily set has ten. The mix starts out balanced, then shifts towards notes and intervals you often miss. Only your first answers to the last 100 questions for that exercise, level and range count."
+              >
+                「自由练习」按你选的范围出 5 题。「每日练耳」每轮 10
+                题，刚开始均衡出题，之后多练容易出错的音和音程。循谱只参考当前题型、级别和范围内最近 100
+                道题的首次作答。
+              </p>
+              <p
+                data-en="Your answers stay on your Mac. Open 历史统计 to see how many days you’ve practised and how many questions you’ve answered. Use 薄弱专项 to practise a pair you often mix up."
+              >
+                答题记录保存在本机。打开「历史统计」查看练习天数和题量，或在「薄弱专项」挑一对常听混的音加练。
+              </p>
+            </details>
+            <details>
+              <summary data-en="Can I import sheet music, photos or a PDF?">
+                能导入自己的谱子、照片或 PDF 吗？
+              </summary>
+              <p
+                data-en="Under 我的曲谱 → 导入曲谱, open MusicXML, MXL or MIDI files. For a clear scan of a single printed staff, review the detected notes before saving. Type or paste numbered notation. Photos of numbered scores are not supported."
+              >
+                在「我的曲谱 → 导入曲谱」打开 MusicXML、MXL 或 MIDI。清晰的单声部印刷五线谱图片和扫描
+                PDF 可以先识别、逐音校对，再入库。数字简谱可以输入或粘贴，暂不支持识别简谱照片。
+              </p>
+            </details>
+            <details>
+              <summary data-en="Can I write or edit music?">可以自己写谱、改谱吗？</summary>
+              <p
+                data-en="Choose 新建曲谱 in the library, pick a duration, then play notes on the virtual piano, guitar or harmonica. To fix a note in an existing piece, click the pencil on the practice screen."
+              >
+                在「我的曲谱」点「新建曲谱」，选好时值，用虚拟钢琴、吉他或口琴逐音写入。练习时想改几个音，可以直接点演奏页顶栏的铅笔，在当前小节修改。
+              </p>
+            </details>
+            <details>
+              <summary data-en="Does the app need an account or internet access?">
+                需要登录吗？曲谱和录音存在哪里？
+              </summary>
+              <p
+                data-en="No account is required. Scores, saved recordings and practice history stay on your Mac. Once installed, you can practise offline. Use Preferences to export a backup before switching Macs."
+              >
+                无需账号。曲谱、保存的录音和练习记录都留在 Mac
+                上。安装后可以离线练习。换电脑前，可在「偏好设置」里导出完整备份。
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="closing footer--dark" id="get">
+      <div class="wrap">
+        <div class="get-app">
+          <div>
+            <h2 data-en="ScoreAlong for Mac" data-moment="liquid-type">下载 Mac 版循谱</h2>
+            <p
+              data-en="Free and open source. Requires Apple silicon and macOS 13 or later. The app is in Simplified Chinese."
+            >
+              免费开源。适用于搭载 Apple 芯片、运行 macOS 13 或更高版本的 Mac。
+            </p>
+            <a
+              data-dmg
+              href="https://github.com/chengjie/score-along/releases"
+              class="btn btn--primary"
+            >
+              <svg aria-hidden="true"><use href="#download" /></svg>
+              <span data-en="View GitHub Releases">前往 GitHub Releases</span>
+            </a>
+            <p class="notice" role="status"></p>
+          </div>
+          <div class="install">
+            <h3 data-en="How to install">安装循谱</h3>
+            <ol>
+              <li data-en="Open the downloaded .dmg file.">双击打开下载的 .dmg 文件。</li>
+              <li data-en="Drag ScoreAlong into the Applications folder.">
+                将 ScoreAlong 拖入「应用程序」文件夹。
+              </li>
+              <li data-en="Open ScoreAlong from Applications.">在「应用程序」中打开 ScoreAlong。</li>
+            </ol>
+          </div>
+        </div>
+        <div class="credits">
+          <a class="brand" href="#top"
+            ><img loading="lazy" src="assets/icon.png" width="44" height="44" alt="" />ScoreAlong<span
+              >循谱</span
+            ></a
+          >
+          <nav aria-label="项目链接" data-label="Project links">
+            <a
+              href="https://github.com/chengjie/score-along/blob/main/docs/guide.md"
+              data-en="User guide (中文)"
+              >使用指南</a
+            >
+            <a href="https://github.com/chengjie/score-along/issues" data-en="Report an issue"
+              >问题反馈</a
+            >
+            <a href="https://github.com/chengjie/score-along/blob/main/LICENSE" data-en="MIT license"
+              >MIT 许可</a
+            >
+            <a
+              href="https://github.com/chengjie/score-along/blob/main/licenses/SOURCES.md"
+              data-en="Credits"
+              >曲谱与素材来源</a
+            >
+          </nav>
+          <small
+            data-en="Ode to Joy · Beethoven, Symphony No. 9, finale · Teaching excerpt after Schott, 1826"
+            >《欢乐颂》取自贝多芬第九交响曲终乐章，依 Schott 1826 年版整理为教学节选。</small
+          >
+        </div>
+      </div>
+    </footer>
+    <dialog id="viewer" aria-label="全屏预览" data-label="Full screen preview">
+      <button class="icon-btn" aria-label="关闭预览" data-label="Close preview" autofocus>
+        <svg aria-hidden="true"><use href="#close" /></svg>
+      </button>
+    </dialog>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="play" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M5.5 4.6a1.9 1.9 0 0 1 2.87-1.64l12.2 7.4a1.92 1.92 0 0 1 0 3.28l-12.2 7.4A1.9 1.9 0 0 1 5.5 19.4Z"
+        />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11" /></symbol>
+      <symbol id="repo" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 .7a11.55 11.55 0 0 0-3.65 22.51c.58.11.79-.25.79-.55v-2.15c-3.21.7-3.89-1.36-3.89-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.26-1.28-5.26-5.71 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.78 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.77.11 3.06.74.81 1.19 1.84 1.19 3.1 0 4.44-2.7 5.41-5.27 5.7.41.36.78 1.06.78 2.15v3.15c0 .31.21.67.8.56A11.55 11.55 0 0 0 12 .7"
+        />
+      </symbol>
+      <symbol id="fork" viewBox="0 0 24 24">
+        <circle cx="6" cy="5" r="2.5" />
+        <circle cx="18" cy="5" r="2.5" />
+        <circle cx="12" cy="19" r="2.5" />
+        <path d="M6 7.5V9a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.5M12 12v4.5" />
+      </symbol>
+      <symbol id="globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.25" />
+        <ellipse cx="12" cy="12" rx="4" ry="9.25" />
+        <path d="M3 12h18" />
+      </symbol>
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <path d="M21 13A9.5 9.5 0 1 1 11 3a8 8 0 0 0 10 10Z" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7" /></symbol>
+      <symbol id="bars" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></symbol>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="wave" viewBox="0 0 30 24">
+        <path d="M2 10v4m4-8v12m4-15v18m4-13v8m4-11v14m4-11v8m4-6v4" stroke-width="2.3" />
+      </symbol>
+      <symbol id="laptop" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="12" rx="2" />
+        <path d="M2 19h20" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5" /></symbol>
+      <symbol id="keys" viewBox="0 0 24 24">
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="M8.5 4v16m7-16v16m-7-15v8m7-8v8" />
+        <path d="M8.5 5v7m7-7v7" stroke-width="3.5" />
+      </symbol>
+      <symbol id="guitar" viewBox="0 0 24 24">
+        <path d="m11 9 8-7 3 3-8 8c1 4-2 3-3 6-2 6-11 1-9-4 1-3 4-2 5-5 1-2 2-2 4-1Z" />
+        <circle cx="8" cy="16" r="2" />
+      </symbol>
+      <symbol id="harp" viewBox="0 0 24 24">
+        <rect x="2" y="7" width="20" height="10" rx="2" />
+        <path d="M2 11h20M6 11v6m4-6v6m4-6v6m4-6v6" />
+      </symbol>
+      <symbol id="mic" viewBox="0 0 24 24">
+        <rect x="9" y="2" width="6" height="13" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6" />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5" /></symbol>
+    </svg>
+  </body>
+</html>

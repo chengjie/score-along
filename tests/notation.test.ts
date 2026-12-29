@@ -4,6 +4,8 @@ import { suggested } from '../src/learning/scoreFiles'
 import { harp } from '../src/music'
 import { fullRest, writtenLength } from '../src/learning/notation'
 import { pitch, writtenPitch, type Step } from '../src/learning/score'
+import { harmonicaKey } from '../src/learning/harmonicaPractice'
+import { targetName, targets } from '../src/learning/follow'
 import { layout, readNumbers, flatten, isExtensionDash, pdfNumbers } from '../src/learning/editor'
 import { midiParts } from '../src/learning/scoreFiles'
 import {
@@ -99,6 +101,61 @@ test.each([false, true])('普通谱保留原音位，口琴按第 5 孔实奏并
     for (const octave of [4, 5] as const)
       expect(performanceSteps(score, harmonicaOffset(instrument, octave))).toBe(score)
   expect(performanceSteps(actual, harmonicaOffset('harmonica', 5))).toBe(actual)
+})
+
+test('C 调演奏按谱面首调定位中音 1，覆盖全部调号及保留 C5 基准的旧谱', () => {
+  for (const tonicOctave of [4, 5] as const)
+    for (const [i, root] of roots.entries()) {
+      const fifths = i - 7
+      const written = root + (tonicOctave - 4) * 12
+      const sheet = {
+        tonicOctave,
+        steps: [event(null, undefined, fifths), event(written, undefined, fifths)],
+      }
+      const before = structuredClone(sheet)
+      const { shift, sounding } = harmonicaKey(sheet)
+      expect(sounding).toBe('C5')
+      expect(written + shift).toBe(72)
+      expect(numbered(sheet.steps[1], tonicOctave)).toEqual({ text: '1', oct: 0 })
+      expect(harmonicaKey(sheet, { mode: 'original', semitones: -7 }).shift).toBe(
+        tonicOctave === 4 ? 12 : 0,
+      )
+      for (const topD of [true, false]) {
+        const routes = suggested(performanceSteps(sheet.steps, shift), topD)
+        expect(routes).toEqual([null, { hole: 5, draw: false, slide: false }])
+      }
+      expect(sheet).toEqual(before)
+    }
+})
+
+test('原调、自定义与 C 调演奏保持同一份谱面，转调和选段沿用开头的移调量', () => {
+  const first = { ...event(70, 'B♭4', -2), chord: [74, 77], chordNames: ['D5', 'F5'], grace: 69 }
+  const sheet = { steps: [first, { ...event(72, 'C5'), start: 1 }] }
+  const before = structuredClone(sheet)
+  expect(harmonicaKey(sheet)).toEqual({ shift: 2, transpose: -10, written: 'B♭4', sounding: 'C5' })
+  const actual = performanceSteps(sheet.steps, 2)
+  expect(actual[0]).toMatchObject({
+    name: 'C5',
+    midi: 72,
+    chord: [76, 79],
+    chordNames: ['E5', 'G5'],
+    grace: 71,
+  })
+  expect(actual[1]).toMatchObject({ name: 'D5', midi: 74 })
+  expect(harmonicaKey(sheet, { mode: 'original', semitones: 0 }).sounding).toBe('B♭5')
+  for (let semitones = -24; semitones <= 24; semitones++) {
+    const { shift } = harmonicaKey(sheet, { mode: 'custom', semitones })
+    const pitch = { harmonicaShift: shift }
+    const demo = performanceSteps(sheet.steps, shift)
+    expect(shift).toBe(12 + semitones)
+    expect(demo[1].midi).toBe(84 + semitones)
+    expect(targets(sheet.steps, 1, 1, 80, pitch)[0].midi).toBe(demo[1].midi)
+    expect(targetName(first, pitch)).toBe(demo[0].name)
+    expect(targetName(sheet.steps[1], pitch)).toBe(demo[1].name)
+  }
+  expect(sheet).toEqual(before)
+  expect(performanceSteps([event(0)], -1)[0]).toMatchObject({ midi: -1, name: 'B-2' })
+  expect(performanceSteps([event(127)], 2)[0]).toMatchObject({ midi: 129, name: 'A9' })
 })
 
 test('口琴试听同步和弦与倚音，保留谱面拼写、延音和越界提示', () => {

@@ -39,6 +39,8 @@ npm run mac:dev
 | [useScoreCursor.ts](../src/learning/useScoreCursor.ts)、[ScorePaper.vue](../src/components/ScorePaper.vue) 和 [paperWindow.ts](../src/learning/paperWindow.ts) | 分离播放帧与拍点显示。长谱根据可视范围挂载谱行，用实测行高替代估算值 |
 | [scoreMeter.ts](../src/learning/scoreMeter.ts) 和 [scorePlayback.ts](../src/learning/scorePlayback.ts) | 预备拍、变拍、分拍、循环及示范音与节拍器的独立播放 |
 | [MetronomeTool.vue](../src/components/MetronomeTool.vue)、[metronome.ts](../src/learning/metronome.ts) 和 [metronome.rs](../src-tauri/src/metronome.rs) | 独立节拍器、进阶练习、音频时钟和 Mac 置顶迷你条 |
+| [EarTraining.vue](../src/components/EarTraining.vue)、[earTraining.ts](../src/learning/earTraining.ts)、[useEarTraining.ts](../src/learning/useEarTraining.ts) 和 [earPlayback.ts](../src/learning/earPlayback.ts) | 三类听辨的出题、试音、首答和对比回听。题目以 MIDI 起音和数字选项表示 |
+| [earReview.ts](../src/learning/earReview.ts)、[earStats.ts](../src/learning/earStats.ts) 和 [EarHistory.vue](../src/components/EarHistory.vue) | 每轮一条版本化 earReview，复用本机存储和完整备份。仅自由和每日首答用于薄弱项分析，旧 ear 只导入 |
 | [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
 | [practiceReview.ts](../src/learning/practiceReview.ts)、[usePracticeHistory.ts](../src/learning/usePracticeHistory.ts)、[reviewAnalysis.ts](../src/learning/reviewAnalysis.ts) 和 [reviewAudio.ts](../src/learning/reviewAudio.ts) | 谱本识别、评分记录、同条件对比、长期弱点和对照回听 |
 | [VocalStudio.vue](../src/components/VocalStudio.vue) 和 [vocal](../src-tauri/src/vocal) | 歌唱、轻量分析与可选模型 |
@@ -56,6 +58,7 @@ npm run mac:dev
 | `npm run check:public` | 在 Git 仓库中检查版本、许可文件、采样清单与常见敏感文件，不读取已忽略的文件 |
 | `npm run test:ui` | 构建前端后，在隔离页面检查主要操作和旧数据兼容 |
 | `npm run test:features` | 在最近一次前端构建上运行全部专项界面检查 |
+| `SCOREALONG_SLICE=earTraining node scripts/smoke.mjs` | 验证采样、同起音对比、切页停音、分轮存储与重试、薄弱专项、自选范围、两种窗口和无开麦 |
 | `SCOREALONG_SLICE=steadyControls node scripts/smoke.mjs` | 检查演奏页切换状态后控件是否对齐，连续点击「下一句」是否仍命中同一按钮 |
 | `SCOREALONG_SLICE=editorLibrary node scripts/smoke.mjs` | 验收草稿检索与续写、原谱状态、重命名、另存、导出、删除与版本冲突 |
 | `SCOREALONG_SLICE=revision node scripts/smoke.mjs` | 验收练习进入统一编辑器、保存失败恢复、原位返回与书签重排，其他分组见 [package.json](../package.json) |
@@ -63,7 +66,7 @@ npm run mac:dev
 | `SCOREALONG_SLICE=composition node scripts/smoke.mjs` | 验证三种乐器、双谱与延音、简谱插入、乐句编辑与试听、导出打印、草稿恢复和练习互返 |
 | `SCOREALONG_SLICE=harmony node scripts/smoke.mjs` | 验证试配与取消、和弦随休止和乐句编辑、播放中开关与音量、打印及 MusicXML 重新导入创作 |
 | `SCOREALONG_SLICE=compositionAcceptance node scripts/smoke.mjs` | 验证三件乐器切换、两种口琴末孔、跨行选段、小窗键盘、简谱报错定位、同名与分类冲突、草稿重试和恢复 |
-| `SCOREALONG_SLICE=harmonicaNotation node scripts/smoke.mjs` | 验证口琴实音写入、换乐器、试听、练习目标、旧版 MusicXML 导入和导出 |
+| `SCOREALONG_SLICE=harmonicaNotation node scripts/smoke.mjs` | 验证口琴实音写入、换乐器、三种调性的口琴谱与迷你口琴、示范采样音高、模拟跟奏评分和旧版 MusicXML 往返 |
 | `SCOREALONG_SLICE=registerMigration node scripts/smoke.mjs` | 以旧版曲库和草稿验证转换、重复打开、模拟跟奏、历史成绩对比与录音关联 |
 | `SCOREALONG_SLICE=compositionReturn node scripts/smoke.mjs` | 从练习第 5–6 小节复制并试练，核对返回后的临时选段、原速度、循环、书签、收藏和评分，检查未申请麦克风 |
 | `node scripts/score-reading-benchmark.mjs` | 在最近一次前端构建上，用 5000 个休止符测量首屏挂载行数、连续翻 8 页的行尺寸读取次数与逐音移动耗时 |
@@ -82,7 +85,8 @@ npm run mac:dev
 - [`steadyControls`](../scripts/steady-controls-smoke.mjs) 在 940×660、1220×806 和 1896×1000 下比较顶栏、谱面、底栏及各控件的位置和尺寸，覆盖选段、播放、暂停、麦克风授权拒绝和分句慢练。用相同坐标连续点「下一句」，验证控件不会换位。`practiceTools` 另检查工具浮层左右停靠、专项预览及开始练习时谱面和主按钮的位置。
 - `register`、`rhythm`、`import` 的评分阶段用 Playwright 时钟逐帧推进，模拟波形仍通过应用的音高检测和判分。单独开启「录音」后，同步录音复用评分收到的原始音频块，按已补偿设备延迟的首拍截取。`import` 核对单次开麦、休止和尾音、回放与手动入库，`register` 覆盖输入中断和离开保护，`rhythm` 检查授权拒绝及自动提速前的录音速度。
 - `practiceHistory` 检查练习回顾。评分单独存为 `practiceReview`，完整备份保留记录和谱本标识。旧 `performance` 缺少谱本标识，可随备份恢复，不参与对比。自动记录按曲谱在本机开启，恢复备份时不改变该选择。
-- 1=C 时，谱面中音 1 固定为 MIDI 60。口琴输入从实音减 12，演示和跟奏目标加 12。仅旧版显式标记 `tonicOctave: 5` 的谱和草稿需要转换。[scoreRegister.ts](../src/learning/scoreRegister.ts) 检查各声部，无法无损转换时保留原基准。[registerMigration.ts](../src/learning/registerMigration.ts) 在同一事务中更新曲谱、匹配旧谱版本的口琴评分和关联录音，备份恢复也使用相同规则。
+- 1=C 时，谱面中音 1 固定为 MIDI 60。创作时口琴输入从实音减 12。演奏时由 [harmonicaPractice.ts](../src/learning/harmonicaPractice.ts) 按首调一次计算全曲偏移。C 调将开头的中音 1 映射到 MIDI 72，原调沿用口琴八度基准，自定义在原调基础上加减半音。孔谱和示范使用实奏副本，评分在原谱上应用同一偏移。录音和评分的 `harmonicaShift` 保存相对谱面的总偏移，缺省值仍为 0。
+- 仅旧版显式标记 `tonicOctave: 5` 的谱和草稿需要转换。[scoreRegister.ts](../src/learning/scoreRegister.ts) 检查各声部，无法无损转换时保留原基准。[registerMigration.ts](../src/learning/registerMigration.ts) 在同一事务中更新曲谱、匹配旧谱版本的口琴评分和关联录音，备份恢复也使用相同规则。
 - `metronome` 检查独立节拍器的出声间隔、逐拍设置、主题、迷你条和跟奏互斥。Mac 启动检查另验证置顶窗口的尺寸、通信及关闭。
 - `capture` 会检查实际使用的 AudioWorklet，在录音处理器连接后才开始送入测试音，覆盖延迟授权、底噪校准、短录音和取消。断言失败时先查看采集状态与电平。
 - `sample` 和 `node scripts/worklet-smoke.mjs` 另用浏览器振荡器验证音频流传输。后者还禁止回退到 ScriptProcessor，以便发现 AudioWorklet 路径异常。

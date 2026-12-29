@@ -77,7 +77,21 @@ export async function scoreSmoke(page, click, shot) {
   await click('练习工具')
   await page.getByText(/个音超出口琴/).waitFor()
   await click('返回跟谱控制')
+  assert.equal(await paperNotes.nth(0).locator('.harmonica-guide').innerText(), '休')
+  assert.equal(await paperNotes.nth(1).locator('.harmonica-guide').innerText(), '越界')
   await shot('score-small')
+  for (const instrument of ['guitar', 'harmonica']) {
+    await page.getByLabel('跟谱对象', { exact: true }).selectOption(instrument)
+    const mini = page.locator('.stand .mini-' + instrument)
+    for (const [i, label] of [
+      [0, /休止/],
+      [1, /超出/],
+    ]) {
+      await paperNotes.nth(i).click()
+      assert.match(await mini.getAttribute('aria-label'), label)
+      assert.equal(await mini.locator('.active').count(), 0)
+    }
+  }
   const pickup = data
     .replace('<measure>', '<measure number="0">')
     .replace('<measure>', '<measure number="11">')
@@ -93,7 +107,9 @@ export async function scoreSmoke(page, click, shot) {
   await page.getByLabel('循环', { exact: true }).uncheck()
   await click('开始练习')
   await page.locator('.beat-label[data-phase="lead"]').waitFor()
+  await page.locator('.mini-harmonica.preparing .active[data-hole="5"][data-slide="true"]').waitFor()
   await page.getByRole('button', { name: '开始练习' }).waitFor({ timeout: 8000 })
+  assert.equal(await page.locator('.mini-harmonica.preparing').count(), 0)
   assert.match(await page.locator('.cursor').innerText(), /第 1 拍/)
   await load(
     data
@@ -148,7 +164,11 @@ export async function scoreSmoke(page, click, shot) {
   await click('自动翻页')
   await page.locator('.single-reader .vf-stave').first().waitFor()
   assert.equal(await page.locator('.single-reader .tabno').count(), 0)
-  assert.equal(await page.getByLabel('口琴孔谱').count(), 0)
+  assert(await page.getByLabel('口琴谱', { exact: true }).isChecked())
+  const guides = page.locator('.single-reader .harmonica-guide')
+  assert.equal(await guides.first().innerText(), '休')
+  assert.match(await guides.nth(1).innerText(), /5\s*孔\s*吹\s*推/)
+  assert.equal(await guides.nth(1).innerText(), await guides.nth(2).innerText())
   await shot('notation-small')
   await click('多行看谱')
   await click('曲谱库')

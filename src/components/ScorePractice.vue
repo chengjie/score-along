@@ -1,4 +1,11 @@
 <script lang="ts">
+import { shallowReactive } from 'vue'
+import { defaultTuning, harmonicaKey, type HarmonicaTuning } from '../learning/harmonicaPractice'
+
+// Like the open document, these choices live only in this window. A new
+// score never inherits a custom transposition from the previous one.
+const tunings = shallowReactive(new Map<string, HarmonicaTuning>())
+
 // Keep a single open document while visiting other tools in this window.
 // Saved scores reload from the shelf. Unsaved imports never go to disk.
 type RangeSource = 'cursor' | 'selection' | 'bookmark'
@@ -27,7 +34,9 @@ import {
 import type { Step } from '../learning/score'
 import { label, hasFingering } from '../music'
 import { describeRhythm } from '../learning/describeRhythm'
-import { harmonicaOffset, heldQuarter, performanceSteps } from '../learning/notation'
+import { heldQuarter, performanceSteps } from '../learning/notation'
+import { harmonicaShiftLabel } from '../learning/harmonicaShift'
+import HarmonicaKeyPicker from './HarmonicaKeyPicker.vue'
 import { barAt, readCheckpoint, type Checkpoint } from '../learning/scoreSession'
 import { readCompositionDraft, type Composition, type CompositionStart } from '../learning/composition'
 import { editComposition } from '../learning/compositionSource'
@@ -103,12 +112,14 @@ import {
   type ScoreInstrument,
 } from '../learning/scoreGuide'
 import MiniPiano from './MiniPiano.vue'
+import MiniHarmonica from './MiniHarmonica.vue'
+import MiniGuitar from './MiniGuitar.vue'
 import {
   readingKey,
   readInstrument,
   storeInstrument,
-  readMiniPiano,
-  storeMiniPiano,
+  readMiniGuides,
+  storeMiniGuide,
 } from '../learning/reading'
 import { practicePhrases, practicePhraseIndex } from '../learning/practicePhrases'
 import {
@@ -144,7 +155,14 @@ const emit = defineEmits<{
   editPractice: [options: CompositionStart]
   sing: [sheet: Sheet]
   record: [sheet: Sheet | undefined, bpm: number, harmonicaShift: number]
-  atlas: [midi: number, instrument: number, tonic: number, step: Step, tonicOctave: 4 | 5]
+  atlas: [
+    midi: number,
+    instrument: number,
+    tonic: number,
+    step: Step,
+    tonicOctave: 4 | 5,
+    harpShift: number,
+  ]
 }>()
 const preferences = localStorage
 const starterKey = 'studio.score.starter.v1'
@@ -231,13 +249,19 @@ const instrument = ref<ScoreInstrument>(
     (props.reader && !props.requested ? workspace?.instrument : undefined) ??
     readInstrument(preferences.getItem(readingKey)),
 )
-const miniPiano = ref(readMiniPiano(preferences.getItem(readingKey)))
-watch(miniPiano, (enabled) => {
-  try {
-    preferences.setItem(readingKey, storeMiniPiano(preferences.getItem(readingKey), enabled))
-  } catch {
-    notice.value = '无法保存迷你键盘设置。'
-  }
+const miniGuides = ref(readMiniGuides(preferences.getItem(readingKey)))
+const showMini = computed({
+  get: () => (instrument.value === 'voice' ? undefined : miniGuides.value[instrument.value]),
+  set(visible) {
+    const kind = instrument.value
+    if (kind === 'voice' || visible === undefined) return
+    miniGuides.value[kind] = visible
+    try {
+      preferences.setItem(readingKey, storeMiniGuide(preferences.getItem(readingKey), kind, visible))
+    } catch {
+      notice.value = '无法保存迷你乐器显示设置。'
+    }
+  },
 })
 const mode = ref<SessionMode>(sessionMode(rhythm.value.mode))
 const scoreEnabled = ref(false)
@@ -309,7 +333,15 @@ function atlas(index = current.value) {
   if (s?.midi == null) return
   closePanel()
   const view = instrument.value === 'harmonica' ? 0 : instrument.value === 'guitar' ? 2 : 1
-  emit('atlas', s.midi, view, (120 + 7 * (s.fifths ?? 0)) % 12, s, tonicOctave.value)
+  emit(
+    'atlas',
+    s.midi,
+    view,
+    (120 + 7 * (s.fifths ?? 0)) % 12,
+    s,
+    tonicOctave.value,
+    harpKey.value.shift,
+  )
 }
 async function showSongInfo() {
   pause()
@@ -643,17 +675,18 @@ const holdBeat = computed(() =>
   awaitingEntry.value || !active.value ? undefined : heldQuarter(active.value, beat.value),
 )
 const rangeAdvice = computed(() => {
-  const n = playableShift(sounding.value, (midi) => hasFingering(midi, props.topD))
+  const current = harpKey.value.transpose
+  const n = playableShift(sounding.value, (midi) => hasFingering(midi, props.topD), current)
   if (n === undefined) return '在 ±24 个半音内找不到适合整首主旋律的移调量，可以分段调整音区。'
   if (!n) return ''
   const amount = Math.abs(n)
-  const distance = amount % 12 === 0 ? (amount === 12 ? '一个八度' : '两个八度') : amount + ' 个半音'
+  const distance = amount === 12 ? '一个八度' : amount === 24 ? '两个八度' : amount + ' 个半音'
   return (
     '建议将主旋律' +
     (n > 0 ? '升高' : '降低') +
     distance +
-    '。可用副本创作，选择「整曲移调」，将「移调半音」设为 ' +
-    n +
+    '。可在口琴旁选择「自定义移调」，将半音数设为 ' +
+    (current + n) +
     '。'
   )
 })
@@ -822,14 +855,31 @@ watch(
   },
   { immediate: true },
 )
-// Legacy reed choices are still used internally to match recordings
-// and estimate breath length. They never become sight-reading hints.
+// Keep the printed pitch intact. The tab, demo and breath advice share
+// the same whole-score route at the instrument's sounding pitch.
 const tonicOctave = computed(() => sheet.value?.tonicOctave ?? 4)
-const harmonicaShift = computed(() => harmonicaOffset(instrument.value, tonicOctave.value))
-const sounding = computed(() => performanceSteps(steps.value, harmonicaShift.value))
-const recommended = computed(() =>
-  suggested(sounding.value, props.topD, sheet.value?.locks, habits.value),
+const tuning = computed({
+  get: () => (sheet.value && tunings.get(sheet.value.id)) ?? defaultTuning,
+  set(value: HarmonicaTuning) {
+    if (!sheet.value || toolsBlocked.value) return
+    pause()
+    stopNote()
+    toolsView.value?.stopHistory()
+    tunings.set(sheet.value.id, value)
+  },
+})
+const harpKey = computed(() =>
+  harmonicaKey({ steps: steps.value, tonicOctave: tonicOctave.value }, tuning.value),
 )
+const harmonicaShift = computed(() => (instrument.value === 'harmonica' ? harpKey.value.shift : 0))
+const sounding = computed(() => performanceSteps(steps.value, harmonicaShift.value))
+function practiceRoutes(actual: Step[], locks?: Sheet['locks']) {
+  return suggested(actual, props.topD, locks, habits.value, tuning.value.mode === 'c')
+}
+const recommended = computed(() => practiceRoutes(sounding.value, sheet.value?.locks))
+function backingRoutes(part: Part) {
+  return practiceRoutes(performanceSteps(part.steps, harmonicaShift.value))
+}
 const span = ref(4)
 const currentAdvice = computed(() =>
   phrase(steps.value, recommended.value, bpm.value, breaths.value, span.value, {
@@ -916,6 +966,7 @@ const readerProps = computed(() => ({
   holdBeat: holdBeat.value,
   countdown: countdown.value,
   instrument: instrument.value,
+  routes: instrument.value === 'harmonica' ? recommended.value : undefined,
   tonicOctave: tonicOctave.value,
   shift: shift.value,
   freeOctave: freeOctave.value,
@@ -1360,9 +1411,15 @@ function show(data: Sheet, saved = false) {
     if (onStand.value) paper.value?.focus()
   })
 }
-function openPart(n: number) {
+// Promoting a parallel part creates a fresh preview ID, but it is still
+// the same arrangement. Keep its performance key when changing voices.
+function showPart(next: Sheet) {
+  if (tuning.value !== defaultTuning) tunings.set(next.id, tuning.value)
+  show(next)
+}
+function switchTrack(n: number) {
   part.value = n
-  show(sheetFromPart(filename.value, parts.value, n))
+  showPart(sheetFromPart(filename.value, parts.value, n))
 }
 
 async function save(change: Partial<Sheet> = {}, msg = '曲谱已保存。选段、速度和循环需另存为书签。') {
@@ -1483,9 +1540,9 @@ function switchPart(index: number) {
   const next = otherScores.value[index]
   if (!current || !next) return
   const track = parts.value.findIndex((p) => p.steps === next.steps)
-  if (track >= 0) return protectTake(() => openPart(track))
+  if (track >= 0) return protectTake(() => switchTrack(track))
   protectTake(() =>
-    show({
+    showPart({
       ...current,
       id: newId(),
       name: next.name,
@@ -1503,6 +1560,7 @@ function switchPart(index: number) {
 }
 async function deleteFromLibrary(target: Sheet) {
   if (!(await book.eraseLibrarySheet(target))) throw Error('无法移除曲谱。')
+  tunings.delete(target.id)
   // The library shares the reader's instance. Don't reopen a deleted search result as a preview.
   if (props.requested?.id === target.id) emit('clearRequest')
   if (workspace?.mark.id === target.id) workspace = undefined
@@ -1558,7 +1616,8 @@ async function read(e: Event) {
     parts.value = parsed
     filters.value = initialFilters()
     graded.value = true
-    openPart(0)
+    part.value = 0
+    show(sheetFromPart(filename.value, parsed, 0))
   } catch (e) {
     if (ticket === load) {
       closePanel()
@@ -2300,6 +2359,12 @@ onBeforeUnmount(() => {
         >
           <option v-for="(title, id) in instruments" :key="id" :value="id">{{ title }}</option>
         </select>
+        <HarmonicaKeyPicker
+          v-if="instrument === 'harmonica'"
+          v-model="tuning"
+          :disabled="toolsBlocked"
+          :tonic="harpKey"
+        />
         <div class="practice-mode" :inert="judgeState.pending || picking">
           <span v-if="guided" class="mode-name"
             ><Repeat2 :size="15" />{{ drill ? '专项练习' : '分句慢练' }}</span
@@ -2399,6 +2464,7 @@ onBeforeUnmount(() => {
     <p v-if="problem && !onStand" class="feedback" role="alert">{{ problem }}</p>
     <ScoreLibrary
       v-if="drawer && libraryReady"
+      :tunings="tunings"
       :top-d="topD"
       v-model:graded="graded"
       v-model:filters="filters"
@@ -2430,7 +2496,10 @@ onBeforeUnmount(() => {
 
     <template v-if="steps.length">
       <div v-show="onStand" class="session">
-        <div class="stand" :class="{ 'paper-mode': !singleLine, 'awaiting-entry': awaitingEntry }">
+        <div
+          class="stand"
+          :class="{ 'paper-mode': !singleLine, 'awaiting-entry': awaitingEntry, 'with-mini': showMini }"
+        >
           <div v-if="(playerError || problem) && !rangePanel" class="player-alert" role="alert">
             {{ playerError || problem }}
             <button class="link" aria-label="关闭练习提示" @click="problem = playerError = ''">
@@ -2442,7 +2511,7 @@ onBeforeUnmount(() => {
             ref="paper"
             :key="sheet?.id"
             v-bind="readerProps"
-            v-model:mini-piano="miniPiano"
+            v-model:show-mini="showMini"
             :running="playing || preview || judging"
             @range="paperRange"
             @legacy="singleLine = true"
@@ -2452,7 +2521,7 @@ onBeforeUnmount(() => {
             <StaffView
               single-reader
               v-bind="readerProps"
-              v-model:mini-piano="miniPiano"
+              v-model:show-mini="showMini"
               @multi="singleLine = false"
               @range="paperRange"
               @seek="point"
@@ -2464,11 +2533,16 @@ onBeforeUnmount(() => {
             :max="to - from"
             aria-label="跟谱进度"
           ></progress>
-          <MiniPiano
-            v-if="instrument === 'piano' && miniPiano"
-            :step="active"
-            :preparing="awaitingEntry"
-          />
+          <template v-if="showMini">
+            <MiniPiano v-if="instrument === 'piano'" :step="active" :preparing="awaitingEntry" />
+            <MiniHarmonica
+              v-else-if="instrument === 'harmonica'"
+              :step="sounding[current]"
+              :reed="recommended[current]"
+              :preparing="awaitingEntry"
+            />
+            <MiniGuitar v-else-if="instrument === 'guitar'" :step="active" :preparing="awaitingEntry" />
+          </template>
         </div>
         <PracticeTools
           v-if="tools && sheet && onStand"
@@ -2516,6 +2590,8 @@ onBeforeUnmount(() => {
         >
           <PracticeBacking
             :tonic-octave="tonicOctave"
+            :transposed="instrument === 'harmonica' && harpKey.transpose % 12 !== 0"
+            :routes-for="backingRoutes"
             :track-name="trackName"
             v-model:track-tempo="trackTempo"
             v-model:offset-seconds="offsetSeconds"
@@ -2533,7 +2609,7 @@ onBeforeUnmount(() => {
               pause();
               detachTrack()
             "
-            @part="(i) => protectTake(() => openPart(i))"
+            @part="(i) => protectTake(() => switchTrack(i))"
             @switch-part="switchPart"
             @seek="seek"
             @record="record"
@@ -3037,6 +3113,9 @@ onBeforeUnmount(() => {
             <button aria-label="关闭曲目信息" @click="songInfo?.close()"><X :size="18" /></button>
           </div>
           <p class="info-stats">谱面音域 {{ pitchRange(sheet) }}　·　原速 {{ tempoBase }} BPM</p>
+          <p v-if="instrument === 'harmonica'">
+            中音 1　谱面 {{ harpKey.written }} → 口琴实奏 {{ harpKey.sounding }}
+          </p>
           <p v-if="work">{{ work.author }} · {{ work.source }} · {{ work.form }}</p>
           <section>
             <h3>曲谱介绍</h3>
@@ -3082,8 +3161,8 @@ onBeforeUnmount(() => {
               <span v-if="rangeWarning || guide(current) || holdText"
                 >{{ rangeWarning || guide(current) }} {{ holdText }}</span
               >
-              <small v-if="harmonicaShift && active.midi !== null"
-                >口琴实奏 {{ shortName(current) }} · 比谱面高一个八度</small
+              <small v-if="instrument === 'harmonica' && active.midi !== null"
+                >口琴实奏 {{ shortName(current) }} · {{ harmonicaShiftLabel(harmonicaShift) }}</small
               >
               <small>{{ noteValue }}</small>
               <small v-if="flags[current]" class="annotation">{{ flags[current].text }}</small>
@@ -3804,10 +3883,10 @@ onBeforeUnmount(() => {
   border: 0;
 }
 @media (max-height: 710px) {
-  .stand:has(.mini-piano) > progress {
+  .stand.with-mini > progress {
     margin-block: 3px;
   }
-  .stand:has(.mini-piano) :deep(.paper-system) {
+  .stand.with-mini :deep(.paper-system) {
     padding-block: 1px;
   }
 }
@@ -3820,6 +3899,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
 }
 .single-reader {
+  container: single-reader / size;
   min-width: 0;
   overflow: auto;
   position: relative;
@@ -4207,6 +4287,18 @@ onBeforeUnmount(() => {
   }
 }
 @container stand (max-width: 850px) {
+  .score-head:has(.harp-key) .object-picker {
+    width: 61px;
+  }
+  .score-head:has(.harp-key.custom) .bookmark-actions {
+    grid-template-columns: 32px 25px;
+  }
+  .score-head:has(.harp-key.custom) .store span {
+    display: none;
+  }
+  .score-head:has(.harp-key.custom) .store svg {
+    display: inline;
+  }
   .practice-area {
     padding-inline: 7px;
   }

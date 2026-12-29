@@ -167,12 +167,16 @@ export async function scoreRhythmSmoke(page, click, shot) {
     await instrument.selectOption(id)
     assert(await field(layer).isChecked())
     assert.match(await guidance.innerText(), pattern)
-    assert.equal(await field('口琴孔谱').count(), 0)
+    assert.equal(await field('口琴谱').count(), 0)
   }
   await instrument.selectOption('harmonica')
   assert.equal(await guidance.count(), 0)
   assert(await field('简谱').isChecked())
-  assert.equal(await field('口琴孔谱').count(), 0)
+  assert(await field('口琴谱').isChecked())
+  assert.match(
+    await page.locator('.paper [data-note="0"]').getAttribute('aria-label'),
+    /5 孔 · 吹气 · 松开推键/,
+  )
   const cursor = page.locator('.cursor')
   assert.match(await cursor.innerText(), /C5.*下一音\s*C5/s)
   assert.doesNotMatch(await cursor.innerText(), /孔|吹|吸|推键/)

@@ -5,6 +5,7 @@ import FilePicker from './FilePicker.vue'
 import { atBeat, type Step } from '../learning/score'
 import type { Part } from '../learning/scoreFiles'
 import type { ScoreInstrument } from '../learning/scoreGuide'
+import type { Reed } from '../music'
 
 const StaffView = defineAsyncComponent(() => import('./StaffView.vue'))
 const props = defineProps<{
@@ -15,10 +16,12 @@ const props = defineProps<{
   readBeat: () => number
   steps: Step[]
   instrument: ScoreInstrument
+  transposed: boolean
   tonicOctave?: 4 | 5
   parts: Part[]
   part: number
   otherScores: Part[]
+  routesFor: (part: Part) => (Reed | null)[]
 }>()
 const trackTempo = defineModel<number>('trackTempo', { required: true })
 const offsetSeconds = defineModel<number>('offsetSeconds', { required: true })
@@ -31,6 +34,9 @@ const emit = defineEmits<{
   record: []
 }>()
 const parallel = ref(false)
+const routes = computed(() =>
+  parallel.value && props.instrument === 'harmonica' ? props.otherScores.map(props.routesFor) : [],
+)
 const speed = computed(() => props.bpm / trackTempo.value)
 const unavailable = computed(() => {
   if (!props.canSync) return '选择「跟谱练习」并关闭评分。慢练和单独试听时伴奏暂停。'
@@ -69,6 +75,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
       >选择有权使用的本机音频。在「跟谱练习」中可用底栏「伴奏」开关控制播放，换曲后解除关联。</small
     >
     <small v-else>{{ unavailable || '开始练习时，伴奏将从对应拍位同步播放。' }}</small>
+    <small v-if="transposed">伴奏音频保留原调。请选用同调伴奏，或将口琴切回「原调演奏」。</small>
     <div class="row source">
       <FilePicker label="选择伴奏音频" :filename="trackName" accept="audio/*" @change="chooseTrack" />
       <button v-if="trackName" aria-label="移除伴奏" title="移除伴奏" @click="emit('detach')">
@@ -114,6 +121,7 @@ function timing(event: Event, key: 'tempo' | 'offset') {
           <StaffView
             secondary
             :instrument="instrument"
+            :routes="routes[i]"
             :tonic-octave="tonicOctave"
             :steps="p.steps"
             :current="atBeat(p.steps, readBeat())"

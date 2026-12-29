@@ -79,7 +79,7 @@ async function staffModes(page, click, shot) {
   assert(
     await single.evaluate((el) => {
       const reader = el.closest('.single-reader').getBoundingClientRect()
-      return [...el.querySelectorAll('.numbered')].every(
+      return [...el.querySelectorAll('.numbered,.harmonica-guide')].every(
         (n) => n.getBoundingClientRect().bottom <= reader.bottom + 1,
       )
     }),

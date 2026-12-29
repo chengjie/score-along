@@ -167,6 +167,16 @@ it('口琴曲库按实奏 MIDI 筛选，保留能由第一孔和末孔演奏的�
   expect(ids('钢琴', 97)).toEqual(['topD', 'harp'])
 })
 
+it('口琴音域筛选采用每首谱的演奏调性，其他乐器按谱面筛选', () => {
+  const sheet = { ...imported, steps: makeSteps([[70, 1]], 4, -2) }
+  const entries = [{ sheet, local: true }]
+  const filter = { ...initialFilters(), instrument: '口琴', low: 72, high: 72 }
+  const original = new Map([[sheet.id, { mode: 'original' as const, semitones: 0 }]])
+  expect(filterEntries(entries, filter, true)).toEqual(entries)
+  expect(filterEntries(entries, filter, true, original)).toEqual([])
+  expect(filterEntries(entries, { ...filter, instrument: '钢琴' }, true)).toEqual([])
+})
+
 it('matches local categories and tags alongside the original grade and author', () => {
   const entries = libraryEntries([saved, imported])
   const matches = (category: string, query: string) =>

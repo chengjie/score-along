@@ -1,4 +1,5 @@
 import type { NoteResult, ScoringPitch } from './follow'
+import { validHarmonicaShift } from './harmonicaShift'
 import type { Step } from './score'
 import type { Sheet } from './scoreFiles'
 import type { ScoreInstrument } from './scoreGuide'
@@ -144,7 +145,7 @@ export function validPracticeReview(value: unknown): value is PracticeReview {
     ['harmonica', 'voice', 'piano', 'guitar'].includes(r.instrument) &&
     validVocalSettings(r) &&
     (r.harmonicaShift === undefined ||
-      (r.instrument === 'harmonica' && (r.harmonicaShift === 0 || r.harmonicaShift === 12))) &&
+      (r.instrument === 'harmonica' && validHarmonicaShift(r.harmonicaShift))) &&
     (r.mode === '标准跟谱' || r.mode === '智能提速') &&
     typeof r.topD === 'boolean' &&
     Number.isFinite(r.bpm) &&

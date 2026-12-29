@@ -11,7 +11,7 @@ export const earTypes = [
   '调式听辨',
   '节奏听写',
 ] as const
-const intervals = [
+export const intervals = [
   '小二度',
   '大二度',
   '小三度',

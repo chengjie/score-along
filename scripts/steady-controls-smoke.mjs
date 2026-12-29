@@ -25,8 +25,8 @@ const bars = Array.from(
 )
 const data = Buffer.from('<score-partwise><part id="P1">' + bars.join('') + '</part></score-partwise>')
 
-async function layout(page) {
-  return page.evaluate(async () => {
+async function layout(page, instrument = 'piano') {
+  return page.evaluate(async (instrument) => {
     await document.fonts.ready
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     const box = (selector) => {
@@ -43,7 +43,7 @@ async function layout(page) {
       sing: '.score-head [aria-label="用这首谱练唱"]',
       instrument: '.object-picker',
       sheet: '.paper-scroll',
-      keyboard: '.mini-piano',
+      keyboard: '.stand .mini-' + instrument,
       dock: '.practice-area',
       previous: '.range-row [aria-label="上一句"]',
       next: '.range-row [aria-label="下一句"]',
@@ -62,7 +62,7 @@ async function layout(page) {
       score: '.mic-choice',
     }
     return Object.fromEntries(Object.entries(keys).map(([key, selector]) => [key, box(selector)]))
-  })
+  }, instrument)
 }
 async function systems(page) {
   return page.locator('.paper-scroll').evaluate((view) => {
@@ -178,6 +178,30 @@ export async function steadyControlsSmoke(page, click, shot) {
     await field('跟谱速度').fill('80')
     await click('回到起点')
     await stable('restore')
+    if (width <= 1220) {
+      for (const [id, name] of [
+        ['harmonica', '迷你口琴'],
+        ['guitar', '迷你指板'],
+      ]) {
+        await field('跟谱对象').selectOption(id)
+        const view = await layout(page, id)
+        assert.deepEqual(view.dock, base.dock)
+        assert(view.sheet.y + view.sheet.height <= view.keyboard.y + 1)
+        assert(view.keyboard.y + view.keyboard.height <= view.dock.y + 1)
+        assert((await systems(page)) >= 2, id + ' systems at ' + width)
+        await shot('steady-' + id + '-' + width)
+        await field(name).uncheck()
+        assert.deepEqual(await page.locator('.practice-area').boundingBox(), base.dock)
+        await field(name).check()
+        if (id === 'guitar') {
+          await page.locator('.paper button[data-note="2"]').click() // E4, open first string.
+          await page.locator('.mini-guitar .active[data-string="1"][data-fret="0"]').waitFor()
+          await click('回到起点')
+        }
+      }
+      await field('跟谱对象').selectOption('piano')
+      await stable('instrument restored')
+    }
   }
   await pianoGuideSmoke(page, click)
 }

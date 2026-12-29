@@ -7,6 +7,7 @@ export async function colors(page, click, shot) {
     '歌唱练习',
     '虚拟乐器',
     '乐理百科',
+    '练耳',
     '偏好设置',
     '音色采集',
   ]) {

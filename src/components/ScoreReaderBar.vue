@@ -1,6 +1,13 @@
 <script setup lang="ts">
-defineProps<{ names: string[]; tip?: string; hasLyrics: boolean }>()
-const miniPiano = defineModel<boolean | undefined>('miniPiano', { default: undefined })
+import type { ScoreInstrument } from '../learning/scoreGuide'
+
+defineProps<{ names: string[]; tip?: string; hasLyrics: boolean; instrument?: ScoreInstrument }>()
+const mini = {
+  piano: ['迷你键盘', '在谱面下方显示 88 键钢琴，跟随当前音符高亮'],
+  guitar: ['迷你指板', '在谱面下方显示吉他指板，跟随当前音符标出推荐弦和品位'],
+  harmonica: ['迷你口琴', '在谱面下方显示 12 孔口琴，跟随当前音符提示孔位、吹吸和推键'],
+}
+const showMini = defineModel<boolean | undefined>('showMini', { default: undefined })
 const lines = defineModel<boolean[]>('lines', { required: true })
 const lyrics = defineModel<boolean>('lyrics', { required: true })
 </script>
@@ -20,11 +27,11 @@ const lyrics = defineModel<boolean>('lyrics', { required: true })
         />{{ name }}
       </label>
       <label
-        v-if="miniPiano !== undefined"
-        :class="{ checked: miniPiano }"
-        title="在谱面下方显示 88 键钢琴，跟随当前音符高亮"
+        v-if="showMini !== undefined && instrument && instrument !== 'voice'"
+        :class="{ checked: showMini }"
+        :title="mini[instrument][1]"
       >
-        <input type="checkbox" v-model="miniPiano" />迷你键盘
+        <input type="checkbox" v-model="showMini" />{{ mini[instrument][0] }}
       </label>
       <label v-if="hasLyrics" :class="{ checked: lyrics }"
         ><input type="checkbox" v-model="lyrics" />歌词</label

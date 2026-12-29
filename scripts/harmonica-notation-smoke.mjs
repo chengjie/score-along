@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { installScoreInput } from './score-test-input.mjs'
 
 // Use isolated single-hole probes. Each row of octave dots is checked
 // separately from the sounding MIDI pitches and the staff engraving.
@@ -117,15 +118,34 @@ export async function harmonicaNotationSmoke(page, click, shot) {
   const reader = page.locator('.score.on-stand .reader')
   const instrument = page.getByLabel('跟谱对象', { exact: true })
   await figures(reader, harp)
+  const mini = page.locator('.stand .mini-harmonica[role="img"]')
+  const guide = (i) => reader.locator('button[data-note="' + i + '"] .harmonica-guide')
+  for (const [i, expected] of [
+    [0, '1孔吹'],
+    [2, '5孔吹'],
+    [3, '5孔吸'],
+    [9, '5孔吸推'],
+  ]) {
+    assert.equal((await guide(i).innerText()).replace(/\s/g, ''), expected)
+    await reader.locator('button[data-note="' + i + '"]').click()
+    assert.deepEqual(
+      await mini.locator('.active').evaluate(({ dataset: d }) => [d.hole, d.draw, d.slide]),
+      [expected.split('孔')[0], String(expected.includes('吸')), String(expected.includes('推'))],
+    )
+  }
+  assert.match(await mini.getAttribute('aria-label'), /5 孔 · 吸气 · 按下推键/)
+  assert.match(await reader.locator('[data-note="9"]').getAttribute('title'), /5 孔 · 吸气 · 按下推键/)
   await reader.locator('button[data-note="2"]').click()
   const sounding = () => page.locator('.cursor .note-detail b').innerText()
   assert.equal(await sounding(), 'C5')
   await instrument.selectOption('piano')
   await page.getByRole('checkbox', { name: '简谱', exact: true }).check()
   await figures(reader, harp)
+  assert.equal(await reader.locator('.harmonica-guide').count(), 0)
   assert.equal(await sounding(), 'C4')
   await instrument.selectOption('harmonica')
   await figures(reader, harp)
+  assert(await guide(2).isVisible())
   assert.equal(await sounding(), 'C5')
   await click('编辑曲谱')
   const editor = page.getByRole('region', { name: '曲谱编辑器' })
@@ -218,4 +238,127 @@ export async function harmonicaNotationSmoke(page, click, shot) {
   await click('钢琴')
   assert.match(await firstPitch(), /C4，简谱 1/)
   assert.equal(await height(), y)
+  await performanceKeySmoke(page, click, shot)
+}
+
+async function performanceKeySmoke(page, click, shot) {
+  const field = (name) => page.getByLabel(name, { exact: true })
+  const mode = field('口琴演奏调性')
+  const shift = field('口琴移调半音')
+  const note = (i) => page.locator('.reader button[data-note="' + i + '"]')
+  const mini = page.locator('.stand .mini-harmonica .active')
+  // An ascending B-flat triad isolates the tonic, third, fifth and upper tonic.
+  const pitches = ['B4', 'D5', 'F5', 'B5'].map(
+    ([step, octave]) =>
+      '<note><pitch><step>' +
+      step +
+      '</step>' +
+      (step === 'B' ? '<alter>-1</alter>' : '') +
+      '<octave>' +
+      octave +
+      '</octave></pitch><duration>1</duration></note>',
+  )
+  await page.keyboard.press('Meta+1')
+  await field('选择 MusicXML').setInputFiles({
+    name: '降B调音级校准.musicxml',
+    mimeType: 'application/xml',
+    buffer: Buffer.from(
+      '<score-partwise><part><measure><attributes><divisions>1</divisions>' +
+        '<key><fifths>-2</fifths></key></attributes>' +
+        pitches.join('') +
+        '</measure></part></score-partwise>',
+    ),
+  })
+  await click('保存曲谱')
+  await page.getByText(/曲谱已保存/).waitFor()
+  await field('跟谱对象').selectOption('harmonica')
+  await field('五线谱').check()
+  await field('简谱').check()
+  assert.equal(await mode.inputValue(), 'c')
+  const written = ['B♭4，简谱 1', 'D5，简谱 3', 'F5，简谱 5', 'B♭5，简谱 高1个八度 1']
+  async function checkPositions(expected) {
+    for (const [i, tab] of expected.entries()) {
+      assert((await note(i).getAttribute('aria-label')).includes(written[i]))
+      assert.equal((await note(i).locator('.harmonica-guide').innerText()).replace(/\s/g, ''), tab)
+      await note(i).click()
+      assert.deepEqual(await mini.evaluate(({ dataset: d }) => [d.hole, d.draw, d.slide]), [
+        tab.split('孔')[0],
+        String(tab.includes('吸')),
+        String(tab.includes('推')),
+      ])
+    }
+    await note(0).click()
+  }
+  // Inspect the first scheduled buffer, including pitch correction for
+  // unrecorded semitones. The preview has no metronome or microphone.
+  const samples = JSON.parse(await readFile(new URL('../src/sampleIndex.json', import.meta.url)))
+  async function demo(midi) {
+    await page.evaluate(() => {
+      const start = AudioBufferSourceNode.prototype.start
+      window.harpAttack = undefined
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        AudioBufferSourceNode.prototype.start = start
+        window.harpAttack = [Math.round(this.loopStart * 44100), this.playbackRate.value]
+        return start.apply(this, args)
+      }
+    })
+    await click('试听选段示范')
+    await page.waitForFunction(() => window.harpAttack)
+    const [loop, rate] = await page.evaluate(() => window.harpAttack)
+    await click('停止示范')
+    const sample = samples.find(
+      (s) => s.instrument === 'harmonica' && s.layer === 'normal' && s.loop === loop,
+    )
+    assert(sample && Math.abs(sample.hz * rate - 440 * 2 ** ((midi - 69) / 12)) < 0.01)
+  }
+  await checkPositions(['5孔吹', '6孔吹', '7孔吹', '8孔吹'])
+  await shot('harmonica-performance-c')
+  await demo(72)
+  await mode.selectOption('original')
+  await checkPositions(['7孔吸推', '9孔吸', '10孔吸', '11孔吸推'])
+  await demo(82)
+  await page.setViewportSize({ width: 940, height: 660 })
+  await mode.selectOption('custom')
+  await shift.fill('-6')
+  await shift.blur()
+  for (const invalid of ['-25', '25', '0.5', '']) {
+    await shift.fill(invalid)
+    await shift.blur()
+    assert.equal(await shift.inputValue(), '-6')
+  }
+  await checkPositions(['6孔吹'])
+  assert.equal(await page.locator('.cursor .note-detail b').innerText(), 'E5')
+  assert(await page.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await shot('harmonica-performance-custom-940')
+  await demo(76)
+
+  // Isolate the tonic for grading. The same microphone input must fail
+  // after restoring C mode, where the new target is two whole tones lower.
+  await page.setViewportSize({ width: 1220, height: 806 })
+  await click('选段与书签')
+  await field('选段终点').selectOption('0')
+  await click('返回跟谱控制')
+  await click('节拍器设置')
+  await field('预备拍').selectOption('off')
+  await click('关闭节拍设置')
+  await field('跟谱速度').fill('120')
+  await click('开麦评分')
+  const mic = await installScoreInput(page)
+  await mic.start(659.255)
+  assert(await mode.isDisabled())
+  assert(await shift.isDisabled())
+  assert.equal(await mic.finish(1600), '本段 100 分')
+  await mode.selectOption('c')
+  await mic.start(659.255)
+  assert.equal(await mic.finish(1600), '本段 35 分')
+  await mic.start(523.251)
+  assert.equal(await mic.finish(1600), '本段 100 分')
+  await mode.selectOption('original')
+  await mic.start(932.328)
+  assert.equal(await mic.finish(1600), '本段 100 分')
+  await mic.restore()
+  await click('开麦评分')
+  await field('跟谱对象').selectOption('piano')
+  assert.equal(await mode.count(), 0)
+  assert.equal(await page.locator('.cursor .note-detail b').innerText(), 'B♭4')
 }

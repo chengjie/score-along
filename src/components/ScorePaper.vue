@@ -14,8 +14,14 @@ import StaffView, { type PracticePreview } from './StaffView.vue'
 import ScoreReaderBar from './ScoreReaderBar.vue'
 import type { CountIn } from './CountInSpotlight.vue'
 import type { Step } from '../learning/score'
+import type { Reed } from '../music'
 import { paperRows } from '../learning/paperRows'
-import type { BookmarkFlags, NoteFeedback, ScoreInstrument } from '../learning/scoreGuide'
+import {
+  guideHeight,
+  type BookmarkFlags,
+  type NoteFeedback,
+  type ScoreInstrument,
+} from '../learning/scoreGuide'
 import { useScoreDisplay } from '../learning/useScoreDisplay'
 import { useScoreSelection } from '../learning/useScoreSelection'
 import {
@@ -42,6 +48,7 @@ const props = defineProps<{
   judging: boolean
   practicePreview?: PracticePreview
   instrument?: ScoreInstrument
+  routes?: (Reed | null)[]
   tonicOctave?: 4 | 5
   shift?: number
   freeOctave?: boolean
@@ -52,7 +59,7 @@ const props = defineProps<{
   flags?: BookmarkFlags
   editedNotes?: ReadonlySet<number>
 }>()
-const miniPiano = defineModel<boolean | undefined>('miniPiano', { default: undefined })
+const showMini = defineModel<boolean | undefined>('showMini', { default: undefined })
 const emit = defineEmits<{ seek: [index: number]; range: [left: number, right: number]; legacy: [] }>()
 const { lines, zoom, lyrics, names, tip } = useScoreDisplay(() => props.instrument)
 const hasLyrics = computed(() => props.instrument === 'voice' && props.steps.some((s) => s.lyric))
@@ -68,8 +75,10 @@ const { gestures, beforeClick, preview } = useScoreSelection(
 // A numbered score has no stave above the captions. Give it a larger
 // design size, while keeping the reader's chosen zoom as a relative scale.
 const factor = computed(() => {
-  const spacious = !lines.value[0] && (props.instrument === 'harmonica' || props.instrument === 'voice')
-  return (zoom.value / 100) * (spacious ? 1.4 : 1)
+  const scale = zoom.value / 100
+  if (lines.value[0]) return scale
+  if (props.instrument === 'harmonica' && lines.value[2]) return scale * 1.25
+  return props.instrument === 'harmonica' || props.instrument === 'voice' ? scale * 1.4 : scale
 })
 const viewport = ref<HTMLElement>()
 const width = ref(0)
@@ -106,7 +115,7 @@ const estimated = computed(() =>
     (35 +
       (lines.value[0] ? 98 : 0) +
       (lines.value[1] ? 47 : 0) +
-      (lines.value[2] ? (props.instrument === 'guitar' ? 74 : 32) : 0)) *
+      (lines.value[2] ? guideHeight(props.instrument) : 0)) *
       factor.value,
   ),
 )
@@ -270,8 +279,8 @@ onBeforeUnmount(() => {
       :names="names"
       :tip="tip"
       :has-lyrics="hasLyrics"
-      :mini-piano="instrument === 'piano' ? miniPiano : undefined"
-      @update:mini-piano="miniPiano = $event"
+      :instrument="instrument"
+      v-model:show-mini="showMini"
     >
       <button
         v-if="!editedNotes"
@@ -356,6 +365,7 @@ onBeforeUnmount(() => {
             :row-lines="lines"
             :row-lyrics="lyrics"
             :instrument="instrument"
+            :routes="routes"
             :tonic-octave="tonicOctave"
             :shift="shift"
             :free-octave="freeOctave"

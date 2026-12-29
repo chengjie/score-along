@@ -1,9 +1,10 @@
-import { label, names } from '../music'
+import { label, names, reedText, type Reed } from '../music'
 import { GUITAR_TUNINGS } from '../utils/guitarTunings'
 import type { Step } from './score'
 import type { Mark } from './scoreFiles'
 import { validFinger } from './scoreMarks'
 import { pianoKey } from './piano'
+import { maxHarmonicaTranspose } from './harmonicaShift'
 
 export { pianoKey }
 
@@ -25,11 +26,9 @@ export function bookmarkFlags(marks: Mark[]) {
 }
 export type BookmarkFlags = ReturnType<typeof bookmarkFlags>
 
-// The editor accepts ±24 semitones. Prefer preserving the key by moving
-// whole octaves, then find the smallest shift that fits every melody note.
-const shifts = [0, 12, -12, 24, -24]
-for (let i = 1; i < 24; i++) if (i !== 12) shifts.push(i, -i)
-export function playableShift(steps: Step[], playable: (midi: number) => boolean) {
+// Prefer an octave change from the current performance key, but keep the
+// resulting custom value within the range measured from the original key.
+export function playableShift(steps: Step[], playable: (midi: number) => boolean, current = 0) {
   const notes = [...new Set(steps.flatMap((s) => (s.midi === null ? [] : [s.midi])))]
   const checked = new Map<number, boolean>()
   function available(midi: number) {
@@ -37,24 +36,35 @@ export function playableShift(steps: Step[], playable: (midi: number) => boolean
     if (!checked.has(midi)) checked.set(midi, playable(midi))
     return checked.get(midi)
   }
+  const shifts = Array.from(
+    { length: 2 * maxHarmonicaTranspose + 1 },
+    (_, i) => i - maxHarmonicaTranspose - current,
+  )
+  shifts.sort((a, b) => Number(!!(a % 12)) - Number(!!(b % 12)) || Math.abs(a) - Math.abs(b) || b - a)
   return shifts.find((shift) => notes.every((midi) => available(midi + shift)))
 }
 
 export const layersFor = {
-  harmonica: undefined,
+  harmonica: ['口琴谱', '上排是推荐孔号，下排是吹或吸。标「推」时按下推键，其余松开。'],
   piano: ['钢琴键位', '下方是 88 键钢琴从左至右的键号，黑底表示黑键。音符上方的指法取自谱面。'],
   guitar: ['六线谱', '标准调弦，最上方是一弦，0 表示空弦。自动推荐单音低把位，和弦标记取自谱面。'],
   voice: ['唱名', '按实唱音高标注固定唱名与目标音，五线谱和简谱保留原谱。'],
 } as const
 
+// Keep the virtual page estimate, engraved barlines and note buttons aligned.
+export function guideHeight(instrument?: ScoreInstrument) {
+  return instrument === 'guitar' ? 74 : instrument === 'harmonica' ? 40 : 32
+}
+
 // Single-note tab uses sounding pitch. Prefer the lowest available fret
 // consistently, including across line wraps and held notes.
+export const lastFret = 20
 export function fretFor(midi: number | null) {
   if (midi === null) return
   const opens = GUITAR_TUNINGS.standard.midi
   for (let i = opens.length - 1; i >= 0; i--) {
     const fret = midi - opens[i]
-    if (fret >= 0 && fret <= 20) return { string: 6 - i, fret }
+    if (fret >= 0 && fret <= lastFret) return { string: 6 - i, fret }
   }
 }
 
@@ -74,8 +84,17 @@ export function scoreMark(step: Step, instrument?: ScoreInstrument, breath = fal
   return ''
 }
 
-export function noteGuide(step: Step, instrument: ScoreInstrument, shift = 0, freeOctave = false) {
-  if (instrument === 'harmonica') return ''
+export function noteGuide(
+  step: Step,
+  instrument: ScoreInstrument,
+  shift = 0,
+  freeOctave = false,
+  reed?: Reed | null,
+) {
+  if (instrument === 'harmonica') {
+    if (reed === undefined || step.midi === null) return ''
+    return reed ? reedText(reed) : '超出口琴音域'
+  }
   const mark = scoreMark(step, instrument)
   const printed = mark ? '谱面 ' + mark + ' · ' : ''
   if (step.midi === null) return printed + '休止'

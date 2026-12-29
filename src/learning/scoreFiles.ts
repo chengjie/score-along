@@ -266,13 +266,19 @@ export function suggested(
   topD: boolean,
   locks: Record<number, string> = {},
   habits: Record<number, string> = {},
+  useFifthHole = false,
 ) {
   const result: (Reed | null)[] = Array(steps.length).fill(null)
   const byPitch = new Map<number, Reed[]>()
   const runs: { from: number; end: number; midi: number | null; all: Reed[]; lock?: Reed }[] = []
   for (let i = 0; i < steps.length;) {
     const midi = steps[i].midi
-    if (midi !== null && !byPitch.has(midi)) byPitch.set(midi, scoreFingerings(midi, topD))
+    if (midi !== null && !byPitch.has(midi)) {
+      const reeds = scoreFingerings(midi, topD)
+      // C practice fixes middle 1 to hole 5, even after a lower neighbouring
+      // note. Keep all previous choices intact for original-key practice.
+      byPitch.set(midi, useFifthHole && midi === 72 ? reeds.filter((r) => r.hole === 5) : reeds)
+    }
     const all = midi === null ? [] : byPitch.get(midi)!
     // A lock can be stored on any fragment of a tie. The first valid one
     // wins, including when an older lock is invalid under the current tuning.

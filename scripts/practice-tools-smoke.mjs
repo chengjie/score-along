@@ -138,6 +138,7 @@ export async function practiceToolsSmoke(page, click, shot) {
       for (const [name, selector] of [
         ['简谱', '.digit'],
         ['五线谱', '.vf-stavenote'],
+        ['口琴谱', '.harmonica-guide'],
       ]) {
         const layer = field(name)
         const symbols = paper.locator(selector)
