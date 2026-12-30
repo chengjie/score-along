@@ -482,7 +482,19 @@ mod tests {
     #[test]
     fn migrate_restart_and_restore_default_keep_reviews_assets_and_both_backups() {
         let home = Fixture::new();
-        let disk = Fixture::new();
+        // Optionally exercise a second mounted volume. Only create and clean
+        // our own temporary child, never use that volume's existing library.
+        let disk = match std::env::var_os("SCOREALONG_TEST_MUSIC_PARENT") {
+            Some(parent) => {
+                let fixture = Fixture::new_in(parent.into());
+                assert_ne!(
+                    identity(&home.0).unwrap().0,
+                    identity(&fixture.0).unwrap().0
+                );
+                fixture
+            }
+            None => Fixture::new(),
+        };
         let library = Library::new(home.0.clone(), false);
         let item = insert(&library);
         assert!(library.location().unwrap().is_default);

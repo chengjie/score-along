@@ -137,7 +137,9 @@ impl Library {
     }
     fn run<T>(&self, f: impl FnOnce(&mut Catalog) -> Res<T>) -> Reply<T> {
         let mut state = self.catalog.lock().map_err(|_| "Music storage busy")?;
-        let catalog = self.current(&mut state).map_err(|_| "Music library unavailable")?;
+        let catalog = self
+            .current(&mut state)
+            .map_err(|_| "Music library unavailable")?;
         f(catalog).map_err(|_| "Music operation failed")
     }
 }
@@ -633,11 +635,14 @@ mod tests {
     pub(super) struct Fixture(pub(super) PathBuf);
     impl Fixture {
         pub(super) fn new() -> Self {
+            Self::new_in(std::env::temp_dir())
+        }
+        pub(super) fn new_in(parent: PathBuf) -> Self {
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let root = std::env::temp_dir().join(format!(
+            let root = parent.join(format!(
                 "score-along-music-test-{}-{stamp}",
                 std::process::id()
             ));
