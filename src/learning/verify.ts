@@ -384,8 +384,24 @@ export async function verifyDesktop(phase: (name: string) => void) {
     (_, i) => 0.4 * Math.sin((2 * Math.PI * 440 * i) / vocalRate),
   )
   const lead = await isolateLead(singleTone, singleTone, signal)
-  const melody = await trackMelody(lead, 440, signal)
+  const melody = await trackMelody(lead, 440, signal, undefined, 'mix', { left: singleTone })
   if (melody.length !== 1 || melody[0].midi !== 69) throw Error('Vocal extraction')
+  phase('offline rhythm and score timing')
+  const { analyzeRhythm, exactVocalSteps, quantizeVocalSteps } = await import('./vocalRhythm')
+  const pulse = new AudioBuffer({ numberOfChannels: 1, length: vocalRate * 8, sampleRate: vocalRate })
+  for (let i = 0; i < 16; i++) pulse.getChannelData(0)[(i * vocalRate) / 2] = i % 4 ? 0.45 : 1
+  const events = [{ start: 0.51, end: 1.48, midi: 69 }]
+  const grid = await analyzeRhythm(pulse, events, signal)
+  const raw = exactVocalSteps(events, pulse.duration, grid)
+  const written = quantizeVocalSteps(events, pulse.duration, grid)
+  if (
+    Math.abs(grid.bpm - 120) > 0.5 ||
+    grid.meter !== '4/4' ||
+    Math.abs((raw[1].start * 60) / grid.bpm - 0.51) > 1e-6 ||
+    written[1].start !== 1 ||
+    written[1].length !== 2
+  )
+    throw Error('Offline score timing ' + JSON.stringify(grid))
   phase('vocal pitch and scoring')
   const { gradePhrase, parseLyrics, vocalPhrases } = await import('./vocal')
   const { shiftedSteps } = await import('./vocalSession')
@@ -520,7 +536,8 @@ export async function verifyDesktop(phase: (name: string) => void) {
     )
       throw Error('Score editing')
   }
-  if ('__studioVoiceCheck' in window) await verifyVoiceIPC(phase)
+  if ('__studioMusicCheck' in window) await (await import('./verifyMusic')).verifyMusic(phase)
+  else if ('__studioVoiceCheck' in window) await verifyVoiceIPC(phase)
   await invoke('mounted')
 }
 
@@ -531,6 +548,7 @@ async function verifyVoiceIPC(phase: (stage: string) => void) {
   const { vocalCapabilities, analyzeVocal } = await import('./vocalNative')
   const c = await vocalCapabilities()
   if (!c.tiny || !c.mdx || !c.game || !c.full) throw Error(c.reason || 'missing voice models')
+  if (c.source !== 'installed') throw Error('Expected separately installed voice models')
   const tau = 2 * Math.PI
   function sample(t: number) {
     const p = tau * 220 * t + 0.08 * Math.sin(tau * 5.1 * t)
@@ -568,6 +586,7 @@ async function verifyVoiceIPC(phase: (stage: string) => void) {
     !result.detail.includes('UVR') ||
     !result.detail.includes('GAME Small') ||
     !result.detail.includes('CREPE Full') ||
+    !result.original?.notes.length ||
     result.lead?.length !== 48000 ||
     !result.lead.getChannelData(0).some((v) => Math.abs(v) > 0.01) ||
     !result.notes.some(
@@ -575,5 +594,21 @@ async function verifyVoiceIPC(phase: (stage: string) => void) {
     )
   )
     throw Error('voice IPC ' + result.detail + ' ' + JSON.stringify(result.notes.slice(0, 5)))
+  const { backingBlocks } = await import('./musicBacking')
+  const [{ block }] = backingBlocks(source, result.lead, 0, source.length)
+  const left = block.getChannelData(0),
+    right = block.getChannelData(1)
+  let original = 0,
+    residual = 0,
+    sideError = 0
+  const mixL = source.getChannelData(0),
+    mixR = source.getChannelData(1)
+  for (let i = 0; i < source.length; i++) {
+    original += (mixL[i] + mixR[i]) ** 2
+    residual += (left[i] + right[i]) ** 2
+    sideError = Math.max(sideError, Math.abs(left[i] - right[i] - (mixL[i] - mixR[i])))
+  }
+  if (!(residual < original && sideError < 1e-5)) throw Error('Backing separation')
+  phase('stereo backing, centre reduction ' + (10 * Math.log10(original / residual)).toFixed(1) + ' dB')
   phase('verified ' + result.detail)
 }

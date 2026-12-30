@@ -689,7 +689,7 @@ export async function toolsSmoke(page, click, shot) {
     })
     await page.reload()
     await page.locator('.desktop .score-library').waitFor()
-    await page.waitForFunction(() => window.githubChecks === 1)
+    assert.equal(await page.evaluate(() => window.githubChecks), 0)
     for (const [width, height] of [
       [940, 660],
       [1220, 781],
@@ -738,7 +738,7 @@ export async function toolsSmoke(page, click, shot) {
       assert.equal(await page.locator('header').evaluate((el) => el.getBoundingClientRect().top), 0)
       await click('我的曲谱')
     }
-    assert.equal(await page.evaluate(() => window.githubChecks), 1)
+    assert.equal(await page.evaluate(() => window.githubChecks), 0)
   }
 
   await printAndRestore()

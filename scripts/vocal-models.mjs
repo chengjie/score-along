@@ -6,13 +6,13 @@ import { execFileSync } from 'node:child_process'
 const archiveHash = 'f872412c707369db80894ac26f18e27f73c584d41e24a5021b88be994679e64f'
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const manifest = JSON.parse(readFileSync('src-tauri/vocal-models.json', 'utf8'))
-const [mode, source, tiny] = process.argv.slice(2)
+const [mode, source, tiny, output] = process.argv.slice(2)
 if (!['--verify', '--import', '--check'].includes(mode))
   throw Error(
-    'Use --verify [directory], --check, or --import OnKey_0.3.6_arm64.app.tar.gz crepe-tiny.onnx',
+    'Use --verify [directory], --check, or --import OnKey_0.3.6_arm64.app.tar.gz crepe-tiny.onnx [directory]',
   )
 const importing = mode === '--import'
-const dir = mode === '--verify' && source ? source : 'src-tauri/models'
+const dir = (importing ? output : source) || 'src-tauri/models'
 if (importing && (!tiny || !source || hash(readFileSync(source)) !== archiveHash))
   throw Error('需要经校验的 OnKey 0.3.6 arm64 归档和 tiny 权重')
 let count = 0

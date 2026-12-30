@@ -3,7 +3,7 @@ import { tr } from '../i18n'
 import { invoke } from '@tauri-apps/api/core'
 import { ExternalLink, PackageCheck, RefreshCw } from '@lucide/vue'
 import { version } from '../../src-tauri/tauri.conf.json'
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { feed, checking, installing, updateMessage, checkUpdates, install } from '../updates'
 
 const confirm = ref(false)
@@ -16,9 +16,6 @@ async function openReleases() {
     openFailed.value = true
   }
 }
-onMounted(() => {
-  if (!updateMessage.value) void checkUpdates()
-})
 </script>
 <template>
   <section class="panel lesson release">

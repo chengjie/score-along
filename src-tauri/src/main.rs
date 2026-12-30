@@ -4,6 +4,7 @@ mod backup;
 mod input;
 mod midi;
 mod metronome;
+mod music;
 mod storage;
 use rusqlite::Connection;
 use std::sync::Mutex;
@@ -50,9 +51,28 @@ fn mounted(app: tauri::AppHandle, failure: Option<String>, stage: Option<String>
     }
 }
 fn main() {
+    let context = tauri::generate_context!();
+    // This offline command does not start the WebView or open the music library.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--install-vocal-models")) {
+        let Some(folder) = args.next().filter(|_| args.next().is_none()) else {
+            eprintln!("Usage: score-along --install-vocal-models <directory>");
+            std::process::exit(2);
+        };
+        if let Err(error) = vocal::install_cli(&context.config().identifier, folder.into()) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        println!("SCOREALONG_VOCAL_MODELS_INSTALLED");
+        return;
+    }
+    let voice_check = std::env::args().any(|arg| arg == "--verify-vocal");
     let mut builder = tauri::Builder::default();
     if verifying() {
-        if std::env::args().any(|arg| arg == "--verify-vocal") {
+        if std::env::args().any(|s| s == "--verify-music") {
+            builder = builder.append_invoke_initialization_script("window.__studioMusicCheck = true;");
+        }
+        if voice_check {
             builder = builder.append_invoke_initialization_script("window.__studioVoiceCheck = true;");
         }
         builder = builder.append_invoke_initialization_script(r#"
@@ -74,16 +94,22 @@ fn main() {
             if webview.label() == "main" {
                 vocal::clear();
                 if matches!(page.event(), tauri::webview::PageLoadEvent::Started) {
+                    if let Some(library) = webview.try_state::<music::Library>() {
+                        library.clear_transfers();
+                    }
                     let _ = metronome::close(webview.app_handle());
                 }
             }
         })
         .on_window_event(metronome::window_event)
-        .setup(|app| {
+        .setup(move |app| {
             let models = if cfg!(debug_assertions) {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models")
             } else { app.path().resource_dir()?.join("models") };
-            vocal::configure(models, app.path().app_cache_dir().ok());
+            let data = if !verifying() || voice_check {
+                Some(app.path().app_data_dir()?)
+            } else { None };
+            vocal::configure(models, data, app.path().app_cache_dir().ok());
             let mut db = if verifying() {
                 Connection::open_in_memory()?
             } else {
@@ -107,12 +133,18 @@ fn main() {
             };
             init(&mut db)?;
             app.manage(Store(Mutex::new(db)));
+            app.manage(music::Library::new(app.path().app_data_dir()?, verifying()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            music::music_list, music::music_info, music::music_read, music::music_reveal,
+            music::music_free, music::music_stage, music::music_chunk, music::music_abort,
+            music::music_commit, music::music_purge,
+            music::archive::music_archive_begin, music::archive::music_archive_append,
+            music::archive::music_archive_read, music::archive::music_archive_close,
             vocal::vocal_capabilities, vocal::vocal_begin, vocal::vocal_chunk,
             vocal::vocal_progress, vocal::vocal_analyze, vocal::vocal_cancel,
-            vocal::vocal_preview, vocal::vocal_live,
+            vocal::vocal_preview, vocal::vocal_witness, vocal::vocal_live, vocal::vocal_install_models,
             backup::save_backup,
             backup::save_vault,backup::scan_page,
             backup::save_document,
@@ -137,6 +169,6 @@ fn main() {
             midi::midi_sources,
             midi::midi_connect
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("ScoreAlong startup failed");
 }

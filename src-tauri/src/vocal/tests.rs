@@ -5,7 +5,16 @@ use std::f32::consts::TAU;
 fn missing_assets_are_independent() {
     let c = verify(Path::new("/nonexistent/score-along-models"));
     assert!(!c.mdx && !c.full && !c.game && !c.tiny);
+    assert_eq!(c.source, "none");
     assert!(c.reason.contains("UVR"));
+    let models = Models::new(PathBuf::from("/nonexistent/score-along-models"), None);
+    assert!(models.witness(&[0.; 1600], &[4], &Task::default()).is_err());
+}
+
+fn model_fixture() -> PathBuf {
+    std::env::var_os("SCOREALONG_VOICE_MODELS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models"))
 }
 #[test]
 fn invalid_input_never_changes_the_upload_cursor() {
@@ -70,7 +79,7 @@ fn calibration(t: f32) -> f32 {
 #[test]
 #[ignore = "requires the verified local voice models"]
 fn local_models() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models");
+    let dir = model_fixture();
     let cache = std::env::var_os("SCOREALONG_ML_TEST_CACHE").map(PathBuf::from);
     let models = Models::new(dir, cache);
     let caps = models.caps();
@@ -83,6 +92,15 @@ fn local_models() {
     let result = models.tiny(&x, 48000).unwrap();
     eprintln!("Tiny result {result:?}");
     assert!((result[0] - 220.).abs() < 5. && result[1] > 0.5);
+    let lead: Vec<_> = (0..16000).map(|i| calibration(i as f32 / 16000.)).collect();
+    let ticks: Vec<_> = (0..100).step_by(2).collect();
+    let probes = models.witness(&lead, &ticks, &Task::default()).unwrap();
+    assert_eq!(probes.len(), ticks.len());
+    assert_eq!(probes[0], [0., 0.]);
+    assert_eq!(probes[49], [0., 0.]);
+    assert!(probes[2..49]
+        .iter()
+        .all(|[hz, confidence]| (hz - 220.).abs() < 5. && *confidence > 0.5));
     let dry: Vec<f32> = (0..RATE * 3)
         .flat_map(|i| {
             let t = i as f32 / RATE as f32;
@@ -152,10 +170,11 @@ fn paired_benchmark() {
     use std::process::{Command, Stdio};
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let cache = std::env::var_os("SCOREALONG_ML_TEST_CACHE").map(PathBuf::from);
-    let m = Models::new(root.join("models"), cache);
+    let m = Models::new(model_fixture(), cache);
     let c = m.caps();
     assert!(c.mdx && c.full && c.game, "{}", c.reason);
-    let manifest = std::env::var_os("SCOREALONG_VOICE_CASES").expect("SCOREALONG_VOICE_CASES missing");
+    let manifest =
+        std::env::var_os("SCOREALONG_VOICE_CASES").expect("SCOREALONG_VOICE_CASES missing");
     let mut runner = Command::new("node")
         .arg("scripts/vocal-benchmark.mjs")
         .arg(manifest)
@@ -166,6 +185,7 @@ fn paired_benchmark() {
         .unwrap();
     let mut input = BufReader::new(runner.stdout.take().unwrap());
     let mut output = runner.stdin.take().unwrap();
+    let mut last_lead = Vec::new();
     loop {
         let mut size = [0; 4];
         input.read_exact(&mut size).unwrap();
@@ -173,6 +193,29 @@ fn paired_benchmark() {
         if n == 0 {
             break;
         }
+        // Optional Tiny probe on the preceding mix. The runner supplies
+        // only 10 ms frame coordinates, as the WebView does.
+        if n == u32::MAX as usize {
+            assert!(!last_lead.is_empty(), "witness requires a prior mix");
+            input.read_exact(&mut size).unwrap();
+            let count = u32::from_le_bytes(size) as usize;
+            assert!(count <= pitch::WITNESS_LIMIT);
+            let ticks: Vec<_> = (0..count)
+                .map(|_| {
+                    input.read_exact(&mut size).unwrap();
+                    u32::from_le_bytes(size) as usize
+                })
+                .collect();
+            let probes = m.witness(&last_lead, &ticks, &Task::default()).unwrap();
+            let json = serde_json::to_vec(&probes).unwrap();
+            output
+                .write_all(&(json.len() as u32).to_le_bytes())
+                .unwrap();
+            output.write_all(&json).unwrap();
+            output.flush().unwrap();
+            continue;
+        }
+        drop(last_lead);
         assert!(n <= LIMIT);
         let mut mode = [0; 1];
         input.read_exact(&mut mode).unwrap();
@@ -193,6 +236,73 @@ fn paired_benchmark() {
         let bytes: Vec<u8> = lead.iter().flat_map(|x| x.to_le_bytes()).collect();
         output.write_all(&bytes).unwrap();
         output.flush().unwrap();
+        last_lead = lead;
     }
     assert!(runner.wait().unwrap().success());
+}
+
+#[test]
+#[ignore = "requires the verified local voice models"]
+fn timed_mixed_calibration() {
+    let cache = std::env::var_os("SCOREALONG_ML_TEST_CACHE").map(PathBuf::from);
+    let models = Models::new(model_fixture(), cache);
+    assert!(models.caps().reason.is_empty());
+    // Cover two 20 s joins. The same stationary vowel crosses both seams.
+    let stereo: Vec<_> = (0..43 * RATE)
+        .flat_map(|i| {
+            let t = i as f32 / RATE as f32;
+            let y = if (5.0..9.0).contains(&t) || (25.0..31.0).contains(&t) {
+                0.
+            } else {
+                calibration(t)
+            };
+            let side = 0.06 * (TAU * 173. * t).sin();
+            [y + side, y - side]
+        })
+        .collect();
+    let start = std::time::Instant::now();
+    let (report, lead) = analyze(&models, stereo, true, &Task::default()).unwrap();
+    let hits = report
+        .track
+        .iter()
+        .filter(|p| (p.1 - 57.).abs() < 0.5 && p.2 >= 0.45)
+        .count();
+    eprintln!(
+        "Mixed calibration {:.3}s {} notes={} frames={} hits={} peak={:.6}",
+        start.elapsed().as_secs_f64(),
+        report.detail,
+        report.notes.len(),
+        report.track.len(),
+        hits,
+        lead.iter().copied().map(f32::abs).fold(0., f32::max)
+    );
+    assert!(report.detail.contains("GAME Small") && report.detail.contains("CREPE Full"));
+    assert_eq!(lead.len(), 43 * 16000);
+    assert_eq!(report.track.len(), 4300);
+    assert!(hits > 2700);
+}
+
+#[test]
+fn parallel_progress_is_monotonic_and_both_passes_observe_cancellation() {
+    let task = Task::default();
+    task.progress(0.48, "识别音符").unwrap();
+    std::thread::scope(|scope| {
+        for pass in [Pass::Notes, Pass::Pitch] {
+            let task = &task;
+            scope.spawn(move || {
+                let mut last = 0.48;
+                // Simulate a failed Core ML pass followed by a CPU retry.
+                for fraction in [0.25, 0.7, 0., 0.3, 1.] {
+                    task.advance(pass, fraction).unwrap();
+                    let progress = task.status.lock().unwrap().fraction;
+                    assert!(last <= progress && progress < 1.);
+                    last = progress;
+                }
+            });
+        }
+    });
+    assert!((task.status.lock().unwrap().fraction - 0.995).abs() < 1e-6);
+    task.stopped.store(true, Ordering::Relaxed);
+    assert!(task.advance(Pass::Pitch, 1.).is_err());
+    assert!(task.advance(Pass::Notes, 1.).is_err());
 }

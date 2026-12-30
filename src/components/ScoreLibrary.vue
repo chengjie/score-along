@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
-import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import {
   ArrowRight,
-  AudioLines,
   BookOpen,
   Bookmark,
   Check,
@@ -29,6 +28,7 @@ import { readScore, sheetFromPart, type Sheet } from '../learning/scoreFiles'
 import type { HarmonicaTuning } from '../learning/harmonicaPractice'
 import { NumberScore, ScoreBooks } from './musicIcons'
 import LibraryActions from './LibraryActions.vue'
+import type { MusicTarget } from '../learning/useMusicIndex'
 import LibraryDrafts from './LibraryDrafts.vue'
 import { compositionDrafts, type Composition } from '../learning/composition'
 import { importEditorDraft } from '../learning/compositionLegacy'
@@ -53,9 +53,7 @@ import {
   type LibraryFilters,
 } from '../learning/scoreLibrary'
 
-const VocalImport = defineAsyncComponent(() => import('./VocalImport.vue'))
 const props = defineProps<{
-  a4: number
   topD: boolean
   tunings: ReadonlyMap<string, HarmonicaTuning>
   sheets: Sheet[]
@@ -75,6 +73,7 @@ const emit = defineEmits<{
   resumeDraft: [id: string]
   openFull: []
   open: [sheet: Sheet]
+  music: [target: MusicTarget]
   bookmarks: [sheet: Sheet]
   edit: [sheet: Sheet]
   create: [action: 'scan' | 'numbers']
@@ -273,8 +272,12 @@ function openFile(e: Event) {
   // Some file pickers let users override the file type filter.
   if (/\.(pdf|png|jpe?g)$/i.test(file.name)) {
     batchStatus.value = tr('scoreLibrary.chooseImportScoreScanStaffImage')
-  } else if (file.type.startsWith('audio/') && !/\.midi?$/i.test(file.name)) {
-    batchStatus.value = tr('scoreLibrary.chooseImportScoreExtractMelodyFrom')
+  } else if (
+    (file.type.startsWith('audio/') ||
+      /\.(mp3|m4a|wav|flac|ogg|aiff?|aac|opus|caf|webm|mp4)$/i.test(file.name)) &&
+    !/\.midi?$/i.test(file.name)
+  ) {
+    batchStatus.value = tr('musicNav.audioHint')
   } else {
     showingDrafts.value = false
     batchStatus.value = ''
@@ -286,37 +289,6 @@ function openFile(e: Event) {
 function dismissMenu() {
   menu.value = false
   trigger.value?.focus({ preventScroll: true })
-}
-const audioDialog = ref<HTMLDialogElement>()
-const analyzing = ref(false)
-const audioError = ref('')
-function openAudio() {
-  dismissMenu()
-  audioError.value = ''
-  analyzing.value = true
-  audioDialog.value?.showModal()
-}
-function closeAudio() {
-  if (batchBusy.value) return
-  audioDialog.value?.close()
-  analyzing.value = false
-}
-async function saveMelody(sheet: Sheet) {
-  if (batchBusy.value) return
-  batchBusy.value = true
-  audioError.value = ''
-  try {
-    await props.saveSheets([sheet])
-  } catch {
-    audioError.value = tr('scoreLibrary.couldnTSaveTheMelodyCheck')
-    return
-  } finally {
-    batchBusy.value = false
-  }
-  closeAudio()
-  switchCollection('all')
-  resetFilters()
-  emit('open', sheet)
 }
 function toggleRow(id: string) {
   if (selected.value.has(id)) selected.value.delete(id)
@@ -411,12 +383,6 @@ function source(s: Sheet) {
               }}<small>{{ tr('scoreLibrary.typeOrPasteNumberedNotationPhotos') }}</small></span
             >
           </button>
-          <button @click="openAudio">
-            <AudioLines :size="18" /><span
-              >{{ tr('scoreLibrary.extractMelodyFromAudio')
-              }}<small>{{ tr('scoreLibrary.extractLeadVocalsFromASong') }}</small></span
-            >
-          </button>
           <div class="batch">
             <button @click="chooseFiles(true)">
               <Files :size="18" /><span
@@ -450,15 +416,6 @@ function source(s: Sheet) {
       />
     </div>
   </Teleport>
-  <dialog
-    ref="audioDialog"
-    class="audio-import"
-    :aria-label="tr('scoreLibrary.localAudioAnalysis')"
-    @cancel.prevent="closeAudio"
-  >
-    <p v-if="audioError" role="alert">{{ audioError }}</p>
-    <VocalImport v-if="analyzing" :a4="a4" :inert="batchBusy" @close="closeAudio" @save="saveMelody" />
-  </dialog>
   <ScoreQuickLook
     v-if="previewEntry"
     :sheet="previewEntry.sheet"
@@ -476,6 +433,7 @@ function source(s: Sheet) {
       :save-sheets="saveSheets"
       :delete-sheet="deleteSheet"
       @copy="emit('compose', $event)"
+      @music="emit('music', $event)"
       @message="batchStatus = $event"
     />
     <div class="collections" role="group" :aria-label="tr('scoreLibrary.scoreSource')">
@@ -957,22 +915,6 @@ function source(s: Sheet) {
 .file-menu > small {
   padding: 6px 10px 4px;
   border-top: var(--rim);
-}
-.audio-import {
-  width: min(840px, 90vw);
-  max-height: 86vh;
-  overflow: auto;
-  margin: auto;
-  padding: 24px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--ink);
-  border-radius: var(--radius);
-  box-shadow: 0 16px 70px #0004;
-}
-.audio-import::backdrop {
-  background: #080913a3;
-  backdrop-filter: blur(5px);
 }
 .score-library {
   container: library / inline-size;

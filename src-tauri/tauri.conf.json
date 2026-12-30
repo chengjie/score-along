@@ -15,6 +15,7 @@
         "title": "ScoreAlong · 循谱",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
+        "dragDropEnabled": false,
         "trafficLightPosition": { "x": 20, "y": 28 },
         "backgroundColor": "#101015",
         "width": 1220,
@@ -58,8 +59,7 @@
     },
     "resources": {
       "../LICENSE": "licenses/LICENSE",
-      "../licenses/": "licenses/",
-      "models/": "models/"
+      "../licenses/": "licenses/"
     }
   }
 }

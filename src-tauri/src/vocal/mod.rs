@@ -1,11 +1,13 @@
 //! Local vocal analysis. Only the WebView's selected file is decoded, in memory.
 //! There are no path arguments to the commands. One job owns its PCM until cancellation.
 mod game;
+mod install;
 mod mdx;
 mod pitch;
 mod resample;
 #[cfg(test)]
 mod tests;
+pub use install::install_cli;
 use ort::session::{builder::SessionBuilder, Session};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -15,7 +17,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, OnceLock,
+        Arc, Mutex, OnceLock, RwLock, RwLockReadGuard,
     },
 };
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -38,28 +40,25 @@ pub struct Capabilities {
     full: bool,
     tiny: bool,
     game: bool,
+    source: &'static str,
     reason: String,
 }
-fn verify(dir: &Path) -> Capabilities {
-    let manifest: BTreeMap<String, FileInfo> =
+type Manifest = BTreeMap<String, FileInfo>;
+fn manifest() -> &'static Manifest {
+    static FILES: OnceLock<Manifest> = OnceLock::new();
+    FILES.get_or_init(|| {
         serde_json::from_str(include_str!("../../vocal-models.json"))
-            .expect("checked-in model inventory");
+            .expect("checked-in model inventory")
+    })
+}
+fn verify(dir: &Path) -> Capabilities {
     let mut absent = vec![];
-    for (name, info) in manifest {
-        let path = dir.join(&name);
-        let valid = path
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == info.bytes)
-            && fs::File::open(path).is_ok_and(|mut file| {
-                let mut hasher = Sha256::new();
-                std::io::copy(&mut file, &mut hasher).is_ok()
-                    && format!("{:x}", hasher.finalize()) == info.sha256
-            });
-        if !valid {
-            absent.push(name)
+    for (name, info) in manifest() {
+        if !install::valid(dir, name, info) {
+            absent.push(name.as_str())
         }
     }
-    let has = |name: &str| !absent.iter().any(|v| v == name);
+    let has = |name: &str| !absent.contains(&name);
     let mut missing = vec![];
     let game = !absent.iter().any(|v| v.starts_with("game/"));
     for (ok, name) in [
@@ -77,6 +76,11 @@ fn verify(dir: &Path) -> Capabilities {
         full: has(FULL),
         tiny: has(TINY),
         game,
+        source: if missing.len() == 4 {
+            "none"
+        } else {
+            "bundled"
+        },
         reason: if missing.is_empty() {
             String::new()
         } else {
@@ -85,22 +89,37 @@ fn verify(dir: &Path) -> Capabilities {
     }
 }
 struct Models {
-    dir: PathBuf,
+    bundled: PathBuf,
+    installed: Option<PathBuf>,
     cache: Option<PathBuf>,
-    capabilities: OnceLock<Capabilities>,
+    selected: OnceLock<(PathBuf, Capabilities)>,
     tiny: Mutex<Option<Session>>,
 }
 impl Models {
     fn new(dir: PathBuf, cache: Option<PathBuf>) -> Self {
         Self {
-            dir,
+            bundled: dir,
+            installed: None,
             cache,
-            capabilities: OnceLock::new(),
+            selected: OnceLock::new(),
             tiny: Mutex::new(None),
         }
     }
+    fn active(&self) -> &(PathBuf, Capabilities) {
+        self.selected.get_or_init(|| {
+            // A damaged external pack must never be mixed with a bundled model.
+            if let Some(dir) = &self.installed {
+                let mut caps = verify(dir);
+                if caps.reason.is_empty() {
+                    caps.source = "installed";
+                    return (dir.clone(), caps);
+                }
+            }
+            (self.bundled.clone(), verify(&self.bundled))
+        })
+    }
     fn caps(&self) -> &Capabilities {
-        self.capabilities.get_or_init(|| verify(&self.dir))
+        &self.active().1
     }
     fn tiny(&self, samples: &[f32], rate: u32) -> Res<[f32; 2]> {
         if !(16000..=192000).contains(&rate)
@@ -114,23 +133,40 @@ impl Models {
         }
         let mut net = self.tiny.lock().map_err(|_| "实时分析不可用")?;
         if net.is_none() {
-            *net = Some(pitch::load(&self.dir.join(TINY), None, 1)?)
+            *net = Some(pitch::load(&self.active().0.join(TINY), None, 1)?)
         }
         pitch::live(net.as_mut().unwrap(), samples, rate)
     }
+    fn witness(&self, lead: &[f32], ticks: &[usize], task: &Task) -> Res<Vec<[f32; 2]>> {
+        task.check()?;
+        if !self.caps().tiny {
+            return Err("实时模型不可用".into());
+        }
+        // Keep the single-frame live session available throughout the batch.
+        let mut net = pitch::load(&self.active().0.join(TINY), None, 4)?;
+        pitch::witness(&mut net, lead, ticks, task)
+    }
 }
 // No data-dependent files are cached. Only compiled Core ML graphs, scoped to this manifest.
-pub fn configure(dir: PathBuf, cache: Option<PathBuf>) {
-    let key = format!(
+fn manifest_key() -> String {
+    format!(
         "{:x}",
         Sha256::digest(include_bytes!("../../vocal-models.json"))
-    );
-    let base = cache.map(|c| c.join("voice-coreml-v1").join(key));
-    let _ = MODELS.set(Models::new(dir, base));
+    )
 }
-static MODELS: OnceLock<Models> = OnceLock::new();
-fn models() -> Res<&'static Models> {
-    MODELS.get().ok_or_else(|| "分析引擎未初始化".into())
+pub fn configure(dir: PathBuf, data: Option<PathBuf>, cache: Option<PathBuf>) {
+    let base = cache.map(|c| c.join("voice-coreml-v1").join(manifest_key()));
+    let mut models = Models::new(dir, base);
+    models.installed = data.map(install::location);
+    let _ = MODELS.set(RwLock::new(models));
+}
+static MODELS: OnceLock<RwLock<Models>> = OnceLock::new();
+fn models() -> Res<RwLockReadGuard<'static, Models>> {
+    Ok(MODELS
+        .get()
+        .ok_or("分析引擎未初始化")?
+        .read()
+        .unwrap_or_else(|e| e.into_inner()))
 }
 fn open_network(builder: SessionBuilder, path: &Path, cache: Option<&Path>) -> Res<Session> {
     use ort::execution_providers::{
@@ -160,7 +196,19 @@ fn open_network(builder: SessionBuilder, path: &Path, cache: Option<&Path>) -> R
 #[derive(Default)]
 struct Task {
     stopped: AtomicBool,
-    status: Mutex<(f32, &'static str)>,
+    status: Mutex<Progress>,
+}
+#[derive(Default)]
+struct Progress {
+    fraction: f32,
+    stage: &'static str,
+    notes: f32,
+    pitch: f32,
+}
+#[derive(Clone, Copy)]
+enum Pass {
+    Notes,
+    Pitch,
 }
 impl Task {
     fn check(&self) -> Res<()> {
@@ -173,7 +221,25 @@ impl Task {
     fn progress(&self, n: f32, stage: &'static str) -> Res<()> {
         self.check()?;
         let mut progress = self.status.lock().unwrap();
-        *progress = (progress.0.max(n.min(1.)), stage);
+        progress.fraction = progress.fraction.max(n.min(1.));
+        progress.stage = stage;
+        Ok(())
+    }
+    fn advance(&self, pass: Pass, fraction: f32) -> Res<()> {
+        self.check()?;
+        let mut p = self.status.lock().unwrap();
+        // Concurrent workers share a monotonic clock even if Core ML retries on CPU.
+        let fraction = fraction.clamp(0., 1.);
+        match pass {
+            Pass::Notes => p.notes = p.notes.max(fraction),
+            Pass::Pitch => p.pitch = p.pitch.max(fraction),
+        }
+        p.fraction = 0.48 + 0.12 * p.notes + 0.395 * p.pitch;
+        p.stage = if p.notes < 1. {
+            "识别音符"
+        } else {
+            "核对连续音高"
+        };
         Ok(())
     }
 }
@@ -224,17 +290,14 @@ fn lead_pcm(stereo: &[f32], mut separator: Option<&mut mdx::Mdx>, task: &Task) -
         let mono = if let Some(m) = separator.as_deref_mut() {
             m.separate(
                 piece,
+                end - lo,
                 task,
                 0.02 + 0.44 * start as f32 / total as f32,
                 0.44 * (end - start) as f32 / total as f32,
             )?
         } else {
             let samples: Vec<f32> = piece.chunks_exact(2).map(|v| 0.5 * (v[0] + v[1])).collect();
-            let mut rs = resample::Resampler::new(RATE as f64, 16000.);
-            let mut dry = vec![];
-            rs.process(&samples, &mut dry);
-            rs.process(&[0.; 256], &mut dry);
-            dry
+            resample::Resampler::new(RATE as f64, 16000.).offline(&samples, at(end) - at(lo))
         };
         lead.extend_from_slice(
             mono.get(at(start) - at(lo)..at(end) - at(lo))
@@ -247,8 +310,10 @@ fn lead_pcm(stereo: &[f32], mut separator: Option<&mut mdx::Mdx>, task: &Task) -
     Ok(lead)
 }
 fn analyze(models: &Models, stereo: Vec<f32>, mix: bool, task: &Task) -> Res<(Report, Vec<f32>)> {
+    #[cfg(test)]
+    let started = std::time::Instant::now();
     task.progress(0.01, "检查本地模型")?;
-    let caps = models.caps();
+    let (dir, caps) = models.active();
     let mut methods = vec![];
     let cache = models.cache.as_deref();
     let voice = if mix {
@@ -257,7 +322,7 @@ fn analyze(models: &Models, stereo: Vec<f32>, mix: bool, task: &Task) -> Res<(Re
         }
         task.progress(0.02, "加载主唱分离模型")?;
         let (lead, ml) = accelerated(cache, task, |c| {
-            let mut net = mdx::Mdx::load(&models.dir.join(MDX), c)?;
+            let mut net = mdx::Mdx::load(&dir.join(MDX), c)?;
             lead_pcm(&stereo, Some(&mut net), task)
         })?;
         methods.push(if ml { "UVR · Core ML" } else { "UVR · CPU" });
@@ -266,20 +331,82 @@ fn analyze(models: &Models, stereo: Vec<f32>, mix: bool, task: &Task) -> Res<(Re
         lead_pcm(&stereo, None, task)?
     };
     drop(stereo);
+    #[cfg(test)]
+    eprintln!(
+        "SCOREALONG_TIMING {} {:.3}s",
+        if mix { "UVR" } else { "dry" },
+        started.elapsed().as_secs_f64()
+    );
     task.progress(0.48, "识别音符")?;
     if voice.iter().all(|v| v.abs() < 0.0001) {
         return Err("未检测到可分析的人声".into());
     }
+    // GAME runs on CPU and CREPE usually on Core ML. Share an immutable PCM
+    // slice, keep sessions thread-local, and join before dropping the model lock.
+    let notes_pass = || -> Res<_> {
+        #[cfg(test)]
+        let start = std::time::Instant::now();
+        task.check()?;
+        let mut g = game::Game::load(&dir.join("game"))?;
+        let rows = g.notes(&voice, task)?;
+        #[cfg(test)]
+        eprintln!(
+            "SCOREALONG_TIMING GAME {:.3}s",
+            start.elapsed().as_secs_f64()
+        );
+        Ok((rows, g.failed))
+    };
+    let run_notes = || {
+        let result = caps.game.then(notes_pass);
+        let _ = task.advance(Pass::Notes, 1.);
+        result
+    };
+    let run_pitch = || {
+        #[cfg(test)]
+        let start = std::time::Instant::now();
+        let result = caps.full.then(|| {
+            accelerated(cache, task, |c| {
+                task.check()?;
+                let mut net = pitch::load(&dir.join(FULL), c, 2)?;
+                pitch::track(&mut net, &voice, task)
+            })
+        });
+        let _ = task.advance(Pass::Pitch, 1.);
+        #[cfg(test)]
+        eprintln!(
+            "SCOREALONG_TIMING CREPE {:.3}s",
+            start.elapsed().as_secs_f64()
+        );
+        result
+    };
+    let (game, pitch) = if caps.game && caps.full {
+        std::thread::scope(|scope| {
+            let Ok(worker) = std::thread::Builder::new().spawn_scoped(scope, run_notes) else {
+                return (run_notes(), run_pitch());
+            };
+            let pitch = run_pitch();
+            (
+                worker
+                    .join()
+                    .unwrap_or_else(|_| Some(Err("GAME worker stopped".into()))),
+                pitch,
+            )
+        })
+    } else {
+        (run_notes(), run_pitch())
+    };
+    task.check()?;
+    #[cfg(test)]
+    eprintln!(
+        "SCOREALONG_TIMING total {:.3}s",
+        started.elapsed().as_secs_f64()
+    );
     let mut notes = vec![];
     let mut failed = vec![];
-    if caps.game {
-        let run = game::Game::load(&models.dir.join("game")).and_then(|mut g| {
-            let rows = g.notes(&voice, task)?;
-            failed = g.failed;
-            Ok(rows)
-        });
+    if let Some(run) = game {
         match run {
-            Ok(rows) => {
+            Ok((rows, gaps)) => {
+                failed = gaps;
                 notes = rows
                     .into_iter()
                     .map(|(start, end, midi)| Note { start, end, midi })
@@ -291,19 +418,14 @@ fn analyze(models: &Models, stereo: Vec<f32>, mix: bool, task: &Task) -> Res<(Re
                 });
             }
             Err(e) => {
-                task.check()?;
                 eprintln!("GAME unavailable: {e}");
                 methods.push("GAME 不可用");
             }
         }
     }
-    task.progress(0.73, "加载音高模型")?;
     let mut track = vec![];
-    if caps.full {
-        match accelerated(cache, task, |c| {
-            let mut net = pitch::load(&models.dir.join(FULL), c, 2)?;
-            pitch::track(&mut net, &voice, task, mix)
-        }) {
+    if let Some(run) = pitch {
+        match run {
             Ok((line, ml)) => {
                 track = line;
                 methods.push(if ml {
@@ -313,7 +435,6 @@ fn analyze(models: &Models, stereo: Vec<f32>, mix: bool, task: &Task) -> Res<(Re
                 })
             }
             Err(e) => {
-                task.check()?;
                 eprintln!("CREPE unavailable: {e}");
                 methods.push("CREPE 核对不可用");
             }
@@ -342,7 +463,9 @@ fn analyze(models: &Models, stereo: Vec<f32>, mix: bool, task: &Task) -> Res<(Re
 enum Audio {
     Input(Vec<f32>),
     Running,
-    Preview(Vec<f32>),
+    // The probe worker borrows the completed lead without holding JOB. This
+    // keeps cancellation responsive and avoids copying the entire recording.
+    Preview(Arc<Vec<f32>>),
 }
 struct Job {
     id: String,
@@ -371,6 +494,10 @@ async fn worker<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) 
 #[tauri::command]
 pub async fn vocal_capabilities() -> Res<Capabilities> {
     worker(|| Ok(models()?.caps().clone())).await
+}
+#[tauri::command]
+pub async fn vocal_install_models() -> Res<Option<Capabilities>> {
+    worker(install::pick_and_install).await
 }
 #[tauri::command]
 pub async fn vocal_live(samples: Vec<f32>, rate: u32) -> Res<[f32; 2]> {
@@ -455,14 +582,32 @@ pub async fn vocal_analyze(id: String) -> Res<Report> {
     worker(move || {
         let _serial = INFERENCE.lock().unwrap_or_else(|e| e.into_inner());
         task.check()?;
-        let (report, lead) = analyze(models()?, stereo, mix, &task)?;
+        let (report, lead) = analyze(&*models()?, stereo, mix, &task)?;
         job(&id, |j| {
             if !Arc::ptr_eq(&j.task, &task) {
                 return Err("任务已变更".into());
             }
-            j.audio = Audio::Preview(lead);
+            j.audio = Audio::Preview(Arc::new(lead));
             Ok(report)
         })
+    })
+    .await
+}
+#[tauri::command]
+pub async fn vocal_witness(id: String, ticks: Vec<usize>) -> Res<Vec<[f32; 2]>> {
+    let (lead, task) = job(&id, |j| {
+        let Audio::Preview(ref lead) = j.audio else {
+            return Err("尚无试听音频".into());
+        };
+        if !j.mix || lead.is_empty() {
+            return Err("尚无试听音频".into());
+        }
+        pitch::validate_ticks(lead.len(), &ticks)?;
+        Ok((Arc::clone(lead), Arc::clone(&j.task)))
+    })?;
+    worker(move || {
+        let _serial = INFERENCE.lock().unwrap_or_else(|e| e.into_inner());
+        models()?.witness(&lead, &ticks, &task)
     })
     .await
 }
@@ -470,7 +615,7 @@ pub async fn vocal_analyze(id: String) -> Res<Report> {
 pub fn vocal_progress(id: String) -> Res<(f32, String)> {
     job(&id, |j| {
         let status = j.task.status.lock().unwrap();
-        Ok((status.0, status.1.to_owned()))
+        Ok((status.fraction, status.stage.to_owned()))
     })
 }
 #[tauri::command]

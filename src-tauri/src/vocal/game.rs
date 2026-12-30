@@ -2,7 +2,7 @@
 //! GAME small v1.0.3. Independent vocal transcription, no lyrics required.
 use ndarray::{Array1, Array2, Array3};
 use ort::session::{builder::GraphOptimizationLevel, Session};
-use ort::value::Tensor;
+use ort::value::{Tensor, TensorRef};
 
 const SR: usize = 44_100;
 
@@ -91,7 +91,7 @@ impl Game {
                     }
                 }
                 k = e;
-                task.progress(0.48 + 0.24 * e as f32 / x.len() as f32, "识别音符")?;
+                task.advance(super::Pass::Notes, e as f32 / x.len() as f32)?;
             }
         }
         if tried > 0 && failed == tried {
@@ -103,10 +103,7 @@ impl Game {
     fn piece(&mut self, w: &[f32], task: &super::Task) -> Result<Vec<(f64, f64, f32)>, String> {
         let e = |e: ort::Error| e.to_string();
         let dur = w.len() as f32 / SR as f32;
-        let wave = Tensor::from_array(
-            Array2::from_shape_vec((1, w.len()), w.to_vec()).map_err(|e| e.to_string())?,
-        )
-        .map_err(e)?;
+        let wave = TensorRef::from_array_view(([1usize, w.len()], w)).map_err(e)?;
         let enc = self.encoder.run(ort::inputs!["waveform" => wave, "duration" => Tensor::from_array(Array1::from_vec(vec![dur])).map_err(e)?]).map_err(e)?;
         let (sh, xs) = enc["x_seg"].try_extract_tensor::<f32>().map_err(e)?;
         let t = sh[1] as usize;
@@ -118,7 +115,7 @@ impl Game {
         drop(enc);
         let known = {
             let o = self.dur2bd.run(ort::inputs!["durations" => Tensor::from_array(Array2::from_shape_vec((1, 1), vec![dur]).unwrap()).map_err(e)?,
-                                                  "maskT" => Tensor::from_array(mask_t.clone()).map_err(e)?]).map_err(e)?;
+                                                  "maskT" => TensorRef::from_array_view(mask_t.view()).map_err(e)?]).map_err(e)?;
             let (_, b) = o["boundaries"].try_extract_tensor::<bool>().map_err(e)?;
             Array2::from_shape_vec((1, t), b.to_vec()).map_err(|e| e.to_string())?
         };
@@ -128,20 +125,20 @@ impl Game {
             let o = self
                 .segmenter
                 .run(ort::inputs![
-                "x_seg" => Tensor::from_array(x_seg.clone()).map_err(e)?,
+                "x_seg" => TensorRef::from_array_view(x_seg.view()).map_err(e)?,
                 "language" => Tensor::from_array(Array1::from_vec(vec![0i64])).map_err(e)?,
-                "known_boundaries" => Tensor::from_array(known.clone()).map_err(e)?,
-                "prev_boundaries" => Tensor::from_array(bd.clone()).map_err(e)?,
+                "known_boundaries" => TensorRef::from_array_view(known.view()).map_err(e)?,
+                "prev_boundaries" => TensorRef::from_array_view(bd.view()).map_err(e)?,
                 "t" => Tensor::from_array(Array1::from_vec(vec![step as f32 / 8.0])).map_err(e)?,
-                "maskT" => Tensor::from_array(mask_t.clone()).map_err(e)?,
+                "maskT" => TensorRef::from_array_view(mask_t.view()).map_err(e)?,
                 "threshold" => Tensor::from_array(ndarray::arr0(0.2f32)).map_err(e)?,
                 "radius" => Tensor::from_array(ndarray::arr0(2i64)).map_err(e)?])
                 .map_err(e)?;
             let (_, b) = o["boundaries"].try_extract_tensor::<bool>().map_err(e)?;
             bd = Array2::from_shape_vec((1, t), b.to_vec()).map_err(|e| e.to_string())?;
         }
-        let o = self.bd2dur.run(ort::inputs!["boundaries" => Tensor::from_array(bd.clone()).map_err(e)?,
-                                              "maskT" => Tensor::from_array(mask_t.clone()).map_err(e)?]).map_err(e)?;
+        let o = self.bd2dur.run(ort::inputs!["boundaries" => TensorRef::from_array_view(bd.view()).map_err(e)?,
+                                              "maskT" => TensorRef::from_array_view(mask_t.view()).map_err(e)?]).map_err(e)?;
         let (dsh, durs) = o["durations"].try_extract_tensor::<f32>().map_err(e)?;
         let nn = dsh[1] as usize;
         let durs = durs.to_vec();
@@ -151,7 +148,7 @@ impl Game {
         let o = self.estimator.run(ort::inputs!["x_est" => Tensor::from_array(x_est).map_err(e)?,
                                                  "boundaries" => Tensor::from_array(bd).map_err(e)?,
                                                  "maskT" => Tensor::from_array(mask_t).map_err(e)?,
-                                                 "maskN" => Tensor::from_array(mask_n.clone()).map_err(e)?,
+                                                 "maskN" => TensorRef::from_array_view(mask_n.view()).map_err(e)?,
                                                  "threshold" => Tensor::from_array(ndarray::arr0(0.2f32)).map_err(e)?]).map_err(e)?;
         let (_, pres) = o["presence"].try_extract_tensor::<bool>().map_err(e)?;
         let (_, sc) = o["scores"].try_extract_tensor::<f32>().map_err(e)?;

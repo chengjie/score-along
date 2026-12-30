@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { analyzeVocal, vocalCapabilities } from '../src/learning/vocalNative'
+import { analyzeVocal, vocalCapabilities, NoVocalMelody } from '../src/learning/vocalNative'
 import { validCorrection } from '../src/learning/vocalImport'
 
 // All IPC, device and model output is simulated in memory.
@@ -156,6 +156,54 @@ describe('本地增强分析桥接', () => {
     responses({ vocal_preview: () => new Float32Array(15999).buffer })
     await expect(request(source(), 'mix')).rejects.toThrow(/片段/)
     expect(calls('vocal_cancel')).toHaveLength(2)
+  })
+  it('按分离后的预览识别同音再起，保留连续的原混音和模型边界', async () => {
+    const original = source()
+    original.getChannelData(0).fill(0.4)
+    const preview = new Float32Array(16000).fill(0.35)
+    preview.fill(0.035, 7040, 8000)
+    const held = { start: 0.1, end: 0.9, midi: 69 }
+    responses({
+      vocal_analyze: () => ({ ...result, notes: [held], track }),
+      vocal_preview: () => preview.buffer,
+    })
+    const { notes } = await request(original, 'mix')
+    expect(notes).toMatchObject([
+      { ...held, end: 0.5 },
+      { ...held, start: 0.5 },
+    ])
+    expect(held).toEqual({ start: 0.1, end: 0.9, midi: 69 })
+    expect(original.getChannelData(0)[7040]).toBeCloseTo(0.4)
+  })
+  it('可选稀疏复核复用同一任务，第二模型不可用时保留主旋律及原唱细节', async () => {
+    const original = source()
+    original.getChannelData(0).fill(0.4)
+    const preview = new Float32Array(16000).fill(0.35)
+    const held = { start: 0.1, end: 0.9, midi: 69 }
+    responses({
+      vocal_analyze: () => ({ ...result, notes: [held], track }),
+      vocal_preview: () => preview.buffer,
+      vocal_witness: () => Promise.reject('模型不可用'),
+    })
+    const verified = await request(original, 'mix')
+    const id = (calls('vocal_begin')[0][1] as { id: string }).id
+    expect(calls('vocal_witness')).toHaveLength(1)
+    expect(calls('vocal_witness')[0][1]).toMatchObject({ id, ticks: expect.any(Array) })
+    expect(calls('vocal_cancel')[0][1]).toEqual({ id })
+    expect(verified.original?.notes).toMatchObject([held])
+    expect(verified.notes).toMatchObject([held])
+    expect(verified.notes[0].risk).not.toBe('pass')
+  })
+  it('分离后没有人声与模型执行失败可区分，不会把伴奏当成人声重试', async () => {
+    for (const reason of ['未检测到可分析的人声', '未识别到稳定的演唱音符']) {
+      responses({ vocal_analyze: () => Promise.reject(reason) })
+      await expect(request(source(), 'mix')).rejects.toBeInstanceOf(NoVocalMelody)
+    }
+    responses({ vocal_analyze: () => ({ ...result, notes: [], track: [] }) })
+    await expect(request(source(), 'mix')).rejects.toBeInstanceOf(NoVocalMelody)
+    responses({ vocal_analyze: () => Promise.reject('模型加载失败') })
+    await expect(request(source(), 'mix')).rejects.not.toBeInstanceOf(NoVocalMelody)
+    expect(calls('vocal_cancel')).toHaveLength(4)
   })
   it('结果为空、模型载入失败均报错，释放失败不覆盖原始错误', async () => {
     responses({ vocal_analyze: () => ({ ...result, notes: [] }) })

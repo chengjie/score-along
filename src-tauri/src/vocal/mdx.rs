@@ -27,6 +27,8 @@ fn combine_polarities(negative: &mut [f32], positive: &[f32]) {
 pub struct Mdx {
     session: Session,
     window: Vec<f32>,
+    norm: Vec<f32>,
+    hann: Vec<f32>,
 }
 impl Mdx {
     pub fn load(path: &std::path::Path, cache: Option<&std::path::Path>) -> Result<Self, String> {
@@ -36,13 +38,29 @@ impl Mdx {
             .and_then(|b| b.with_dimension_override("batch_size", 1))
             .map_err(|e| e.to_string())?;
         let session = super::open_network(b, path, cache)?;
-        let window = (0..N_FFT)
+        let window: Vec<f32> = (0..N_FFT)
             .map(|n| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * n as f32 / N_FFT as f32).cos())
             .collect();
-        Ok(Self { session, window })
+        // Both channels use the same overlap-add normalization in every chunk.
+        let mut norm = vec![0f32; CHUNK + N_FFT];
+        for t in 0..DIM_T {
+            for n in 0..N_FFT {
+                norm[t * HOP + n] += window[n] * window[n];
+            }
+        }
+        let hann = (0..CHUNK)
+            .map(|n| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * n as f32 / (CHUNK - 1) as f32).cos())
+            .collect();
+        Ok(Self {
+            session,
+            window,
+            norm,
+            hann,
+        })
     }
-    fn predict(&mut self, spec: Array4<f32>) -> Result<Vec<f32>, String> {
-        let input = ort::value::Tensor::from_array(spec).map_err(|e| e.to_string())?;
+    fn predict(&mut self, spec: &Array4<f32>, consume: impl FnOnce(&[f32])) -> Result<(), String> {
+        let input =
+            ort::value::TensorRef::from_array_view(spec.view()).map_err(|e| e.to_string())?;
         let outputs = self
             .session
             .run(ort::inputs!["input"=>input])
@@ -53,7 +71,8 @@ impl Mdx {
         if pred.len() != 4 * DIM_F * DIM_T || pred.iter().any(|v| !v.is_finite()) {
             return Err("分离模型输出异常".into());
         }
-        Ok(pred.to_vec())
+        consume(pred);
+        Ok(())
     }
     /// The model's music estimate for one chunk (2 channels × CHUNK samples).
     fn run_chunk(
@@ -67,6 +86,7 @@ impl Mdx {
         let mut spec = Array4::<f32>::zeros((1, 4, DIM_F, DIM_T));
         let mut inbuf = fft.make_input_vec();
         let mut out = fft.make_output_vec();
+        let mut scratch = fft.make_scratch_vec();
         for (c, x) in ch.iter().enumerate() {
             for t in 0..DIM_T {
                 // centred frames, reflect-padded at the ends (torch.stft center=True)
@@ -82,7 +102,7 @@ impl Mdx {
                     };
                     *v = x[j.clamp(0, len - 1) as usize] * self.window[n];
                 }
-                fft.process(&mut inbuf, &mut out)
+                fft.process_with_scratch(&mut inbuf, &mut out, &mut scratch)
                     .map_err(|e| e.to_string())?;
                 for f in 3..DIM_F {
                     // the lowest 3 bins are zeroed, as the model expects
@@ -94,18 +114,22 @@ impl Mdx {
         // An ideal estimate changes sign with the input. Cancel the
         // polarity-independent error in the complex spectrum before ISTFT.
         task.check()?;
-        let mut pred = self.predict(spec.mapv(|v| -v))?;
+        let mut pred = Vec::with_capacity(spec.len());
+        spec.mapv_inplace(|v| -v);
+        self.predict(&spec, |negative| pred.extend_from_slice(negative))?;
         task.check()?;
-        let positive = self.predict(spec)?;
-        combine_polarities(&mut pred, &positive);
-        drop(positive);
+        spec.mapv_inplace(|v| -v);
+        self.predict(&spec, |positive| combine_polarities(&mut pred, positive))?;
+        drop(spec);
+        task.check()?;
         let at = |k: usize, f: usize, t: usize| pred[(k * DIM_F + f) * DIM_T + t];
         // inverse STFT with window-squared normalisation (torch.istft center=True), length CHUNK
         let mut result = [vec![0f32; CHUNK], vec![0f32; CHUNK]];
-        let mut norm = vec![0f32; CHUNK + N_FFT];
+        let norm = &self.norm;
         let mut acc = vec![0f32; CHUNK + N_FFT];
         let mut sbuf = ifft.make_input_vec();
         let mut tbuf = ifft.make_output_vec();
+        let mut scratch = ifft.make_scratch_vec();
         for c in 0..2 {
             acc.iter_mut().for_each(|v| *v = 0.0);
             for t in 0..DIM_T {
@@ -118,13 +142,10 @@ impl Mdx {
                         Complex32::new(0.0, 0.0)
                     };
                 }
-                ifft.process(&mut sbuf, &mut tbuf)
+                ifft.process_with_scratch(&mut sbuf, &mut tbuf, &mut scratch)
                     .map_err(|e| e.to_string())?;
                 for n in 0..N_FFT {
                     acc[t * HOP + n] += tbuf[n] / N_FFT as f32 * self.window[n];
-                    if c == 0 {
-                        norm[t * HOP + n] += self.window[n] * self.window[n];
-                    }
                 }
             }
             for i in 0..CHUNK {
@@ -145,6 +166,7 @@ impl Mdx {
     pub fn separate(
         &mut self,
         stereo: &[f32],
+        keep: usize,
         task: &Task,
         base: f32,
         span: f32,
@@ -158,7 +180,7 @@ impl Mdx {
         // the peak: with Spotify's volume low, peak 0.005, almost none of the music was taken away, the "lead
         // vocal" was the whole mix, and no syllable bars, and little melody, could be learned from it.)
         let peak = ch.iter().flatten().fold(0f32, |m, v| m.max(v.abs()));
-        let want = ((stereo.len() / 2) as f64 / rate * 16_000.0).round() as usize;
+        let want = (keep as f64 / rate * 16_000.0).round() as usize;
         if peak < 1e-6 {
             return Ok(vec![0.0; want]);
         }
@@ -171,27 +193,35 @@ impl Mdx {
         let pad = gen + TRIM - len % gen;
         let total = TRIM + len + pad;
         let step = (0.75 * CHUNK as f64) as usize;
-        let hann: Vec<f32> = (0..CHUNK)
-            .map(|n| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * n as f32 / (CHUNK - 1) as f32).cos())
-            .collect();
+        // Input gain, padding and windows still use the complete context. A
+        // chunk that starts beyond the kept samples and the resampler's
+        // right wing cannot affect the crop. Leave a full STFT half-window
+        // (2560 samples) for the resampler, whose radius here is 45.
+        let needed = (keep + TRIM).min(len);
         let padded: [Vec<f32>; 2] = [0, 1].map(|c| {
             let mut v = vec![0f32; TRIM];
             v.extend_from_slice(&ch[c]);
-            v.resize(total, 0.0);
+            v.resize(total.max(TRIM + needed + CHUNK), 0.0);
             v
         });
         let mut acc = [vec![0f32; total], vec![0f32; total]];
         let mut div = vec![0f32; total];
         let mut planner = RealFftPlanner::<f32>::new();
         let mut i = 0;
-        while i < TRIM + len {
+        while i < TRIM + needed {
             task.check()?;
             let end = (i + CHUNK).min(total);
             let actual = end - i;
-            let w: Vec<f32> = if actual == CHUNK {
-                hann.clone()
+            let music = self.run_chunk(
+                [&padded[0][i..i + CHUNK], &padded[1][i..i + CHUNK]],
+                &mut planner,
+                task,
+            )?;
+            let tail;
+            let w = if actual == CHUNK {
+                &self.hann
             } else {
-                (0..actual)
+                tail = (0..actual)
                     .map(|n| {
                         if actual > 1 {
                             0.5 - 0.5
@@ -201,16 +231,11 @@ impl Mdx {
                             1.0
                         }
                     })
-                    .collect()
+                    .collect::<Vec<_>>();
+                &tail
             };
-            let parts: [Vec<f32>; 2] = [0, 1].map(|c| {
-                let mut p = padded[c][i..end].to_vec();
-                p.resize(CHUNK, 0.0);
-                p
-            });
-            let music = self.run_chunk([&parts[0], &parts[1]], &mut planner, task)?;
             task.progress(
-                base + span * (i + step).min(TRIM + len) as f32 / (TRIM + len) as f32,
+                base + span * (i + step).min(TRIM + needed) as f32 / (TRIM + needed) as f32,
                 "分离主唱",
             )?;
             for n in 0..actual {
@@ -221,20 +246,15 @@ impl Mdx {
             i += step;
         }
         // lead vocal = mix - music (with backing vocals) × compensation, mono, then to 16 kHz
-        let mut lead = vec![0f32; len];
-        for k in 0..len {
+        let mut lead = vec![0f32; needed];
+        for k in 0..needed {
             let j = k + TRIM;
             let d = if div[j] > 0.0 { div[j] } else { 1.0 };
             let m0 = acc[0][j] / d;
             let m1 = acc[1][j] / d;
             lead[k] = 0.5 * ((ch[0][k] - COMPENSATE * m0) + (ch[1][k] - COMPENSATE * m1)) / gain;
         }
-        let mut out = Vec::new();
-        let mut rs = Resampler::new(RATE, 16_000.0);
-        rs.process(&lead, &mut out);
-        rs.process(&vec![0.0; 2048], &mut out);
-        out.resize(want, 0.0);
-        Ok(out)
+        Ok(Resampler::new(RATE, 16_000.0).offline(&lead, want))
     }
 }
 

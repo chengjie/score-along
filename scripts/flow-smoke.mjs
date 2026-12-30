@@ -6,9 +6,18 @@ import pkg from '../package.json' with { type: 'json' }
 export async function flowSmoke(page, click, shot) {
   const field = (title) => page.getByLabel(title, { exact: true })
   const nav = page.locator('nav[aria-label="工作区"]')
-  const pages = ['我的曲谱', '演奏练习', '歌唱练习', '虚拟乐器', '乐理百科', '练耳', '节拍器']
-  const tab = async (i) => {
-    assert.equal(await nav.locator('button.active').innerText(), pages[i])
+  const pages = [
+    '我的曲谱',
+    '演奏练习',
+    '歌唱练习',
+    '本地音乐',
+    '虚拟乐器',
+    '乐理百科',
+    '练耳',
+    '节拍器',
+  ]
+  const tab = async (name) => {
+    assert.equal(await nav.locator('button.active').innerText(), name)
   }
   const retired = [
     '初学模式',
@@ -55,7 +64,7 @@ export async function flowSmoke(page, click, shot) {
   await page.reload()
   await page.locator('.score-library').waitFor()
   assert.deepEqual(await nav.locator('button').allInnerTexts(), pages)
-  await tab(0)
+  await tab('我的曲谱')
   assert.equal(await page.title(), 'ScoreAlong · 循谱')
   const brand = page.locator('.mast .brand')
   assert.match(await brand.innerText(), /ScoreAlong\s*循谱/)
@@ -97,7 +106,7 @@ export async function flowSmoke(page, click, shot) {
   const current = page.locator('.paper button[data-note][aria-current=true]')
   await current.waitFor()
   assert(await page.getByRole('region', { name: '入门练习' }).isHidden())
-  await tab(1)
+  await tab('演奏练习')
   await clean()
   await click('保存曲谱')
   await page.getByText(/曲谱已保存/).waitFor()
@@ -105,7 +114,7 @@ export async function flowSmoke(page, click, shot) {
   await click('练习工具')
   await click('查这个音')
   await page.locator('.atlas').waitFor()
-  await tab(4)
+  await tab('乐理百科')
   assert.equal(await field('查看音名').inputValue(), '69')
   await click('返回演奏')
   assert.equal(await current.getAttribute('data-note'), '4')
@@ -149,17 +158,22 @@ export async function flowSmoke(page, click, shot) {
   assert.equal(await current.getAttribute('data-note'), '4')
   await sing.click()
   await page.getByRole('button', { name: '打开演奏练习' }).waitFor()
-  await tab(2)
+  await tab('歌唱练习')
   await clean()
+  await page.getByRole('button', { name: '从本地音乐选择' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: '分析音频' }).count(), 0)
+  await page.keyboard.press('Meta+8')
+  await page.getByRole('heading', { name: '本地音乐', exact: true }).waitFor()
+  await tab('本地音乐')
   await page.keyboard.press('Meta+4')
   await page.locator('.harp').waitFor()
-  await tab(3)
+  await tab('虚拟乐器')
   await clean()
   await click('5 孔吹')
   await click('查看谱位')
   await page.locator('.atlas').waitFor()
   assert.equal(await field('查看音名').inputValue(), '72')
-  await tab(4)
+  await tab('乐理百科')
   await clean()
   await page.keyboard.press('Meta+6')
   await page.getByText('版本 ' + pkg.version + ' ·').waitFor()
@@ -183,11 +197,11 @@ export async function flowSmoke(page, click, shot) {
   await field('全局搜索').fill('编辑器')
   await field('全局搜索').press('Enter')
   await page.locator('.composition-paper').waitFor()
-  await tab(0)
+  await tab('我的曲谱')
   await click('返回上一页')
   await page.reload()
   await savedScore.waitFor()
-  await tab(0)
+  await tab('我的曲谱')
   await clean()
   const state = await page.evaluate(async (keys) => {
     const items = await new Promise((resolve, reject) => {

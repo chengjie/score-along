@@ -10,6 +10,7 @@ import {
   ChevronDown,
   AudioWaveform,
   FileMusic,
+  Disc3,
   Guitar,
   Headphones,
   ListMusic,
@@ -20,6 +21,7 @@ import { catalog, edition, scoreTitle } from '../learning/repertoire'
 import { scoreSearchText } from '../learning/scoreLibrary'
 import type { Sheet } from '../learning/scoreFiles'
 import { list } from '../learning/shelf'
+import { useMusicIndex, type MusicTarget } from '../learning/useMusicIndex'
 const props = defineProps<{
   mode: 'help' | 'search'
   entries: readonly { id: string; name: string; icon: Component }[]
@@ -28,11 +30,13 @@ const emit = defineEmits<{
   close: []
   go: [id: string]
   sheet: [s: Sheet]
+  music: [target: MusicTarget]
 }>()
 const help = computed(() => [
   ['library', tr('navigation.library'), tr('commandCenter.allScoresIncludesImportsSavedScores')],
   ['score', tr('navigation.practice'), tr('commandCenter.clickANoteToMoveThere')],
   ['vocal', tr('navigation.vocal'), tr('commandCenter.listenToTheGuideAndSing')],
+  ['music', tr('musicNav.library'), tr('musicNav.guide')],
   ['play', tr('navigation.instruments'), tr('commandCenter.chooseHarmonicaPianoOrGuitarClick')],
   ['learn', tr('navigation.theory'), tr('commandCenter.exploreNoteNamesSolfGeStaff')],
   ['ear', tr('navigation.earTraining'), tr('commandCenter.comparePitchesIdentifySolfGeSyllables')],
@@ -75,6 +79,7 @@ const dialog = ref<HTMLDialogElement>(),
   q = ref(''),
   idx = ref(0)
 const sheets = shallowRef(catalog.map(edition))
+const songs = useMusicIndex(props.mode === 'search')
 const searchItems = computed(() => [
   ...sheets.value.map((b) => ({
     group: 'commandCenter.scores',
@@ -82,6 +87,14 @@ const searchItems = computed(() => [
     title: scoreTitle(b),
     extra: scoreSearchText(b),
     run: () => emit('sheet', b),
+  })),
+  ...songs.value.map((song) => ({
+    group: 'musicNav.group',
+    icon: Disc3,
+    title: song.title || song.filename,
+    byline: song.artist || (song.title && song.filename),
+    extra: [song.artist, song.filename, ...song.tags].join(' '),
+    run: () => emit('music', { id: song.id }),
   })),
   ...props.entries.map((m) => ({
     group: 'app.workspace',
@@ -145,7 +158,7 @@ onBeforeUnmount(() => dialog.value?.close())
   <dialog
     ref="dialog"
     class="command"
-    :aria-label="mode === 'search' ? tr('commandCenter.searchScoresAndTools') : tr('app.userGuide2')"
+    :aria-label="mode === 'search' ? tr('musicNav.searchTitle') : tr('app.userGuide2')"
     @cancel.prevent="emit('close')"
     @click.self="emit('close')"
   >
@@ -157,7 +170,7 @@ onBeforeUnmount(() => dialog.value?.close())
           ref="input"
           type="text"
           :aria-label="tr('app.searchEverywhere')"
-          :placeholder="tr('commandCenter.searchTitlesDescriptionsTagsInstrumentsOr')"
+          :placeholder="tr('musicNav.searchHint')"
           v-model="q"
           @input="
             idx = 0;
@@ -182,7 +195,7 @@ onBeforeUnmount(() => dialog.value?.close())
             @focus="idx = i"
           >
             <component :is="r.icon" :size="17" />
-            <span>{{ r.title }}</span>
+            <span>{{ r.title }}<small v-if="'byline' in r && r.byline"> · {{ r.byline }}</small></span>
             <small>{{ tr(r.group) }}</small>
             <ArrowUpRight :size="16" />
           </button>
@@ -220,6 +233,7 @@ onBeforeUnmount(() => dialog.value?.close())
           <span><kbd>⌘1–5</kbd>{{ tr('commandCenter.switchPages') }}</span>
           <span><kbd>⌘6</kbd>{{ tr('navigation.settings') }}</span>
           <span><kbd>⌘7</kbd>{{ tr('navigation.earTraining') }}</span>
+          <span><kbd>⌘8</kbd>{{ tr('musicNav.library') }}</span>
           <span><kbd>⌘⇧F</kbd>{{ tr('app.focusMode') }}</span>
           <span><kbd>Esc</kbd>{{ tr('commandCenter.stopOrExit') }}</span>
           <span><kbd>?</kbd>{{ tr('commandCenter.help') }}</span>

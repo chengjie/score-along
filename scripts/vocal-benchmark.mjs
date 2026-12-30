@@ -5,7 +5,13 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createServer } from 'vite'
-import { contourMetrics, noteMetrics, separationMetrics } from './vocal-metrics.mjs'
+import {
+  protectedOnsets,
+  melodyIntegrity,
+  contourMetrics,
+  noteMetrics,
+  separationMetrics,
+} from './vocal-metrics.mjs'
 
 if (process.stdout.isTTY || process.stdin.isTTY || !process.env.SCOREALONG_VOICE_CASES)
   throw Error('Run inside the native benchmark harness')
@@ -20,6 +26,10 @@ const server = await createServer({
 })
 const { isolateLead, trackMelody } = await server.ssrLoadModule('/src/learning/vocalImport.ts')
 const { refineNotes } = await server.ssrLoadModule('/src/learning/vocalRefine.ts')
+const { analyzeRhythm } = await server.ssrLoadModule('/src/learning/vocalRhythm.ts')
+const { recheckMix } = await server.ssrLoadModule('/src/learning/vocalRecheck.ts')
+const { confirmMelody } = await server.ssrLoadModule('/src/learning/vocalConsensus.ts')
+const { reviewRisk, reviewPhrases } = await server.ssrLoadModule('/src/learning/vocalReview.ts')
 // Optionally compare a previous snapshot of just the two TS modules on
 // identical model outputs. The Rust models must match across versions.
 const base = process.env.SCOREALONG_VOICE_BASE
@@ -84,6 +94,7 @@ function reference(row) {
   const data = row.member
     ? execFileSync('unzip', ['-p', resolve(dir, row.labels), row.member], { encoding: 'utf8' })
     : readFileSync(resolve(dir, row.labels), 'utf8')
+  if (!data.trim()) return null
   return data
     .trim()
     .split(/\r?\n/)
@@ -91,6 +102,15 @@ function reference(row) {
       const [start, hz, length] = l.split(',').map(Number)
       return { start, end: start + length, midi: 69 + 12 * Math.log2(hz / 440) }
     })
+}
+async function witness(ticks) {
+  const request = Buffer.alloc(8 + 4 * ticks.length)
+  request.writeUInt32LE(0xffffffff)
+  request.writeUInt32LE(ticks.length, 4)
+  ticks.forEach((t, i) => request.writeUInt32LE(t, 8 + i * 4))
+  process.stdout.write(request)
+  const len = (await read(4)).readUInt32LE()
+  return JSON.parse((await read(len)).toString())
 }
 async function native(input, mix) {
   const frame = Buffer.alloc(5)
@@ -110,13 +130,69 @@ async function native(input, mix) {
   )
     throw Error('Incomplete model run')
   if (mix && (!result.detail.includes('UVR') || !lead.length)) throw Error('Missing separation')
-  const notes = refineNotes(result.notes, result.track, input.length / 44100, 440, mix ? 'mix' : 'dry')
+  const initial = refineNotes(
+    result.notes,
+    result.track,
+    input.length / 44100,
+    440,
+    mix ? 'mix' : 'dry',
+    mix ? { lead, left: input, deferOctaves: true } : { left: input },
+  )
+  let beforeReduction
+  const {
+    notes,
+    original,
+    rhythm: grid,
+  } = mix
+    ? await recheckMix(
+        initial,
+        result.track,
+        lead,
+        440,
+        signal,
+        { left: input },
+        (events) => {
+          return analyzeRhythm(
+            {
+              sampleRate: 44100,
+              numberOfChannels: 1,
+              length: input.length,
+              duration: input.length / 44100,
+              getChannelData: () => input,
+            },
+            events,
+            signal,
+          )
+        },
+        (events) => {
+          beforeReduction = events.map((n) => ({ ...n }))
+        },
+      )
+    : { notes: initial }
   if (!notes.length) throw Error('Enhanced analysis would fall back')
-  return { lead, notes, detail: result.detail, raw: result.notes, track: result.track }
+  const checked = original
+    ? await confirmMelody(notes, lead, { left: input }, 440, signal, witness)
+    : notes
+  return {
+    lead,
+    notes: checked,
+    beforeConsensus: notes,
+    original,
+    beforeReduction,
+    grid,
+    detail: result.detail,
+    raw: result.notes,
+    track: result.track,
+  }
 }
 function evaluate(notes, refNotes, truth, mix, lead, paired) {
   if (!notes.length) throw Error('No estimated notes')
-  const output = { pred: notes.length, uncertain: notes.filter((n) => n.confidence < 0.65).length }
+  const output = {
+    pred: notes.length,
+    uncertain: notes.filter((n) => reviewRisk(n) !== 'pass').length,
+    urgent: notes.filter((n) => reviewRisk(n) === 'high').length,
+    phrases: reviewPhrases(notes).length,
+  }
   if (refNotes) Object.assign(output, noteMetrics(refNotes, notes))
   if (lead?.length) {
     const n = Math.min(truth.length, mix.length, lead.length)
@@ -161,7 +237,14 @@ try {
     const lite = pcm(input, 22050)
     async function light(api) {
       const cleaned = mix ? await api.isolateLead(lite, undefined, signal) : lite
-      const estimate = await api.trackMelody(cleaned, 440, signal)
+      const estimate = await api.trackMelody(
+        cleaned,
+        440,
+        signal,
+        undefined,
+        mix ? 'mix' : 'dry',
+        mix ? { left: lite } : undefined,
+      )
       return [
         estimate,
         evaluate(
@@ -175,13 +258,35 @@ try {
       ]
     }
     const [estimate, current] = await light({ isolateLead, trackMelody })
-    const { lead, notes, detail, raw, track } = await native(input, mix)
+    const { lead, notes, original, beforeReduction, beforeConsensus, grid, detail, raw, track } =
+      await native(input, mix)
     const enhanced = evaluate(notes, refNotes, truth, observation, lead, paired)
     const result = { id: row.id, seconds: ref.length / 44100, detail, lite: current, enhanced }
     const outputs = { lite: estimate, enhanced: notes }
+    if (beforeReduction) {
+      const graded = (events) => events.map((n) => ({ ...n, risk: reviewRisk(n) }))
+      result.beforeConsensus = evaluate(beforeConsensus, refNotes, truth, observation, lead, paired)
+      result.consensusIntegrity = melodyIntegrity(graded(beforeConsensus), graded(notes), refNotes)
+      result.integrity = melodyIntegrity(graded(beforeReduction), graded(notes), refNotes)
+      result.onsets = protectedOnsets(beforeReduction, notes, lead, grid)
+      result.detailOnsets = protectedOnsets(original.notes, notes, lead, grid)
+      result.beforeReduction = evaluate(beforeReduction, refNotes, truth, observation, lead, paired)
+      outputs.beforeReduction = beforeReduction
+    }
+    if (original) {
+      result.vocalDetail = evaluate(original.notes, refNotes, truth, observation, lead, paired)
+      outputs.vocalDetail = original.notes
+    }
     if (previous) {
       const [old, summary] = await light(previous)
-      const oldNotes = prevRef.refineNotes(raw, track, input.length / 44100, 440, mix ? 'mix' : 'dry')
+      const oldNotes = prevRef.refineNotes(
+        raw,
+        track,
+        input.length / 44100,
+        440,
+        mix ? 'mix' : 'dry',
+        mix ? { lead, left: input } : { left: input },
+      )
       result.beforeLite = summary
       result.beforeEnhanced = evaluate(oldNotes, refNotes, truth, observation, lead, paired)
       Object.assign(outputs, { beforeLite: old, beforeEnhanced: oldNotes })

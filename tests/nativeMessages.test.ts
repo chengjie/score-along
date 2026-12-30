@@ -21,6 +21,13 @@ afterEach(() => {
 })
 
 it('translates only native labels and keeps error parameters and user content intact', () => {
+  expect(nativeMessage('模型目录不完整或校验失败，请选择包含完整模型的文件夹。')).toBe(
+    en.messages.mod.modelFolderInvalid,
+  )
+  expect(nativeMessage('无法安装模型，请检查磁盘空间和目录权限。')).toBe(
+    en.messages.mod.installModelsFailed,
+  )
+  expect(nativeMessage('无法打开模型文件夹选择窗口。')).toBe(en.messages.mod.modelPickerFailed)
   expect(nativeMessage('备份超过 64 MB')).toBe('Backup exceeds 64 MB')
   expect(nativeMessage('Core Audio 启动失败（-10863），请切换到兼容输入。')).toBe(
     'Core Audio failed to start (-10863). Switch to a compatible input.',
