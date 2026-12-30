@@ -78,6 +78,6 @@ bash scripts/verify-update.sh
 
 ### 发布到 GitHub Releases
 
-在 [chengjie/score-along](https://github.com/chengjie/score-along/releases) 为已验证的 `vX.Y.Z` 标签创建正式 Release。将同一构建生成的 `ScoreAlong-X.Y.Z-arm64.zip` 和 `ScoreAlong-X.Y.Z-arm64.zip.sig` 原样附到该 Release，核对版本后发布为最新正式版。仅推送标签、保留草稿或发布预发布版都不会提供应用更新。GitHub 自动生成的源码压缩包不能用于安装。
+在 [chengjie/score-along](https://github.com/chengjie/score-along/releases) 为已验证的 `vX.Y.Z` 标签创建正式 Release。将同一构建生成的 `ScoreAlong-X.Y.Z-arm64.dmg`、`ScoreAlong-X.Y.Z-arm64.zip` 和 `ScoreAlong-X.Y.Z-arm64.zip.sig` 原样附到该 Release。核对三个文件的版本、摘要和安装包内容，完成[验签和模拟升级](#验证更新流程)后发布为最新正式版。仅推送标签、保留草稿或发布预发布版都不会提供应用更新。GitHub 自动生成的源码压缩包不能用于安装。
 
 发布后，用支持 GitHub 更新的旧版应用副本检查更新，核对版本号。确认安装后，检查下载进度、新版启动、旧版保留和再次检查时的「当前已是最新版本」提示。
