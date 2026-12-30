@@ -1,6 +1,8 @@
 //! An independent, lazily opened song library. Assets are immutable and the
 //! SQLite commit is the only point at which an incoming version becomes visible.
 pub mod archive;
+mod copy;
+pub mod location;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use sha2::{Digest, Sha256};
 use std::{
@@ -85,6 +87,8 @@ fn private_dir(path: &Path) -> Res<()> {
 pub struct Library {
     root: PathBuf,
     temporary: bool,
+    verifying: bool,
+    pending: Mutex<Option<location::Pending>>,
     catalog: Mutex<Option<Catalog>>,
     archive: Mutex<Option<archive::Transfer>>,
 }
@@ -112,11 +116,16 @@ impl Library {
         Self {
             root,
             temporary,
+            verifying,
+            pending: Mutex::new(None),
             catalog: Mutex::new(None),
             archive: Mutex::new(None),
         }
     }
     pub fn clear_transfers(&self) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.take();
+        }
         if let Ok(mut archive) = self.archive.lock() {
             archive.take();
         }
@@ -128,10 +137,7 @@ impl Library {
     }
     fn run<T>(&self, f: impl FnOnce(&mut Catalog) -> Res<T>) -> Reply<T> {
         let mut state = self.catalog.lock().map_err(|_| "Music storage busy")?;
-        if state.is_none() {
-            *state = Some(Catalog::open(&self.root).map_err(|_| "Music library unavailable")?);
-        }
-        let catalog = state.as_mut().unwrap();
+        let catalog = self.current(&mut state).map_err(|_| "Music library unavailable")?;
         f(catalog).map_err(|_| "Music operation failed")
     }
 }
@@ -172,6 +178,7 @@ struct Catalog {
     db: Connection,
     files: PathBuf,
     batches: HashMap<String, Batch>,
+    lease: Option<location::Lease>,
 }
 
 impl Catalog {
@@ -221,6 +228,7 @@ impl Catalog {
             db,
             files,
             batches: HashMap::new(),
+            lease: None,
         };
         // Repair a crash before publication or after a completed replacement.
         let _ = catalog.collect(None);
@@ -621,10 +629,10 @@ mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
 
-    const TOKEN: &str = "142fe5e5-58cc-43de-9a38-d8f6867e18ca";
-    struct Fixture(PathBuf);
+    pub(super) const TOKEN: &str = "142fe5e5-58cc-43de-9a38-d8f6867e18ca";
+    pub(super) struct Fixture(pub(super) PathBuf);
     impl Fixture {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
@@ -645,13 +653,13 @@ mod tests {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
-    fn hash(data: &[u8]) -> String {
+    pub(super) fn hash(data: &[u8]) -> String {
         format!("{:x}", Sha256::digest(data))
     }
     fn item(id: &str, version: u32) -> String {
         serde_json::json!({ "id": id, "version": version }).to_string()
     }
-    fn stage(c: &mut Catalog, id: &str, files: &[(&str, &[u8])]) {
+    pub(super) fn stage(c: &mut Catalog, id: &str, files: &[(&str, &[u8])]) {
         let manifest = files
             .iter()
             .map(|(key, data)| (key.to_string(), data.len(), hash(data)))

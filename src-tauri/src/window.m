@@ -31,13 +31,13 @@ int studio_music_archive(bool writing, char *path, size_t size) {
 
 // Called from a blocking worker. Keep all AppKit access on the main queue
 // and pass the selected directory directly to native code, never the WebView.
-int studio_model_folder(char *path, size_t size) {
+static int studio_pick_folder(char *path, size_t size, BOOL canCreate) {
     __block int result = -1;
     dispatch_sync(dispatch_get_main_queue(), ^{
         NSOpenPanel *panel = [NSOpenPanel openPanel];
         panel.canChooseDirectories = YES;
         panel.canChooseFiles = NO;
-        panel.canCreateDirectories = NO;
+        panel.canCreateDirectories = canCreate;
         panel.allowsMultipleSelection = NO;
         panel.resolvesAliases = NO;
         NSModalResponse response = [panel runModal];
@@ -49,6 +49,14 @@ int studio_model_folder(char *path, size_t size) {
         }
     });
     return result;
+}
+
+int studio_model_folder(char *path, size_t size) {
+    return studio_pick_folder(path, size, NO);
+}
+
+int studio_music_folder(char *path, size_t size) {
+    return studio_pick_folder(path, size, YES);
 }
 
 // Exercise the actual native chrome in --verify-launch. The WebView alone

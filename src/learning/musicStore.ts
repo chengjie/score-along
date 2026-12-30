@@ -243,6 +243,40 @@ export async function musicReveal(id: string, key: string): Promise<void> {
   })
 }
 
+export type MusicLocation = { path: string; isDefault: boolean; available: boolean }
+export type MusicFolderChoice = { path: string; token: string }
+
+// Only the native picker can authorize a destination. Paths are display-only.
+async function folderCall<T>(command: string, ...args: [] | [{ reset: boolean } | { token: string }]) {
+  if (!musicDesktop()) throw readError()
+  try {
+    return await invoke<T>(command, ...args)
+  } catch (e) {
+    const code = e instanceof Error ? e.message : e
+    switch (code) {
+      case 'busy':
+        throw new Error(tr('music.folderBusy'))
+      case 'unavailable':
+        throw new Error(tr('music.folderUnavailable'))
+      case 'conflict':
+        throw new Error(tr('music.folderConflict'))
+      case 'invalid':
+        throw new Error(tr('music.folderInvalid'))
+      case 'space':
+        throw new Error(tr('music.folderSpace'))
+      default:
+        throw new Error(tr('music.folderFailed'))
+    }
+  }
+}
+
+export const musicLocation = () => folderCall<MusicLocation>('music_location')
+export const musicFolderPick = (reset: boolean) =>
+  folderCall<MusicFolderChoice | null>('music_folder_pick', { reset })
+export const musicFolderApply = (token: string) =>
+  folderCall<MusicLocation & { backup: string | null }>('music_folder_apply', { token })
+export const musicFolderReveal = () => folderCall<void>('music_folder_reveal')
+
 export async function musicFree(): Promise<number | undefined> {
   try {
     if (musicDesktop()) return (await invoke<number | null>('music_free')) ?? undefined

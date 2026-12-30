@@ -31,8 +31,10 @@ function calibration(seconds, silent = false) {
   return wav
 }
 
+import { musicFolderSmoke } from './music-folder-smoke.mjs'
 import { editorSmoke } from './music-editor-smoke.mjs'
 export async function vocalImportSmoke(page, click, shot) {
+  await musicFolderSmoke(page, click, shot)
   const button = (root, name) => root.getByRole('button', { name, exact: true })
   const dialog = page.locator('dialog.music-dialog[open]')
   const confirm = (name) => button(dialog, name).click()

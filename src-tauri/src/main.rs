@@ -140,6 +140,8 @@ fn main() {
             music::music_list, music::music_info, music::music_read, music::music_reveal,
             music::music_free, music::music_stage, music::music_chunk, music::music_abort,
             music::music_commit, music::music_purge,
+            music::location::music_location, music::location::music_folder_pick,
+            music::location::music_folder_apply, music::location::music_folder_reveal,
             music::archive::music_archive_begin, music::archive::music_archive_append,
             music::archive::music_archive_read, music::archive::music_archive_close,
             vocal::vocal_capabilities, vocal::vocal_begin, vocal::vocal_chunk,

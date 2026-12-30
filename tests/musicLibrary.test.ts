@@ -307,8 +307,10 @@ describe('核对和后台分析的并发保存', () => {
     const rename = library.changeSong(id, (s) => {
       s.title = 'renamed'
     })
+    expect(library.musicWriting.value).toBe(true)
     await expect(failed).rejects.toThrow('disk full')
     await rename
+    expect(library.musicWriting.value).toBe(false)
     expect(song(id).versions[0]).toEqual(version)
     expect((await library.readSession(song(id), version)).active.notes[0].reviewed).toBeUndefined()
     const retry = library.saveSession(id, version.id, edit)

@@ -35,6 +35,7 @@ import {
   musicIndex,
   queuePaused,
   musicActivity,
+  musicWriting,
   libraryFailure,
   loadMusic,
   songById,
@@ -55,7 +56,18 @@ import {
   type Version,
   type Options,
 } from '../learning/musicLibrary'
-import { musicRead, musicReveal, musicDesktop, musicFree } from '../learning/musicStore'
+import {
+  musicRead,
+  musicReveal,
+  musicDesktop,
+  musicFree,
+  musicLocation,
+  musicFolderPick,
+  musicFolderApply,
+  musicFolderReveal,
+  type MusicLocation,
+  type MusicFolderChoice,
+} from '../learning/musicStore'
 import {
   activeVersion,
   recentVersion,
@@ -98,6 +110,7 @@ const interval = setInterval(() => {
 const message = ref(''),
   problem = ref(''),
   busy = ref(false),
+  loadError = ref(''),
   ready = ref(false)
 const search = ref(''),
   filter = ref('all'),
@@ -331,6 +344,7 @@ type Pane =
   | 'analyze'
   | 'queue'
   | 'storage'
+  | 'relocate'
   | 'links'
   | 'versions'
   | 'trash'
@@ -363,6 +377,19 @@ const available = computed(() =>
 )
 const bytes = computed(() => incoming.value.reduce((n, f) => n + f.size, 0))
 const currentModal = computed(() => (pane.value ? t(pane.value) : ''))
+const folder = shallowRef<MusicLocation>()
+const lastBackup = ref<string | null>()
+const destination = shallowRef<MusicFolderChoice>()
+const storageReady = computed(() => ready.value && (!desktop || folder.value?.available))
+const canRelocate = computed(
+  () =>
+    storageReady.value &&
+    !musicActivity.value &&
+    !musicWriting.value &&
+    !saving.value &&
+    !failure.value &&
+    !jobs.value.some((s) => s.job?.state === 'running' || s.job?.state === 'queued'),
+)
 async function run(fn: () => unknown, block = false) {
   if (block && busy.value) return
   if (block) busy.value = true
@@ -378,7 +405,54 @@ async function run(fn: () => unknown, block = false) {
 function hide() {
   dialog.value?.close()
   pane.value = undefined
+  destination.value = undefined
   incoming.value = []
+}
+function setPane(type: Pane) {
+  pane.value = type
+  if (!dialog.value?.open) dialog.value?.showModal()
+  if (dialog.value) dialog.value.scrollTop = 0
+}
+async function readStorage() {
+  free.value = undefined
+  lastBackup.value = undefined
+  if (desktop) {
+    folder.value = undefined
+    folder.value = await musicLocation()
+    if (!folder.value.available) return
+  }
+  free.value = await musicFree()
+}
+async function retryStorage() {
+  await readStorage()
+  if (!ready.value && (!desktop || folder.value?.available)) await initialize()
+}
+async function folderAction(action: 'change' | 'reset' | 'reveal' | 'apply') {
+  if (!folder.value?.available || (action !== 'reveal' && !canRelocate.value)) return
+  try {
+    if (action === 'reveal') return await musicFolderReveal()
+    if (action === 'apply') {
+      if (!destination.value || !(await flush()) || !canRelocate.value) return
+      const result = await musicFolderApply(destination.value.token)
+      folder.value = result
+      lastBackup.value = result.backup
+      destination.value = undefined
+      setPane('storage')
+      free.value = await musicFree()
+    } else {
+      const choice = await musicFolderPick(action === 'reset')
+      if (choice) {
+        destination.value = choice
+        setPane('relocate')
+      }
+    }
+  } catch (e) {
+    // A failed apply can consume its token. Recheck the original volume, too.
+    destination.value = undefined
+    setPane('storage')
+    await readStorage()
+    if (folder.value?.available) throw e
+  }
 }
 function show(type: Pane, s?: Song, group?: Song[]) {
   player.value?.pause()
@@ -398,18 +472,20 @@ function show(type: Pane, s?: Song, group?: Song[]) {
       sheets.value = await list<Sheet>('sheet')
     })
   }
-  if (type === 'storage' || type === 'add') void musicFree().then((v) => (free.value = v))
+  if (type === 'storage') {
+    destination.value = undefined
+    void run(readStorage, true)
+  }
+  if (type === 'add') void musicFree().then((v) => (free.value = v))
   if (type === 'analyze' || type === 'add') {
     const v = s && activeVersion(s)
     mode.value = v?.mode ?? 'mix'
     method.value = v?.method ?? 'auto'
   }
-  pane.value = type
-  if (!dialog.value?.open) dialog.value?.showModal()
-  if (dialog.value) dialog.value.scrollTop = 0
+  setPane(type)
 }
 function choose(files: FileList | null) {
-  if (!files?.length || busy.value) return
+  if (!ready.value || !files?.length || busy.value) return
   incoming.value = [...files]
   if (fileInput.value) fileInput.value.value = ''
   show('add')
@@ -556,15 +632,22 @@ function openRequest() {
       })
   }
 }
-onMounted(() =>
-  run(async () => {
-    void vocalCapabilities().then((value) => (caps.value = value))
+async function initialize() {
+  loadError.value = ''
+  try {
     await loadMusic()
     await recover()
     ready.value = true
     openRequest()
-  }),
-)
+  } catch (e) {
+    loadError.value = coerceError(e)
+    if (desktop && !pane.value) await readStorage()
+  }
+}
+onMounted(() => {
+  void vocalCapabilities().then((value) => (caps.value = value))
+  void run(initialize)
+})
 watch(() => props.request?.seq, openRequest)
 watch(
   () => props.visible,
@@ -588,7 +671,7 @@ onUnmounted(() => {
   <section
     class="music-library"
     :class="{ dropping: dropped }"
-    @dragover.prevent="dropped = !editor && !pane"
+    @dragover.prevent="dropped = ready && !editor && !pane"
     @dragleave.self="dropped = false"
     @drop.prevent="
       dropped = false;
@@ -602,7 +685,12 @@ onUnmounted(() => {
           <ListMusic /><span>{{ t('queue') }}</span><b v-if="jobs.length">{{ jobs.length }}</b>
         </button>
         <template v-if="!editor">
-          <button :title="t('storage')" :aria-label="t('storage')" @click="show('storage')">
+          <button
+            :disabled="busy || (!ready && !loadError)"
+            :title="t('storage')"
+            :aria-label="t('storage')"
+            @click="show('storage')"
+          >
             <HardDrive />
           </button>
           <button class="primary" :disabled="!ready" @click="fileInput?.click()">
@@ -684,7 +772,14 @@ onUnmounted(() => {
             {{ t('models') }}
           </button>
         </div>
-        <div v-if="!ready" class="empty">{{ t('reading') }}</div>
+        <div v-if="loadError" class="empty" role="alert">
+          <b>{{ folder && !folder.available ? t('folderUnavailable') : loadError }}</b>
+          <span v-if="folder" class="folder-path">{{ folder.path }}</span>
+          <button class="primary" :disabled="busy" @click="run(retryStorage, true)">
+            {{ t('retry') }}
+          </button>
+        </div>
+        <div v-else-if="!ready" class="empty">{{ t('reading') }}</div>
         <div v-else-if="!musicIndex.length" class="empty start">
           <div class="record">
             <div><Music2 :size="32" /></div>
@@ -955,6 +1050,7 @@ onUnmounted(() => {
     <dialog
       ref="dialog"
       class="music-dialog"
+      :class="{ 'storage-dialog': desktop && (pane === 'storage' || pane === 'relocate') }"
       :aria-label="currentModal"
       @cancel.prevent="!busy && hide()"
       @keydown.stop
@@ -1097,47 +1193,108 @@ onUnmounted(() => {
             {{ t(queuePaused ? 'resume' : 'hold') }}
           </button>
         </template>
-        <template v-else-if="pane === 'storage'">
-          <div class="entry">
-            <b>{{ t('local') }} · {{ size(summed(musicIndex, cacheStats)) }}</b>
-            <div
-              v-for="stat in [
-                { name: 'audio', n: summed(all, (s) => s.bytes) },
-                { name: 'analysis', n: summed(all, resultBytes) },
-                { name: 'cache', n: summed(all, cacheBytes) },
-                { name: 'deleted', n: summed(trash, cacheStats) },
-              ]"
-              :key="stat.name"
-              class="stat"
-            >
-              <span>{{ t(stat.name) }}</span><b>{{ size(stat.n) }}</b>
-            </div>
-            <small v-if="free != null">{{ t('available', size(free)) }}</small>
-            <div class="end">
-              <button
-                @click="
-                  clearFilters();
-                  filter = 'deleted';
-                  hide()
-                "
-              >
-                {{ t('deleted') }} {{ trash.length }}
-              </button>
-              <button :disabled="!all.some((s) => cacheBytes(s) && !s.job)" @click="show('clear')">
-                {{ t('clear') }}
-              </button>
-            </div>
-          </div>
-          <b>{{ t('backup') }}</b><small>{{ t('scope') }} {{ t('storageInfo') }}</small>
-          <label v-if="all.some((s) => cacheBytes(s))"
-            >{{ t('voiceBackup') }} · {{ size(summed(all, cacheBytes))
-            }}<input type="checkbox" v-model="includeVoices"
-          /></label>
+        <template v-else-if="pane === 'relocate' && destination && folder">
+          <section class="entry music-folder">
+            <b>{{ t('folderCurrent') }}</b>
+            <span class="folder-path">{{ folder.path }}</span>
+            <b>{{ t('folderNew') }}</b>
+            <span class="folder-path">{{ destination.path }}</span>
+          </section>
+          <p>{{ t('folderExplain') }}</p>
+          <small>{{ t('folderKeep') }}</small>
+          <small v-if="!canRelocate" role="alert">{{ t('folderBusy') }}</small>
           <div class="end">
-            <button :disabled="!all.length" @click="run(() => backup(all.map((s) => s.id)), true)">
-              {{ t('export') }}</button
-            ><button @click="run(restoreBackup, true)">{{ t('import') }}</button>
+            <button @click="show('storage')">{{ t('cancel') }}</button>
+            <button
+              class="primary"
+              :disabled="!canRelocate"
+              @click="run(() => folderAction('apply'), true)"
+            >
+              {{ t('folderConfirm') }}
+            </button>
           </div>
+        </template>
+        <template v-else-if="pane === 'storage'">
+          <section v-if="desktop" class="entry music-folder">
+            <div class="stat">
+              <b>{{ t('folderCurrent') }}</b>
+              <small v-if="folder">{{ t(folder.isDefault ? 'folderDefault' : 'folderCustom') }}</small>
+            </div>
+            <span v-if="folder" class="folder-path">{{ folder.path }}</span>
+            <template v-if="lastBackup !== undefined">
+              <b class="folder-success" role="status"><Check />{{ t('folderDone') }}</b>
+              <small v-if="lastBackup">{{ t('folderBackup') }}</small>
+              <span v-if="lastBackup" class="folder-path">{{ lastBackup }}</span>
+            </template>
+            <small v-if="folder && !folder.available" role="alert">{{ t('folderUnavailable') }}</small>
+            <small v-else-if="loadError" role="alert">{{ loadError }}</small>
+            <small v-else-if="storageReady && !canRelocate">{{ t('folderBusy') }}</small>
+            <small v-else-if="storageReady && lastBackup === undefined">{{ t('folderHint') }}</small>
+            <div class="end">
+              <button :disabled="!folder?.available" @click="run(() => folderAction('reveal'), true)">
+                <FolderOpen />{{ t('folderReveal') }}
+              </button>
+              <button
+                v-if="folder && !folder.isDefault"
+                :disabled="!canRelocate"
+                @click="run(() => folderAction('reset'), true)"
+              >
+                {{ t('folderReset') }}
+              </button>
+              <button
+                :disabled="!canRelocate"
+                class="primary"
+                @click="run(() => folderAction('change'), true)"
+              >
+                {{ t('folderChange') }}
+              </button>
+              <button v-if="!storageReady && !busy" @click="run(retryStorage, true)">
+                {{ t('retry') }}
+              </button>
+            </div>
+          </section>
+          <template v-if="storageReady">
+            <div class="entry">
+              <b>{{ t('local') }} · {{ size(summed(musicIndex, cacheStats)) }}</b>
+              <div
+                v-for="stat in [
+                  { name: 'audio', n: summed(all, (s) => s.bytes) },
+                  { name: 'analysis', n: summed(all, resultBytes) },
+                  { name: 'cache', n: summed(all, cacheBytes) },
+                  { name: 'deleted', n: summed(trash, cacheStats) },
+                ]"
+                :key="stat.name"
+                class="stat"
+              >
+                <span>{{ t(stat.name) }}</span><b>{{ size(stat.n) }}</b>
+              </div>
+              <small v-if="free != null">{{ t('available', size(free)) }}</small>
+              <div class="end">
+                <button
+                  @click="
+                    clearFilters();
+                    filter = 'deleted';
+                    hide()
+                  "
+                >
+                  {{ t('deleted') }} {{ trash.length }}
+                </button>
+                <button :disabled="!all.some((s) => cacheBytes(s) && !s.job)" @click="show('clear')">
+                  {{ t('clear') }}
+                </button>
+              </div>
+            </div>
+            <b>{{ t('backup') }}</b><small>{{ t('scope') }} {{ t('storageInfo') }}</small>
+            <label v-if="all.some((s) => cacheBytes(s))"
+              >{{ t('voiceBackup') }} · {{ size(summed(all, cacheBytes))
+              }}<input type="checkbox" v-model="includeVoices"
+            /></label>
+            <div class="end">
+              <button :disabled="!all.length" @click="run(() => backup(all.map((s) => s.id)), true)">
+                {{ t('export') }}</button
+              ><button @click="run(restoreBackup, true)">{{ t('import') }}</button>
+            </div>
+          </template>
           <div v-if="desktop" class="stat">
             <small>{{ ok ? t('ready') : t('offlineLite') }}</small
             ><button :disabled="!!musicActivity" @click="run(install, true)">{{ t('models') }}</button>
@@ -1282,7 +1439,7 @@ onUnmounted(() => {
           </div>
         </template>
       </fieldset>
-      <small role="status" v-if="busy">{{ t('busy') }}</small>
+      <small role="status" v-if="busy">{{ t(pane === 'relocate' ? 'folderMoving' : 'busy') }}</small>
     </dialog>
   </section>
 </template>

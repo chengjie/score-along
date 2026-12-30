@@ -24,6 +24,7 @@ export const musicActivity = shallowRef<{
 }>()
 export const queuePaused = ref(false)
 export const libraryFailure = ref('')
+export const musicWriting = ref(false)
 export const songById = (id: string) => musicIndex.value.find((s) => s.id === id)
 const writes = new Map<string, Promise<unknown>>()
 let loading: Promise<void> | undefined
@@ -54,8 +55,10 @@ export function loadMusic() {
 export function exclusive<T>(id: string, fn: (old?: Song) => Promise<T>): Promise<T> {
   const work = (writes.get(id) ?? Promise.resolve()).catch(() => {}).then(() => fn(songById(id)))
   writes.set(id, work)
+  musicWriting.value = true
   function done() {
     if (writes.get(id) === work) writes.delete(id)
+    musicWriting.value = writes.size > 0
   }
   work.then(done, done)
   return work

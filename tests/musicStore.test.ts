@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   musicDesktop,
   musicDigest,
+  musicLocation,
+  musicFolderPick,
+  musicFolderApply,
+  musicFolderReveal,
   musicFree,
   musicList,
   musicPurge,
@@ -40,12 +44,58 @@ describe('本地音乐库', () => {
     expect(musicDesktop()).toBe(false)
     expect(await musicFree()).toBe(30)
     await expect(musicReveal(id, 'original.bin')).rejects.toThrow()
+    await expect(musicLocation()).rejects.toThrow()
+    await expect(musicFolderPick(false)).rejects.toThrow()
+    await expect(musicFolderApply('untrusted')).rejects.toThrow()
+    await expect(musicFolderReveal()).rejects.toThrow()
     expect(invoke).not.toHaveBeenCalled()
     vi.stubGlobal('window', {
       location: { protocol: 'http:' },
       __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } } },
     })
     expect(musicDesktop()).toBe(true)
+  })
+
+  it('目录选择可取消，确认切换只回传原生令牌，恢复默认走相同流程', async () => {
+    const location = { path: '/music', available: true, isDefault: true }
+    const chosen = { path: '/external/ScoreAlong Music', token: 'choice' }
+    const result = { ...location, path: chosen.path, isDefault: false, backup: '/backup' }
+    invoke
+      .mockResolvedValueOnce(location)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(chosen)
+      .mockResolvedValueOnce(result)
+      .mockResolvedValueOnce({ path: location.path, token: 'reset' })
+      .mockResolvedValueOnce({ ...location, backup: null })
+    expect(await musicLocation()).toEqual(location)
+    expect(await musicFolderPick(false)).toBeNull()
+    const selection = await musicFolderPick(false)
+    expect(await musicFolderApply(selection!.token)).toEqual(result)
+    const reset = await musicFolderPick(true)
+    expect(await musicFolderApply(reset!.token)).toEqual({ ...location, backup: null })
+    await musicFolderReveal()
+    expect(invoke.mock.calls).toEqual([
+      ['music_location'],
+      ['music_folder_pick', { reset: false }],
+      ['music_folder_pick', { reset: false }],
+      ['music_folder_apply', { token: 'choice' }],
+      ['music_folder_pick', { reset: true }],
+      ['music_folder_apply', { token: 'reset' }],
+      ['music_folder_reveal'],
+    ])
+  })
+
+  it.each([
+    ['busy', '分析队列'],
+    ['unavailable', '重新连接磁盘'],
+    ['conflict', '目标目录已存在'],
+    ['invalid', '可写入的位置'],
+    ['space', '目标磁盘空间不足'],
+    ['failed', '音乐目录操作失败'],
+    ['internal information', '音乐目录操作失败'],
+  ])('目录操作错误 %s 显示本地化提示', async (code, hint) => {
+    invoke.mockRejectedValueOnce(code)
+    await expect(musicFolderApply('choice')).rejects.toThrow(hint)
   })
 
   it('保存快照与清理缓存只更新索引，不重新上传音频', async () => {

@@ -158,7 +158,7 @@ pub async fn music_archive_begin(
         dir.join(path.file_name().ok_or(INVALID)?)
     };
     let mut guard = library.archive.lock().map_err(|_| INVALID)?;
-    if guard.is_some() {
+    if guard.is_some() || !library.run(|c| Ok(c.files.parent() == Some(&root)))? {
         return Err(INVALID);
     }
     let transfer = Transfer::begin(token, &path, writing).map_err(|_| INVALID)?;
