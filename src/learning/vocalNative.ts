@@ -3,8 +3,16 @@ import { nativeError, nativeMessage } from '../i18n/native'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { type VocalNote, vocalSeconds } from './vocalImport'
 import { refineNotes } from './vocalRefine'
+import { analyzeRhythm, type Rhythm } from './vocalRhythm'
+import { recheckMix } from './vocalRecheck'
+import { confirmMelody } from './vocalConsensus'
+
+// A successful separation can yield silence or no stable melody. Running
+// pitch detection on the full mix again would transcribe the backing instead.
+export class NoVocalMelody extends Error {}
 
 export type Capabilities = {
+  source?: 'installed' | 'bundled' | 'none'
   mdx: boolean
   game: boolean
   full: boolean
@@ -86,7 +94,14 @@ export async function analyzeVocal(
   a4: number,
   signal: AbortSignal,
   progress: (fraction: number, stage: string) => void,
-): Promise<{ notes: VocalNote[]; lead?: AudioBuffer; detail: string }> {
+): Promise<{
+  notes: VocalNote[]
+  beforeReview?: VocalNote[]
+  original?: { notes: VocalNote[]; beforeReview?: VocalNote[] }
+  rhythm?: Rhythm
+  lead?: AudioBuffer
+  detail: string
+}> {
   signal.throwIfAborted()
   if (
     source.sampleRate !== 44100 ||
@@ -140,17 +155,8 @@ export async function analyzeVocal(
     timer = undefined
     signal.throwIfAborted()
     progress(0.94, tr('vocalNative.checkingNotes'))
-    // With partial failures, even a piece that returned zero notes may
-    // have heard a real rest. Restrict fallback to the failed pieces.
-    const partial = result.failed?.length && result.track.length
-    let notes =
-      partial && !result.notes.length
-        ? []
-        : refineNotes(result.notes, result.track, source.duration, a4, mode)
-    if (partial && result.failed) {
-      notes = recoverPieces(notes, refineNotes([], result.track, source.duration, a4), result.failed)
-    }
-    if (!notes.length) throw Error(tr('vocalNative.enhancedAnalysisFoundNoStableMelody'))
+    if (!result.track.length && !result.notes.length)
+      throw new NoVocalMelody(tr('vocalNative.enhancedAnalysisFoundNoStableMelody'))
     let lead: AudioBuffer | undefined
     if (mode === 'mix' && result.leadFrames > 0) {
       if (Math.abs(result.leadFrames - source.duration * 16000) > 2)
@@ -165,17 +171,80 @@ export async function analyzeVocal(
         const data = new Float32Array(bytes)
         if (data.length !== frames) throw Error(tr('vocalNative.incompleteVocalClip'))
         pcm.set(data, start)
-        progress(0.94 + (0.06 * (start + frames)) / pcm.length, tr('vocalNative.preparingVocalPreview'))
+        progress(0.94 + (0.05 * (start + frames)) / pcm.length, tr('vocalNative.preparingVocalPreview'))
       }
     }
     signal.throwIfAborted()
+    // With partial failures, even a piece that returned zero notes may
+    // have heard a real rest. Restrict fallback to the failed pieces.
+    const partial = result.failed?.length && result.track.length
+    const audio = {
+      left,
+      right: right === left ? undefined : right,
+      lead: lead?.getChannelData(0),
+      deferOctaves: !!lead && !partial && !!result.notes.length && !!result.track.length,
+    }
+    let notes =
+      partial && !result.notes.length
+        ? []
+        : refineNotes(result.notes, result.track, source.duration, a4, mode, audio)
+    if (partial && result.failed) {
+      const fill = refineNotes([], result.track, source.duration, a4, mode, audio)
+      notes = recoverPieces(notes, fill, result.failed)
+    }
+    if (!notes.length) throw new NoVocalMelody(tr('vocalNative.enhancedAnalysisFoundNoStableMelody'))
     // The native report joins method names and model warnings with " / ".
     const detail = result.detail
       .split(' / ')
       .map((method) => nativeMessage(method))
       .join(' / ')
-    return { notes, lead, detail }
+    if (audio.deferOctaves) progress(0.99, tr('vocalNative.checkingNotes'))
+    const reviewed =
+      audio.deferOctaves && audio.lead
+        ? await recheckMix(notes, result.track, audio.lead, a4, signal, audio, (events) =>
+            analyzeRhythm(source, events, signal, (p) =>
+              progress(0.99 + 0.005 * p, tr('vocalImport.detectingRhythm')),
+            ),
+          )
+        : { notes }
+    signal.throwIfAborted()
+    if (audio.lead && 'original' in reviewed && reviewed.original) {
+      progress(0.996, tr('vocalNative.checkingNotes'))
+      const prior = reviewed.notes
+      const started = performance.now()
+      const checked = await confirmMelody(prior, audio.lead, audio, a4, signal, (ticks) =>
+        invoke<[number, number][]>('vocal_witness', { id, ticks }).catch(() => []),
+      )
+      if (typeof window !== 'undefined' && '__studioMusicCheck' in window) {
+        // Isolated launch checks report counts only, never notes or audio.
+        const pending = (events: VocalNote[]) => events.filter((n) => n.risk !== 'pass').length
+        const changed = checked.filter((n, i) => n.midi !== prior[i].midi)
+        const same =
+          checked.length === prior.length &&
+          checked.every((n, i) => n.start === prior[i].start && n.end === prior[i].end)
+        if (!same || changed.some((n) => n.risk === 'pass'))
+          throw Error('Review changed protected events')
+        const stats = {
+          before: pending(prior),
+          after: pending(checked),
+          corrections: changed.length,
+          retained: checked.length,
+          ms: Math.round(performance.now() - started),
+        }
+        await invoke('mounted', { stage: 'library consensus ' + JSON.stringify(stats) })
+      }
+      if (!reviewed.beforeReview && checked.some((n, i) => n.midi !== prior[i].midi))
+        reviewed.beforeReview = notes
+      reviewed.notes = checked
+    }
+    signal.throwIfAborted()
+    if (lead) progress(1, tr('vocalNative.checkingNotes'))
+    return { ...reviewed, lead, detail }
   } catch (e) {
+    if (e instanceof NoVocalMelody) throw e
+    const reason = e instanceof Error ? e.message : e
+    if (reason === '未检测到可分析的人声' || reason === '未识别到稳定的演唱音符')
+      throw new NoVocalMelody(nativeMessage(reason))
     throw nativeError(e)
   } finally {
     clearInterval(timer)

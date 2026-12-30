@@ -5,8 +5,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 
 type GitHubRelease = { version: string | null; published: boolean; manual: boolean }
 export const feed = ref<GitHubRelease>()
-// The check usually runs at startup, before Preferences is opened. Resolve its
-// message at display time so a language change needs no additional IPC.
+// Resolve the last manual check at display time so switching languages needs no IPC.
 const status = shallowRef<() => string>(() => '')
 export const checking = ref(false),
   installing = ref(false),

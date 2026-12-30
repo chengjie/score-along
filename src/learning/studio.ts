@@ -31,4 +31,5 @@ export function clickSound(c: AudioContext, at: number, accent = false) {
   s.buffer = b
   s.connect(c.destination)
   s.start(at)
+  return s
 }

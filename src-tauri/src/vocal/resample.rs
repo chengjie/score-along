@@ -33,6 +33,46 @@ impl Resampler {
         }
     }
 
+    /// Evaluate the same windowed sinc for a whole offline buffer, with
+    /// implicit zero padding. Split each tap distance into a shared fractional
+    /// phase and an integer offset. Angle addition avoids a sin/cos pair for
+    /// every tap, without quantizing the phase or changing the sample clock.
+    pub fn offline(&self, input: &[f32], count: usize) -> Vec<f32> {
+        use std::f64::consts::PI;
+        let cutoff = 2.0 * self.fc;
+        let half = self.half as isize;
+        let phases = |t: f64| {
+            let (s, c) = (PI * cutoff * t).sin_cos();
+            let (ws, wc) = (PI * t / half as f64).sin_cos();
+            (s, c, ws, wc)
+        };
+        let taps: Vec<_> = (-half..=half).map(|n| phases(n as f64)).collect();
+        let mut out = Vec::with_capacity(count);
+        let mut pos = 0.0f64;
+        for _ in 0..count {
+            let center = pos.floor() as isize;
+            let nearest = pos.round();
+            let (s, c, ws, wc) = phases(pos - nearest);
+            let from = (center - half + 1).max(0);
+            let to = (center + half + 1).min(input.len() as isize);
+            let mut acc = 0.;
+            for k in from..to {
+                let (sn, cn, wsn, wcn) = taps[(half + nearest as isize - k) as usize];
+                let x = cutoff * (pos - k as f64);
+                let sinc = if x.abs() < 1e-9 {
+                    1.
+                } else {
+                    (s * cn + c * sn) / (PI * x)
+                };
+                let w = 0.5 + 0.5 * (wc * wcn - ws * wsn);
+                acc += input[k as usize] as f64 * cutoff * sinc * w;
+            }
+            out.push(acc as f32);
+            pos += self.step;
+        }
+        out
+    }
+
     pub fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
         self.buf.extend_from_slice(input);
         let h = self.half as f64;
@@ -68,6 +108,25 @@ impl Resampler {
 #[cfg(test)]
 mod tests {
     use super::Resampler;
+
+    #[test]
+    fn offline_kernel_agrees_with_streaming_including_padding_and_fractional_tail() {
+        let mut x: Vec<_> = (0..44100 * 2 + 91)
+            .map(|i| ((i as f64 * 0.88).sin() * 0.5 + (i as f64 * 1.68).cos() * 0.1) as f32)
+            .collect();
+        x[0] = 1.;
+        *x.last_mut().unwrap() = -1.;
+        let mut rs = Resampler::new(44100., 16000.);
+        let n = (x.len() * 16000 + 22050) / 44100;
+        let fast = rs.offline(&x, n);
+        let mut reference = vec![];
+        rs.process(&x, &mut reference);
+        rs.process(&[0.; 256], &mut reference);
+        assert_eq!(fast.len(), n);
+        for (i, &v) in fast.iter().enumerate() {
+            assert!((v - reference[i]).abs() <= f32::EPSILON, "frame {i}");
+        }
+    }
 
     fn steady(in_rate: f64, out_rate: f64, cutoff: f64) -> (f32, f32) {
         let mut r = Resampler::with_cutoff(in_rate, out_rate, cutoff);

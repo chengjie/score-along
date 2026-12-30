@@ -14,5 +14,5 @@ fi
 if [[ "${1:-}" = test ]]; then
   exec cargo test --locked --manifest-path src-tauri/Cargo.toml
 fi
-if [[ "${1:-}" = build ]]; then node scripts/vocal-models.mjs --check; node scripts/notices.mjs; fi
+if [[ "${1:-}" = build ]]; then node scripts/notices.mjs; fi
 exec ./node_modules/.bin/tauri "$@"

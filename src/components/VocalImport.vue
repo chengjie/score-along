@@ -1,80 +1,72 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
-  AudioLines,
+  ArrowDown,
+  ArrowUp,
+  Check,
   ChevronLeft,
   ChevronRight,
-  FileAudio,
-  Save,
-  Scissors,
-  Trash2,
-  Play,
+  CircleAlert,
+  CircleCheck,
+  CircleHelp,
+  FileMusic,
+  Keyboard,
+  ListChecks,
+  Merge,
   Pause,
+  Play,
+  Redo2,
+  Repeat,
+  RotateCcw,
+  Scissors,
+  SlidersHorizontal,
+  Trash2,
   Undo2,
   X,
-  Check,
-  CircleAlert,
 } from '@lucide/vue'
+import { tr } from '../i18n'
 import { label } from '../music'
-import type { Sheet } from '../learning/scoreFiles'
-import { analyzeVocal, vocalCapabilities } from '../learning/vocalNative'
+import { validCorrection } from '../learning/vocalImport'
+import { exactVocalSteps, quantizeVocalSteps } from '../learning/vocalRhythm'
+import { reviewPhrases, reviewRisk, type ReviewPhrase } from '../learning/vocalReview'
+import { MusicPlayback } from '../learning/musicPlayback'
 import {
-  isolateLead,
-  trackMelody,
-  validCorrection,
-  vocalRate,
-  vocalSeconds,
-  vocalSteps,
-  type VocalNote,
-} from '../learning/vocalImport'
+  confirmNext,
+  confirmOrdinary,
+  mergeNote,
+  musicTime,
+  orderedPhrases,
+  originalAt,
+  pendingIndex,
+  replaceNotes,
+  selectNote,
+  splitNote,
+  stepHistory,
+} from '../learning/musicEdit'
+import type { Sheet } from '../learning/scoreFiles'
+import type { Melody, Note, SongSession } from '../learning/musicTypes'
+import MusicNotation from './MusicNotation.vue'
+import MusicTimeline from './MusicTimeline.vue'
 
-const props = defineProps<{ a4: number }>()
-const emit = defineEmits<{ save: [sheet: Sheet]; close: [] }>()
-type Mode = 'mix' | 'dry'
-type Engine = 'native' | 'lite'
-type Note = VocalNote & { reviewed?: boolean }
-type Edit = { index: number; note: Note; count: number }
-const type = ref<Mode>('mix')
-const method = ref<'auto' | 'lite'>('auto')
-const caps = shallowRef<Awaited<ReturnType<typeof vocalCapabilities>>>()
-const checking = vocalCapabilities()
-  .catch(() => ({
-    mdx: false,
-    full: false,
-    game: false,
-    tiny: false,
-    reason: tr('vocalImport.couldnTCheckLocalModels'),
-  }))
-  .then((value) => (caps.value = value))
-const unavailable = computed(() => {
-  const c = caps.value
-  if (!c) return ''
-  if (c.preview) return tr('vocalNative.browserPreviewUsesBasicAnalysis')
-  if (!c.game && !c.full) {
-    const reason = c.reason || tr('vocalImport.melodyModelMissing')
-    return reason + tr('vocalImport.usingBasicAnalysis')
-  }
-  if (type.value === 'mix' && !c.mdx) return tr('vocalImport.vocalSeparationModelMissingUsingBasic')
-  return ''
-})
-const detail = ref(''),
-  fallback = ref(''),
-  reused = ref(false)
-const title = ref(''),
-  bpm = ref(80),
-  name = ref('')
-const loading = ref(''),
-  progress = ref(0),
-  problem = ref('')
-const source = shallowRef<AudioBuffer>(),
-  lead = shallowRef<AudioBuffer>()
-const duration = computed(() => source.value?.duration ?? 0)
-const notes = shallowRef<Note[]>([])
-const index = ref(0),
-  position = ref(0)
-const current = computed(() => notes.value[index.value])
-const draft = ref<Note>({ midi: 0, start: 0, end: 0 })
+const props = defineProps<{
+  a4: number
+  session: SongSession
+  title: string
+  source?: AudioBuffer
+  lead?: AudioBuffer
+  duration: number
+  visible: boolean
+}>()
+const emit = defineEmits<{ save: [sheet: Sheet]; change: [session: SongSession] }>()
+
+// The parent keys the component by song and analysis version. Each snapshot is
+// immutable, so a pending disk write can never observe edits from a later action.
+const session = shallowRef(props.session)
+const m = computed(() => session.value.active)
+const notes = computed(() => m.value.notes)
+const current = computed(() => notes.value[m.value.index])
+const position = ref(m.value.position)
+const draft = ref({ ...m.value.draft })
 const dirty = computed(
   () =>
     !!current.value &&
@@ -82,981 +74,1339 @@ const dirty = computed(
       draft.value.start !== current.value.start ||
       draft.value.end !== current.value.end),
 )
-const undo = ref<Edit[]>([])
-function needsReview(n: Note) {
-  return !n.reviewed && n.confidence != null && n.confidence < 0.65
+const valid = computed(() => validCorrection(notes.value, m.value.index, draft.value, props.duration))
+const problem = ref('')
+const panel = ref<'notation' | 'evidence' | 'keys' | 'queue'>()
+const root = ref<HTMLElement>()
+const queue = ref<HTMLElement>()
+const rates = [0.5, 0.75, 0.85, 1]
+let lastTick = 0
+function publish(next: SongSession) {
+  session.value = next
+  position.value = next.active.position
+  lastTick = performance.now()
+  emit('change', next)
 }
-const pending = computed(() => notes.value.flatMap((n, i) => (needsReview(n) ? [i] : [])))
-// Many uncertain notes invite a comparison. The ratio is not an estimate
-// of separation quality, so never replace the user's work automatically.
-const suggestComparison = computed(
-  () =>
-    type.value === 'mix' &&
-    method.value === 'auto' &&
-    !unavailable.value &&
-    !fallback.value &&
-    !loading.value &&
-    notes.value.length >= 10 &&
-    pending.value.length >= 0.8 * notes.value.length,
-)
-const nextPending = computed(() => pending.value.find((i) => i > index.value) ?? pending.value[0])
-
-// The open dialog owns one File and one decode. Keep independent edit histories
-// for its last eight analyses. Separation is independent of concert pitch, so
-// at most two mono previews (22.05 and 16 kHz, < 88 MiB total) are retained.
-let file: File | undefined
-let activeKey = ''
-const previews = new Map<Engine, AudioBuffer>()
-const sessions = new Map<
-  string,
-  {
-    notes: Note[]
-    undo: Edit[]
-    draft: Note
-    index: number
-    position: number
-    detail: string
-  }
->()
-function suspend() {
-  if (!activeKey) return
-  sessions.set(activeKey, {
-    notes: notes.value,
-    undo: undo.value,
-    draft: draft.value,
-    index: index.value,
-    position: position.value,
-    detail: detail.value,
-  })
-  if (sessions.size >= 8) sessions.delete(sessions.keys().next().value!)
-  activeKey = ''
+function update(data: Partial<Melody>) {
+  publish({ ...session.value, active: { ...m.value, position: position.value, ...data } })
 }
-function resume(key: string, engine: Engine) {
-  const saved = sessions.get(key)
-  if (!saved) return false
-  sessions.delete(key)
-  notes.value = saved.notes
-  undo.value = saved.undo
-  index.value = saved.index
-  draft.value = saved.draft
-  position.value = saved.position
-  detail.value = saved.detail
-  lead.value = type.value === 'mix' ? previews.get(engine) : undefined
-  reused.value = true
-  activeKey = key
-  return true
+function remember() {
+  if (m.value.position !== position.value) update({})
 }
-let task: AbortController | undefined
-let audio: AudioContext | undefined
-let running: AudioBufferSourceNode | undefined
-let frame = 0,
-  ticket = 0
-const playing = ref<'song' | 'voice' | 'phrase'>()
-
-function stop() {
-  ticket++
-  cancelAnimationFrame(frame)
-  if (running) {
-    running.onended = null
-    running.stop()
-    running.disconnect()
-    running = undefined
-  }
-  playing.value = undefined
+function editDraft() {
+  problem.value = ''
+  if ([draft.value.start, draft.value.end, draft.value.midi].every(Number.isFinite))
+    update({ draft: { ...draft.value } })
 }
-function hidden() {
-  if (document.hidden) stop()
-}
-document.addEventListener('visibilitychange', hidden)
-onBeforeUnmount(() => {
-  task?.abort()
-  stop()
-  sessions.clear()
-  previews.clear()
-  file = undefined
-  source.value = lead.value = undefined
-  void audio?.close().catch(() => {})
-  document.removeEventListener('visibilitychange', hidden)
-})
-
-// Reject long compressed recordings before decoding their full PCM buffers.
-function checkDuration(file: File, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    const probe = new Audio()
-    const url = URL.createObjectURL(file)
-    const timeout = setTimeout(() => finish(tr('vocalImport.audioReadTimedOutTryWav')), 15000)
-    const cancel = () => finish(tr('vocalImport.canceled'))
-    function finish(error?: string) {
-      clearTimeout(timeout)
-      signal.removeEventListener('abort', cancel)
-      probe.onloadedmetadata = probe.onerror = null
-      probe.removeAttribute('src')
-      probe.load()
-      URL.revokeObjectURL(url)
-      if (error) reject(Error(error))
-      else resolve()
-    }
-    signal.addEventListener('abort', cancel, { once: true })
-    probe.preload = 'metadata'
-    probe.onloadedmetadata = () =>
-      finish(
-        probe.duration > 0 && probe.duration <= vocalSeconds
-          ? undefined
-          : tr('vocalImport.chooseANonemptyAudioFileUp'),
-      )
-    probe.onerror = () => finish(tr('vocalImport.couldnTReadThisFileCheck'))
-    probe.src = url
-  })
-}
-async function lightweight(original: AudioBuffer, mode: Mode, a4: number, signal: AbortSignal) {
-  let input = original
-  if (original.sampleRate !== vocalRate) {
-    const ctx = new OfflineAudioContext(
-      original.numberOfChannels,
-      Math.ceil(original.duration * vocalRate),
-      vocalRate,
-    )
-    const node = ctx.createBufferSource()
-    node.buffer = original
-    node.connect(ctx.destination)
-    node.start()
-    input = await ctx.startRendering()
-    signal.throwIfAborted()
-  }
-  const left = input.getChannelData(0)
-  const right = input.numberOfChannels === 2 ? input.getChannelData(1) : undefined
-  const separating = mode === 'mix'
-  let mono = left
-  let isolated: AudioBuffer | undefined
-  if (separating) {
-    loading.value = tr('vocalImport.separatingVocals')
-    mono = await isolateLead(left, right, signal, (p) => (progress.value = p * 0.6))
-    signal.throwIfAborted()
-    isolated = new AudioBuffer({ length: mono.length, sampleRate: vocalRate, numberOfChannels: 1 })
-    isolated.getChannelData(0).set(mono)
-  } else if (right) {
-    mono = left.map((v, i) => (v + right[i]) / 2)
-  }
-  loading.value = tr('vocalImport.extractingMelody')
-  const found = await trackMelody(
-    mono,
-    a4,
-    signal,
-    (p) => (progress.value = separating ? 0.6 + p * 0.4 : p),
-  )
-  // A half sample can round up on the 44.1 → 22.05 kHz path.
-  const last = found.at(-1)
-  if (last) last.end = Math.min(last.end, original.duration)
-  return {
-    notes: found,
-    lead: isolated,
-    detail: separating
-      ? tr('vocalImport.basicAnalysisSpectralSeparation')
-      : tr('vocalImport.basicAnalysisSoloVoice'),
-  }
-}
-watch([type, method, () => props.a4], () => void analyze())
-async function analyze(selected = file) {
-  if (!selected) return
-  task?.abort()
-  const job = (task = new AbortController())
-  const signal = job.signal
-  stop()
-  if (selected !== file) {
-    file = selected
-    activeKey = ''
-    sessions.clear()
-    previews.clear()
-    source.value = undefined
-    name.value = selected.name
-    title.value = (selected.name.replace(/\.[^.]+$/, '') || tr('vocalImport.vocalMelody')).slice(0, 100)
-  } else suspend()
-  problem.value = detail.value = fallback.value = ''
-  reused.value = false
-  loading.value = tr('vocalImport.readingAudio')
-  progress.value = position.value = index.value = 0
-  notes.value = []
-  undo.value = []
-  lead.value = undefined
-  const mode = type.value,
-    tuning = props.a4
-  const key = (engine: Engine) => [mode, tuning, engine].join('/')
-  try {
-    const c = await checking
-    signal.throwIfAborted()
-    if (!source.value) {
-      if (!selected.size || selected.size > 64 * 1024 * 1024)
-        throw Error(tr('vocalImport.chooseANonemptyAudioFileUp2'))
-      await checkDuration(selected, signal)
-      signal.throwIfAborted()
-      const bytes = await selected.arrayBuffer()
-      signal.throwIfAborted()
-      // Retain full-band stereo even if the user starts on the lightweight path.
-      const ctx = new OfflineAudioContext(2, 1, c.game || c.full ? 44100 : vocalRate)
-      const decoded = await ctx.decodeAudioData(bytes)
-      signal.throwIfAborted()
-      if (decoded.duration > vocalSeconds || decoded.numberOfChannels > 2)
-        throw Error(tr('vocalImport.chooseMonoOrStereoAudioUp'))
-      source.value = decoded
-    }
-    const original = source.value
-    let engine: Engine = method.value === 'auto' && !unavailable.value ? 'native' : 'lite'
-    if (resume(key(engine), engine)) return
-    let result: Awaited<ReturnType<typeof analyzeVocal>> | undefined
-    if (engine === 'native') {
-      loading.value = tr('vocalImport.preparingEnhancedAnalysis')
-      try {
-        result = await analyzeVocal(original, mode, tuning, signal, (fraction, stage) => {
-          if (signal.aborted) return
-          progress.value = fraction
-          loading.value = stage
-        })
-      } catch (e) {
-        signal.throwIfAborted()
-        engine = 'lite'
-        const reason = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
-        fallback.value =
-          (reason || tr('vocalImport.enhancedAnalysisFailed')).replace(/[。，.,]$/, '') +
-          tr('vocalImport.switchedToBasicAnalysis')
-        if (resume(key(engine), engine)) return
-        progress.value = 0
-      }
-    }
-    result ??= await lightweight(original, mode, tuning, signal)
-    signal.throwIfAborted()
-    if (result.notes.length > 5000) throw Error(tr('vocalImport.moreThan5000NotesShorten'))
-    notes.value = result.notes
-    detail.value = result.detail
-    lead.value = result.lead
-    if (result.lead) previews.set(engine, result.lead)
-    activeKey = key(engine)
-    if (notes.value.length) select(0)
-  } catch (e) {
-    if (!signal.aborted)
-      problem.value =
-        e instanceof Error && !(e instanceof DOMException)
-          ? e.message
-          : tr('vocalImport.couldnTDecodeAudioTryA')
-  } finally {
-    if (task === job) {
-      if (activeKey && !notes.value.length && !undo.value.length)
-        problem.value = tr('vocalImport.noClearSustainedNotesFoundSwitch')
-      loading.value = ''
-      task = undefined
-    }
-  }
-}
-function choose(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) void analyze(file)
-}
-function select(n: number, move = true) {
-  stop()
-  if (!notes.value.length) return
-  index.value = Math.max(0, Math.min(notes.value.length - 1, n))
+function cancelDraft() {
   draft.value = { ...current.value }
-  if (move) position.value = current.value.start
-}
-function seek(e: Event) {
-  stop()
-  position.value = (e.target as HTMLInputElement).valueAsNumber
-  const i = notes.value.findIndex((n) => n.end > position.value)
-  if (!dirty.value) select(i < 0 ? notes.value.length - 1 : i, false)
-}
-function change(...replacement: Note[]) {
-  if (undo.value.length >= 100) undo.value.shift()
-  undo.value.push({ index: index.value, note: current.value, count: replacement.length })
-  const next = notes.value.slice()
-  next.splice(index.value, 1, ...replacement)
-  notes.value = next
   problem.value = ''
-  select(index.value)
+  update({ draft: { ...draft.value } })
 }
-function restore() {
-  const last = undo.value.pop()
-  if (!last) return
-  const next = notes.value.slice()
-  next.splice(last.index, last.count, last.note)
-  notes.value = next
+function ready() {
+  if (!dirty.value) return true
+  problem.value = tr('musicEditor.editFirst')
+  return false
+}
+function swap(next: Melody) {
+  pause()
+  panel.value = undefined
   problem.value = ''
-  select(last.index)
+  draft.value = { ...next.draft }
+  publish({ ...session.value, active: next })
+}
+function toggleMode(original: boolean) {
+  const other = session.value.other
+  if (!other || original === session.value.originalMode) return
+  if (dirty.value && !valid.value) {
+    problem.value = tr('musicEditor.editFirst')
+    return
+  }
+  pause()
+  heard.value.clear()
+  panel.value = undefined
+  problem.value = ''
+  draft.value = { ...other.draft }
+  publish({ ...session.value, active: other, other: m.value, originalMode: original })
+}
+
+const preview = computed(() => {
+  // Do not requantize the whole file for a cursor movement.
+  const convert = standard.value ? quantizeVocalSteps : exactVocalSteps
+  if (!notes.value.length) return { steps: [], error: '' }
+  try {
+    return { steps: convert(notes.value, props.duration, timing.value), error: '' }
+  } catch (e) {
+    return { steps: [], error: e instanceof Error ? e.message : tr('vocalImport.invalidGrid') }
+  }
+})
+const timing = computed(() => m.value.timing)
+const standard = computed(() => m.value.standard)
+function save() {
+  if (!ready()) return
+  pause()
+  if (!preview.value.steps.length) {
+    problem.value = preview.value.error || tr('vocalImport.noMelodyToSave')
+    return
+  }
+  emit('save', {
+    id: crypto.randomUUID(),
+    kind: 'sheet',
+    name: props.title.trim(),
+    time: Date.now(),
+    bpm: timing.value.bpm,
+    category: '人声转谱',
+    star: false,
+    marks: [],
+    steps: preview.value.steps,
+  })
+}
+function revert() {
+  const before = m.value.beforeReview
+  if (before?.length && !m.value.undo.length && ready())
+    swap(replaceNotes(m.value, 0, notes.value.length, before))
+}
+
+const high = computed(() => notes.value.filter((n) => reviewRisk(n) === 'high').length)
+const pending = computed(() => notes.value.filter((n) => reviewRisk(n) !== 'pass').length)
+const phrases = computed(() => orderedPhrases(m.value))
+const phraseIndex = computed(() =>
+  phrases.value.findIndex((p) => p.first <= m.value.index && p.last >= m.value.index),
+)
+const phrase = computed(() => phrases.value[phraseIndex.value])
+// Reuse the detector's phrase boundaries, including sections with no flags.
+const allPhrases = computed(() =>
+  reviewPhrases(notes.value.map((n) => ({ ...n, risk: 'check', reviewed: false }))),
+)
+const context = computed(() =>
+  allPhrases.value.find((p) => p.first <= m.value.index && m.value.index <= p.last),
+)
+const completed = computed(() =>
+  allPhrases.value.filter(
+    (p) =>
+      p.pending.some((i) => notes.value[i].reviewed) &&
+      p.pending.every((i) => reviewRisk(notes.value[i]) === 'pass'),
+  ),
+)
+const risk = computed(() => (current.value ? reviewRisk(current.value) : 'pass'))
+const confirmable = computed(
+  () => risk.value !== 'pass' && (!m.value.highOnly || risk.value === 'high'),
+)
+const ordinary = computed(
+  () => phrase.value?.pending.filter((i) => reviewRisk(notes.value[i]) === 'check').length ?? 0,
+)
+// Rechecking a high-risk note should not invalidate listening to the same
+// phrase. Changing the notes themselves does, and so does changing modes.
+const heard = ref(new Set<string>())
+function phraseKey(p: ReviewPhrase) {
+  return notes.value
+    .slice(p.first, p.last + 1)
+    .map((n) => [n.midi, n.start, n.end].join(','))
+    .join('|')
+}
+const canConfirmGroup = computed(
+  () => !!phrase.value && ordinary.value > 0 && heard.value.has(phraseKey(phrase.value)),
+)
+const status = computed(() =>
+  current.value?.reviewed
+    ? tr('vocalImport.checked2')
+    : risk.value === 'high'
+      ? tr('vocalImport.highRisk')
+      : risk.value === 'check'
+        ? tr('vocalImport.suggestReview')
+        : current.value?.risk
+          ? tr('vocalImport.autoPass')
+          : tr('musicEditor.analyzed'),
+)
+function reason(n: Note) {
+  if (n.review === 'pitch') return tr('vocalImport.pitchConflict')
+  if (n.review === 'backing') return tr('vocalImport.possibleBacking')
+  if (n.review === 'boundary') return tr('vocalImport.uncertainEdge')
+  return tr('vocalImport.weakEvidence')
+}
+const autoChange = computed(() => {
+  const type = current.value?.auto
+  if (type === 'pitch') return tr('vocalImport.autoPitch')
+  if (type === 'octave') return tr('vocalImport.autoOctave')
+  if (type === 'timing') return tr('vocalImport.autoTiming')
+  return ''
+})
+function focus(p: ReviewPhrase) {
+  return p.pending.find((i) => reviewRisk(notes.value[i]) === 'high') ?? p.pending[0]
+}
+function select(i: number) {
+  if (!ready() || i < 0 || i >= notes.value.length) return
+  swap(selectNote(m.value, i))
+}
+function navigate(dir: 1 | -1) {
+  const i = pendingIndex(m.value, dir)
+  if (i !== undefined) select(i)
+}
+function toggleHigh() {
+  if (!ready()) return
+  const changed = { ...m.value, highOnly: !m.value.highOnly }
+  const first = orderedPhrases(changed)[0]
+  if (changed.highOnly && first) swap(selectNote(changed, focus(first)))
+  else update({ highOnly: changed.highOnly })
+}
+function confirm(group = false) {
+  if (!ready()) return
+  const next =
+    group && canConfirmGroup.value
+      ? confirmOrdinary(m.value, phrase.value)
+      : !group
+        ? confirmNext(m.value)
+        : m.value
+  if (next === m.value) return
+  swap(next)
+  if (next.autoListen && phrase.value && confirmable.value) listen('phrase')
+}
+function adjust(index: number, note: Note) {
+  if (!ready() || !validCorrection(notes.value, index, note, props.duration)) return
+  // Pointer changes are edits, not confirmations. A high-risk warning stays
+  // visible until a deliberate confirmation or an explicit Apply action.
+  swap(replaceNotes(m.value, index, 1, [note], index))
 }
 function correct() {
-  if (!dirty.value) return true
-  if (!validCorrection(notes.value, index.value, draft.value, duration.value)) {
+  if (!dirty.value) return
+  if (!valid.value) {
     problem.value = tr('vocalImport.keepStartAndEndTimesWithin')
-    return false
+    return
   }
-  change({ ...draft.value, reviewed: true })
-  return true
+  const note = {
+    ...current.value,
+    start: draft.value.start,
+    end: draft.value.end,
+    midi: draft.value.midi,
+    reviewed: true,
+  }
+  swap(replaceNotes(m.value, m.value.index, 1, [note]))
 }
-function split() {
-  const at = current.value
-  const cursor = position.value
-  const mid =
-    cursor >= at.start + 0.02 && cursor <= at.end - 0.02
-      ? cursor
-      : Math.round((at.start + at.end) * 500) / 1000
-  change({ ...at, end: mid, reviewed: true }, { ...at, start: mid, reviewed: true })
-  select(index.value + 1)
+function transpose(delta: number) {
+  if (!current.value) return
+  draft.value.midi = Math.min(127, Math.max(0, draft.value.midi + delta))
+  editDraft()
 }
-function save() {
-  if (!correct()) return
-  stop()
-  try {
-    const steps = vocalSteps(notes.value, duration.value, bpm.value)
-    emit('save', {
-      id: crypto.randomUUID(),
-      kind: 'sheet',
-      name: title.value.trim(),
-      time: Date.now(),
-      bpm: bpm.value,
-      category: '人声转谱',
-      star: false,
-      marks: [],
-      steps,
-    })
-  } catch (e) {
-    problem.value = (e as Error).message
-  }
-}
-
-async function listen(target: 'song' | 'voice' | 'phrase') {
-  const repeat = playing.value === target
-  stop()
-  if (repeat) return
-  const buffer = target === 'song' ? source.value : (lead.value ?? source.value)
-  if (!buffer) return
-  const id = ticket
-  let from = position.value >= duration.value - 0.01 ? 0 : position.value
-  let end = duration.value
-  if (target === 'phrase') {
-    const list = notes.value
-    let i = index.value,
-      j = i
-    while (
-      i > 0 &&
-      list[i].start - list[i - 1].end < 0.45 &&
-      current.value.start - list[i - 1].start < 4
-    )
-      i--
-    while (
-      j + 1 < list.length &&
-      list[j + 1].start - list[j].end < 0.45 &&
-      list[j + 1].end - current.value.end < 4
-    )
-      j++
-    from = Math.max(0, list[i].start - 0.15)
-    end = Math.min(end, list[j].end + 0.15)
-  }
-  playing.value = target
-  try {
-    const ctx = (audio ??= new AudioContext())
-    await ctx.resume()
-    if (id !== ticket) return
-    const node = ctx.createBufferSource()
-    node.buffer = buffer
-    node.connect(ctx.destination)
-    node.onended = () => {
-      if (id !== ticket) return
-      stop()
-      position.value = target === 'phrase' ? current.value.start : 0
-    }
-    const start = ctx.currentTime
-    node.start(start, from, end - from)
-    running = node
-    function update() {
-      if (id !== ticket) return
-      position.value = Math.min(end, ctx.currentTime - start + from)
-      frame = requestAnimationFrame(update)
-    }
-    update()
-  } catch {
-    if (ticket === id) {
-      stop()
-      problem.value = tr('vocalImport.couldnTPreviewCheckTheAudio')
-    }
-  }
-}
-
-const grid = computed(() => {
-  const width = Math.min(10, duration.value)
-  const start = Math.max(0, Math.min(duration.value - width, position.value - width * 0.35))
-  const visible: (Note & { i: number })[] = []
-  const list = notes.value
-  for (let i = 0; i < list.length && list[i].start < start + width; i++) {
-    if (list[i].end > start) visible.push({ ...list[i], i })
-  }
-  const pitches = visible.map((n) => n.midi)
-  const lower = pitches.length ? Math.min(...pitches) : 48
-  const upper = pitches.length ? Math.max(...pitches) : 72
-  const count = Math.max(12, upper - lower + 4)
-  const bottom = Math.floor((lower + upper - count) / 2)
-  const y = (m: number) => 100 - ((m - bottom) * 88) / count
-  const x = (s: number) => ((s - start) * 760) / width
-  return { visible, y, x, start, width }
+const restore = computed(() => {
+  const n = originalAt(m.value, props.duration)
+  if (
+    n &&
+    (n.midi !== current.value.midi ||
+      n.start !== current.value.start ||
+      n.end !== current.value.end ||
+      n.reviewed !== current.value.reviewed)
+  )
+    return n
 })
-function time(sec: number) {
-  return Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0')
+function history(redo = false) {
+  if (dirty.value) {
+    if (!redo) cancelDraft()
+    return
+  }
+  const next = stepHistory(m.value, redo)
+  if (next !== m.value) swap(next)
 }
+
+const player = new MusicPlayback()
+type Scope = 'full' | 'phrase' | 'queue'
+type Source = NonNullable<Melody['audition']>
+const playing = ref<Scope>()
+const audition = computed(() => m.value.audition ?? 'song')
+const sources = computed(
+  () =>
+    [
+      {
+        type: 'song',
+        label: tr('musicEditor.song'),
+        play: tr('vocalImport.previewOriginal'),
+        pause: tr('vocalImport.pauseOriginal'),
+        ready: !!props.source,
+      },
+      {
+        type: 'voice',
+        label: tr('musicEditor.voice'),
+        play: tr('vocalImport.previewVocals'),
+        pause: tr('vocalImport.pauseVocals'),
+        ready: !!props.lead,
+      },
+      {
+        type: 'backing',
+        label: tr('musicEditor.backing'),
+        play: tr('musicEditor.playBacking'),
+        pause: tr('musicEditor.stopBacking'),
+        ready: !!props.source && !!props.lead,
+        hint: props.lead ? tr('musicEditor.backingHint') : tr('musicEditor.backingNeedsVoice'),
+      },
+      {
+        type: 'melody',
+        label: tr('musicEditor.melody'),
+        play: tr('musicEditor.playMelody'),
+        pause: tr('musicEditor.stopMelody'),
+        ready: !!notes.value.length,
+      },
+    ] as const,
+)
+const available = computed(() => sources.value.some((s) => s.type === audition.value && s.ready))
+defineExpose({ pause })
+function pause() {
+  scrubbing = false
+  player.stop()
+  playing.value = undefined
+  remember()
+}
+function listen(scope: Scope = 'full', resume = false) {
+  if (!props.visible || !available.value) return
+  if (scope === 'queue' && (!ready() || !phrases.value.length)) return
+  if (scope === 'queue' && !phrase.value) select(focus(phrases.value[0]))
+  const part = scope === 'full' ? undefined : context.value
+  if (scope !== 'full' && !part) return
+  const range = part
+    ? [part.start, Math.min(part.end, props.duration)]
+    : (m.value.loop ?? [0, props.duration])
+  const [start, end] = range
+  const now = position.value
+  const from = (part && !resume) || now < start || now >= end - 0.005 ? start : now
+  position.value = from
+  const auditioned = part && from === start ? phraseKey(part) : undefined
+  const next = scope === 'queue' ? phrases.value[phraseIndex.value + 1] : undefined
+  const source = audition.value
+  const separate = source === 'backing' || source === 'voice'
+  playing.value = scope
+  problem.value = ''
+  void player.start({
+    melody: m.value,
+    // The cached voice can still play while the original is decoding or unavailable.
+    buffer: source === 'melody' ? undefined : (props.source ?? props.lead),
+    subtract: separate && props.source ? props.lead : undefined,
+    a4: props.a4,
+    start: from,
+    end,
+    move(t) {
+      position.value = t
+      if (performance.now() - lastTick >= 2200) remember()
+    },
+    finish() {
+      playing.value = undefined
+      position.value = end
+      if (auditioned && (source === 'song' || source === 'voice')) heard.value.add(auditioned)
+      if (next && ready()) {
+        select(focus(next))
+        listen('queue')
+      } else if (scope === 'full' && m.value.loop) {
+        position.value = start
+        listen()
+      } else remember()
+    },
+    failure() {
+      playing.value = undefined
+      problem.value = tr('vocalImport.couldnTPreviewCheckTheAudio')
+      remember()
+    },
+  })
+}
+function togglePlay(scope: Scope = 'full') {
+  if (playing.value && (scope === 'full' || playing.value === scope)) pause()
+  else listen(scope)
+}
+function chooseSource(type: Source) {
+  if (type === audition.value && playing.value) {
+    pause()
+    return
+  }
+  const scope = playing.value ?? 'full'
+  update({ audition: type })
+  listen(scope, true)
+}
+// During a drag only the cursor moves. Rebuild the preview and commit
+// the final seek once, even on a long track with thousands of note events.
+let scrubbing = false
+function scrub(time: number) {
+  if (!scrubbing) {
+    scrubbing = true
+    player.stop()
+  }
+  position.value = time
+}
+function seek(time: number) {
+  scrubbing = false
+  const loop = m.value.loop
+  const nearest = notes.value.findIndex((n) => n.end > time)
+  const index = nearest === -1 ? notes.value.length - 1 : nearest
+  if (index >= 0 && !dirty.value && index !== m.value.index) {
+    const selected = selectNote(m.value, index, time)
+    draft.value = { ...selected.draft }
+    publish({ ...session.value, active: selected })
+  } else update({ position: time, loop: loop && time >= loop[0] && time < loop[1] ? loop : undefined })
+  if (playing.value) listen()
+}
+function setLoop(loop?: [number, number]) {
+  const inside = loop && position.value >= loop[0] && position.value < loop[1]
+  update({ loop, position: loop && !inside ? loop[0] : position.value })
+  if (playing.value) listen()
+}
+function toggleLoop() {
+  const p = context.value
+  if (m.value.loop) setLoop()
+  else if (p) setLoop([p.start, Math.min(props.duration, p.end)])
+}
+function playbackOption(changes: Partial<Melody>) {
+  update(changes)
+  if (playing.value) listen(playing.value, true)
+}
+
+function show(name: typeof panel.value) {
+  panel.value = panel.value === name ? undefined : name
+}
+function outside(e: Event) {
+  const t = e.target
+  if (t instanceof Element && !t.closest('.editor-popover,.editor-toggle,.queue-panel'))
+    panel.value = undefined
+}
+function key(e: KeyboardEvent) {
+  if (!props.visible || e.defaultPrevented || e.isComposing || e.altKey) return
+  const t = e.target
+  if (!(t instanceof HTMLElement) || (!root.value?.contains(t) && t !== document.body)) return
+  if (document.querySelector('[aria-modal=true]:not([hidden]),dialog[open]')) return
+  if (e.key === 'Escape' && (panel.value || dirty.value)) {
+    if (panel.value) panel.value = undefined
+    else cancelDraft()
+  } else if (t.closest('input,textarea,select,[contenteditable=true]') || panel.value) return
+  else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') history(e.shiftKey)
+  else if (e.metaKey || e.ctrlKey || e.shiftKey) return
+  else if ((e.key === ' ' || e.key === 'Enter') && t.closest('button,summary,a')) return
+  else if (e.key === ' ') {
+    if (!e.repeat) togglePlay()
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') navigate(e.key === 'ArrowLeft' ? -1 : 1)
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') transpose(e.key === 'ArrowUp' ? 1 : -1)
+  else if (e.key === 'Enter') {
+    if (!e.repeat) {
+      if (dirty.value) correct()
+      else confirm()
+    }
+  } else return
+  e.preventDefault()
+  e.stopPropagation()
+}
+function hidden() {
+  if (document.hidden) pause()
+}
+watch(
+  () => props.visible,
+  (visible) => {
+    if (!visible) {
+      panel.value = undefined
+      pause()
+    }
+  },
+)
+watch(
+  [phraseIndex, () => m.value.highOnly, () => m.value.timeOrder, () => session.value.originalMode],
+  async () => {
+    await nextTick()
+    const el = queue.value?.querySelector<HTMLElement>('[aria-current=true]')
+    if (!queue.value || !el) return
+    const box = queue.value.getBoundingClientRect(),
+      selected = el.getBoundingClientRect()
+    if (selected.top < box.top || selected.bottom > box.bottom)
+      queue.value.scrollTop += selected.top - box.top - box.height / 2 + selected.height / 2
+  },
+  { immediate: true },
+)
+onMounted(() => {
+  document.addEventListener('keydown', key, true)
+  document.addEventListener('pointerdown', outside, true)
+  document.addEventListener('visibilitychange', hidden)
+})
+onBeforeUnmount(() => {
+  pause()
+  player.close()
+  document.removeEventListener('keydown', key, true)
+  document.removeEventListener('pointerdown', outside, true)
+  document.removeEventListener('visibilitychange', hidden)
+})
 </script>
 
 <template>
-  <div class="vocal-import">
-    <header>
-      <h2><AudioLines :size="18" />{{ tr('scoreLibrary.localAudioAnalysis') }}</h2>
-      <small>{{ tr('vocalImport.chooseAudioYouHavePermissionTo') }}</small>
-      <button class="icon" :aria-label="tr('vocalImport.closeSongAnalysis')" @click="emit('close')">
-        <X :size="17" />
-      </button>
-    </header>
-    <div class="sources" :class="{ initial: !source && !loading }">
-      <label class="choose">
-        <FileAudio :size="!source && !loading ? 24 : 16" /><b>{{
-          name || tr('vocalImport.chooseLocalAudio')
-        }}</b>
-        <small v-if="!source && !loading">{{ tr('vocalImport.wavMp3M4aOrOtherLocally') }}</small>
-        <input
-          type="file"
-          accept="audio/*,.wav,.m4a,.mp3,.flac"
-          :aria-label="tr('vocalImport.localSongFile')"
-          @change="choose"
-        />
-      </label>
-      <select :aria-label="tr('vocalImport.audioType')" v-model="type" :disabled="!!loading">
-        <option value="mix">{{ tr('vocalImport.songMixIsolateLeadVocals') }}</option>
-        <option value="dry">{{ tr('vocalImport.soloVoiceDetectDirectly') }}</option>
-      </select>
-      <select :aria-label="tr('vocalImport.analysisMethod')" v-model="method" :disabled="!!loading">
-        <option value="auto">
-          {{
-            tr('tonePicker.auto', {
-              v0: !caps
-                ? tr('vocalImport.checking')
-                : unavailable || fallback
-                  ? tr('vocalImport.basic')
-                  : tr('vocalImport.enhanced'),
-            })
-          }}
-        </option>
-        <option value="lite">{{ tr('vocalImport.basicOnly') }}</option>
-      </select>
-    </div>
-    <div class="method" aria-live="polite">
-      <small v-if="method === 'auto' && (fallback || unavailable)" class="alert">
-        {{ fallback || unavailable }}
-      </small>
-      <small v-if="detail"
-        >{{ detail }}{{ reused ? tr('vocalImport.previousResultRestored') : '' }}</small
-      >
-      <small v-else-if="!loading && type === 'dry'">{{
-        tr('vocalImport.soloVocalsGoStraightToMelody')
-      }}</small>
-      <small v-else-if="!loading && (method === 'lite' || unavailable)">{{
-        tr('vocalImport.bestForMixesWithCenteredLead')
-      }}</small>
-      <small v-else-if="!loading && caps">{{ tr('vocalImport.isolateTheLeadVocalLocallyThen') }}</small>
-      <template v-if="suggestComparison">
-        <small>{{ tr('vocalImport.mostNotesNeedReviewCompareBoth') }}</small>
-        <button @click="method = 'lite'">{{ tr('vocalImport.compareWithBasic') }}</button>
-      </template>
-      <button v-if="fallback && !loading" @click="analyze()">
-        {{ tr('vocalImport.retryEnhanced') }}
-      </button>
-    </div>
-
-    <div v-if="loading" class="loading" role="status">
-      <span>{{ loading }} · {{ Math.round(progress * 100) }}%</span>
-      <progress :value="progress" max="1"></progress>
-      <button @click="emit('close')">{{ tr('vocalImport.cancelAnalysis') }}</button>
-    </div>
-    <template v-else-if="source">
-      <div class="transport">
-        <button :aria-pressed="playing === 'song'" @click="listen('song')">
-          <Pause v-if="playing === 'song'" :size="14" /><Play v-else :size="14" />{{
-            playing === 'song' ? tr('vocalImport.pauseOriginal') : tr('vocalImport.previewOriginal')
-          }}
+  <div ref="root" class="vocal-import" tabindex="-1">
+    <div class="editor-top">
+      <div v-if="session.other" class="seg" role="group" :aria-label="tr('vocalImport.melodyMode')">
+        <button
+          :aria-pressed="!session.originalMode"
+          :title="tr('vocalImport.mainMelodyHint')"
+          @click="toggleMode(false)"
+        >
+          {{ tr('vocalImport.mainMelody') }}
         </button>
-        <button v-if="lead" :aria-pressed="playing === 'voice'" @click="listen('voice')">
-          <Pause v-if="playing === 'voice'" :size="14" /><Play v-else :size="14" />{{
-            playing === 'voice' ? tr('vocalImport.pauseVocals') : tr('vocalImport.previewVocals')
-          }}
+        <button
+          :aria-pressed="session.originalMode"
+          :title="tr('vocalImport.vocalDetailHint')"
+          @click="toggleMode(true)"
+        >
+          {{ tr('vocalImport.vocalDetail') }}
         </button>
-        <button v-if="current" :aria-pressed="playing === 'phrase'" @click="listen('phrase')">
-          {{ playing === 'phrase' ? tr('vocalImport.pausePhrase') : tr('vocalImport.previewPhrase') }}
-        </button>
-        <input
-          :aria-label="tr('vocalImport.previewPosition')"
-          type="range"
-          min="0"
-          :max="duration"
-          step=".01"
-          :value="position"
-          @input="seek"
-        />
-        <span>{{ time(position) }} / {{ time(duration) }}</span>
       </div>
-      <template v-if="notes.length || undo.length">
-        <svg
-          class="lane"
-          viewBox="0 0 760 120"
-          :aria-label="tr('vocalImport.detectedMelodyClickANoteTo')"
-        >
-          <line
-            v-for="y in [20, 40, 60, 80, 100]"
-            :key="y"
-            x1="0"
-            x2="760"
-            :y1="y"
-            :y2="y"
-            stroke="currentColor"
-            opacity=".1"
-          />
-          <g
-            v-for="n in grid.visible"
-            :key="n.i"
-            class="target"
-            :class="{ chosen: n.i === index, uncertain: needsReview(n), reviewed: n.reviewed }"
-            @click="!dirty && select(n.i)"
-          >
-            <title>
-              {{ label(n.midi)
-              }}{{
-                needsReview(n)
-                  ? tr('vocalImport.checkNeeded')
-                  : n.reviewed
-                    ? tr('vocalImport.checked')
-                    : ''
-              }}
-            </title>
-            <rect
-              :x="grid.x(n.start)"
-              :y="grid.y(n.midi) - 6"
-              :width="Math.max(3, grid.x(n.end) - grid.x(n.start) - 1)"
-              height="12"
-              rx="4"
-            />
-            <text
-              v-if="grid.x(n.end) - grid.x(n.start) > 33"
-              :x="Math.max(0, grid.x(n.start)) + 6"
-              :y="grid.y(n.midi) + 3"
+      <span class="total-notes">{{ tr('musicEditor.noteCount', { v0: notes.length }) }}</span>
+      <span class="flex-gap"></span>
+      <span class="meter-info">{{ Number(timing.bpm.toFixed(2)) }} BPM · {{ timing.meter }}</span>
+      <button
+        class="soft editor-toggle"
+        :aria-expanded="panel === 'notation'"
+        @click="show('notation')"
+      >
+        <SlidersHorizontal :size="15" />{{ tr('musicEditor.settings') }}
+      </button>
+      <button
+        class="soft editor-toggle queue-toggle"
+        :aria-label="tr('musicEditor.review')"
+        :aria-expanded="panel === 'queue'"
+        @click="show('queue')"
+      >
+        <ListChecks :size="15" />{{ pending }}
+      </button>
+      <button class="accent" :disabled="!current || dirty || !!preview.error" @click="save">
+        <FileMusic :size="15" />{{ tr('musicEditor.score') }}
+      </button>
+      <MusicNotation
+        v-if="panel === 'notation'"
+        class="editor-popover notation-popover"
+        :melody="m"
+        :estimate="session.estimate"
+        :duration="duration"
+        :detail="session.detail"
+        :dirty="dirty"
+        @timing="playbackOption({ timing: $event })"
+        @standard="update({ standard: $event })"
+        @close="show(undefined)"
+        @revert="revert"
+      />
+    </div>
+    <div class="editor-grid">
+      <section class="note-board">
+        <div class="tool-row">
+          <div class="sources-picker" role="group" :aria-label="tr('musicEditor.audio')">
+            <button
+              v-for="item in sources"
+              :key="item.type"
+              :aria-label="playing && audition === item.type ? item.pause : item.play"
+              :aria-pressed="audition === item.type"
+              :title="item.type === 'backing' ? item.hint : undefined"
+              :disabled="!item.ready"
+              @click="chooseSource(item.type)"
             >
-              {{ label(n.midi) }}
-            </text>
-            <circle
-              v-if="needsReview(n)"
-              :cx="Math.max(4, grid.x(n.start) + 4)"
-              :cy="grid.y(n.midi) - 10"
-              r="2.5"
-            />
-          </g>
-          <line
-            :x1="grid.x(position)"
-            :x2="grid.x(position)"
-            y1="1"
-            y2="103"
-            stroke="#f28b5b"
-            stroke-width="2"
-            pointer-events="none"
-          />
-          <text x="8" y="115">{{ grid.start.toFixed(1) }} s</text>
-          <text x="752" y="115" text-anchor="end">{{ (grid.start + grid.width).toFixed(1) }} s</text>
-        </svg>
-        <div
-          v-if="current && (pending.length || current.confidence != null || current.reviewed)"
-          class="note-review"
-        >
-          <span v-if="current.reviewed" class="checked"
-            ><Check :size="15" />{{ tr('vocalImport.checked2') }}</span
+              <Pause v-if="playing && audition === item.type" :size="12" /><Play v-else :size="12" />{{
+                item.label
+              }}
+            </button>
+          </div>
+          <span class="flex-gap"></span>
+          <button
+            class="play-section"
+            :disabled="!available || !context"
+            :aria-pressed="playing === 'phrase'"
+            @click="togglePlay('phrase')"
           >
-          <span v-else-if="current.confidence != null" :class="{ alert: needsReview(current) }">
-            <CircleAlert v-if="needsReview(current)" :size="15" />{{
-              tr('vocalImport.noteConfidence', { v0: Math.round(current.confidence * 100) })
+            <Pause v-if="playing === 'phrase'" :size="12" /><Play v-else :size="12" />{{
+              playing === 'phrase' ? tr('vocalImport.pausePhrase') : tr('vocalImport.previewPhrase')
             }}
-          </span>
-          <span v-if="pending.length" class="alert" role="status">{{
-            tr('vocalImport.toCheckNotes', { v0: pending.length })
-          }}</span>
-          <button
-            v-if="pending.length"
-            class="right"
-            :disabled="dirty || nextPending === index"
-            @click="select(nextPending)"
-          >
-            {{ tr('vocalImport.nextUnchecked') }}
           </button>
+          <label class="beat" :title="tr('vocalImport.beatHint')"
+            ><input
+              type="checkbox"
+              :checked="m.hearBeat"
+              @change="playbackOption({ hearBeat: !m.hearBeat })"
+            />{{ tr('vocalImport.hearBeat') }}</label
+          >
+        </div>
+        <MusicTimeline
+          :key="Number(session.originalMode)"
+          :source="source ?? lead"
+          :melody="m"
+          :duration="duration"
+          :position="position"
+          :steps="preview.steps"
+          :phrase="context"
+          :playing="!!playing"
+          @scrub="scrub"
+          @seek="seek"
+          @pointerdown.capture="root?.focus({ preventScroll: true })"
+          @select="select"
+          @loop="setLoop"
+          @zoom="update({ zoom: $event })"
+          @adjust="adjust"
+        />
+        <div class="note-tools">
+          <div class="tool-row">
+            <button
+              :aria-label="tr('vocalImport.previousDetectedNote')"
+              :disabled="dirty || !m.index"
+              @click="select(m.index - 1)"
+            >
+              <ChevronLeft :size="15" />
+            </button>
+            <strong>{{
+              tr('vocalImport.note', { v0: current ? m.index + 1 : 0, v1: notes.length })
+            }}</strong>
+            <button
+              :aria-label="tr('vocalImport.nextDetectedNote')"
+              :disabled="dirty || m.index + 1 >= notes.length"
+              @click="select(m.index + 1)"
+            >
+              <ChevronRight :size="15" />
+            </button>
+            <span v-if="current" class="note-status" :class="risk">
+              <CircleCheck v-if="risk === 'pass'" :size="14" /><CircleAlert v-else :size="14" />{{
+                status
+              }}<span v-if="risk !== 'pass'"> · {{ reason(current) }}</span>
+            </span>
+            <button
+              v-if="current?.evidence || autoChange"
+              class="editor-toggle"
+              :aria-expanded="panel === 'evidence'"
+              :aria-label="tr('musicEditor.evidence')"
+              @click="show('evidence')"
+            >
+              <CircleHelp :size="14" />
+            </button>
+            <span class="flex-gap"></span>
+            <button
+              :disabled="!dirty && !m.undo.length"
+              :aria-label="tr('vocalImport.undoCorrection')"
+              :title="tr('vocalImport.undoCorrection') + '  ⌘Z'"
+              @click="history()"
+            >
+              <Undo2 :size="15" />
+            </button>
+            <button
+              :disabled="dirty || !m.redo?.length"
+              :aria-label="tr('musicEditor.redo')"
+              :title="tr('musicEditor.redo') + '  ⇧⌘Z'"
+              @click="history(true)"
+            >
+              <Redo2 :size="15" />
+            </button>
+            <div v-if="panel === 'evidence' && current" class="editor-popover ref-popover">
+              <strong>{{ tr('musicEditor.evidence') }}</strong>
+              <p v-if="current.evidence">
+                {{
+                  tr('vocalImport.evidence', {
+                    v0: Math.round(current.evidence.pitch * 100),
+                    v1: Math.round(current.evidence.timing * 100),
+                    v2: Math.round(current.evidence.voice * 100),
+                  })
+                }}
+              </p>
+              <p v-if="autoChange">{{ autoChange }}</p>
+              <p>{{ tr('musicEditor.evidenceHelp') }}</p>
+            </div>
+          </div>
+          <template v-if="current">
+            <div class="tool-row correction">
+              <div class="pitch-field">
+                <button
+                  :disabled="draft.midi <= 0"
+                  :aria-label="tr('musicEditor.lower')"
+                  @click="transpose(-1)"
+                >
+                  <ArrowDown :size="14" />
+                </button>
+                <select
+                  :aria-label="tr('vocalImport.correctPitch')"
+                  v-model.number="draft.midi"
+                  @change="editDraft"
+                >
+                  <option v-for="n in 128" :key="n" :value="n - 1">{{ label(n - 1) }}</option>
+                </select>
+                <button
+                  :disabled="draft.midi >= 127"
+                  :aria-label="tr('musicEditor.raise')"
+                  @click="transpose(1)"
+                >
+                  <ArrowUp :size="14" />
+                </button>
+              </div>
+              <label
+                >{{ tr('vocalImport.startS')
+                }}<input
+                  :aria-label="tr('vocalImport.startS')"
+                  v-model.number="draft.start"
+                  type="number"
+                  step=".01"
+                  min="0"
+                  :max="duration"
+                  @input="editDraft"
+                  @keydown.enter="correct"
+              /></label>
+              <label
+                >{{ tr('vocalImport.endS')
+                }}<input
+                  :aria-label="tr('vocalImport.endS')"
+                  v-model.number="draft.end"
+                  type="number"
+                  step=".01"
+                  min="0"
+                  :max="duration"
+                  @input="editDraft"
+                  @keydown.enter="correct"
+              /></label>
+              <button :disabled="!dirty" class="apply" @click="correct">
+                {{ tr('vocalImport.applyCorrection') }}
+              </button>
+              <button v-if="dirty" :aria-label="tr('musicEditor.cancel')" @click="cancelDraft">
+                <X :size="14" />
+              </button>
+            </div>
+            <div class="tool-row operations">
+              <button
+                :disabled="dirty || current.end - current.start < 0.04 || notes.length >= 5000"
+                :title="tr('vocalImport.splitAtThePlayheadOrAt')"
+                @click="swap(splitNote(m, position))"
+              >
+                <Scissors :size="14" />{{ tr('vocalImport.splitNote') }}
+              </button>
+              <button :disabled="dirty || m.index + 1 >= notes.length" @click="swap(mergeNote(m))">
+                <Merge :size="14" />{{ tr('musicEditor.merge') }}
+              </button>
+              <button
+                :disabled="dirty || !restore"
+                @click="restore && swap(replaceNotes(m, m.index, 1, [restore]))"
+              >
+                <RotateCcw :size="14" />{{ tr('musicEditor.restore') }}
+              </button>
+              <button class="delete" :disabled="dirty" @click="swap(replaceNotes(m, m.index, 1, []))">
+                <Trash2 :size="14" />{{ tr('scoreEditor.deleteNote') }}
+              </button>
+            </div>
+          </template>
+          <p v-else>{{ tr('musicEditor.empty') }}</p>
+        </div>
+      </section>
+      <section class="queue-panel" :class="{ revealed: panel === 'queue' }">
+        <div class="tool-row">
+          <strong role="status">{{ tr('vocalImport.toCheckNotes', { v0: pending }) }}</strong>
+          <span class="flex-gap"></span>
+          <span v-if="high" class="high-total">{{ tr('vocalImport.highCount', { v0: high }) }}</span>
+          <button class="queue-toggle" :aria-label="tr('musicEditor.close')" @click="show(undefined)">
+            <X :size="15" />
+          </button>
+        </div>
+        <div class="tool-row filters">
+          <select
+            :aria-label="tr('musicEditor.order')"
+            :value="m.timeOrder ? 'time' : 'risk'"
+            @change="update({ timeOrder: !m.timeOrder })"
+          >
+            <option value="risk">{{ tr('musicEditor.riskOrder') }}</option>
+            <option value="time">{{ tr('musicEditor.timeOrder') }}</option>
+          </select>
           <button
-            v-if="needsReview(current)"
+            :disabled="dirty || (!high && !m.highOnly)"
+            :aria-pressed="m.highOnly"
+            @click="toggleHigh"
+          >
+            {{ tr('vocalImport.highOnly') }}
+          </button>
+        </div>
+        <div class="queue-items" ref="queue">
+          <p v-if="!phrases.length" class="done">
+            <CircleCheck :size="17" />{{ tr('musicEditor.allDone') }}
+          </p>
+          <button
+            v-for="(p, i) in phrases"
+            :key="p.first"
             :disabled="dirty"
-            @click="change({ ...current, reviewed: true })"
+            :aria-current="phraseIndex === i"
+            class="phrase-item"
+            :class="{ urgent: p.high }"
+            @click="select(focus(p))"
           >
-            {{ tr('vocalImport.markChecked') }}
+            <span class="phrase-line"
+              ><span class="dot"></span
+              ><strong
+                >{{ musicTime(p.start) }} –
+                {{ musicTime(Math.ceil(Math.min(p.end, duration))) }}</strong
+              ><span class="flex-gap"></span
+              >{{ tr('musicEditor.noteCount', { v0: p.pending.length }) }}</span
+            >
+            <span>{{ reason(notes[focus(p)]) }}</span>
           </button>
+          <details v-if="completed.length">
+            <summary>{{ tr('musicEditor.finishedPhrases', { v0: completed.length }) }}</summary>
+            <button
+              v-for="p in completed"
+              :key="p.first"
+              :disabled="dirty"
+              class="phrase-item"
+              @click="select(p.pending.find((i) => notes[i].reviewed) ?? p.first)"
+            >
+              <span class="phrase-line"
+                ><Check :size="14" />{{ musicTime(p.start) }} –
+                {{ musicTime(Math.ceil(Math.min(p.end, duration))) }}</span
+              >
+            </button>
+          </details>
         </div>
-        <div class="toolbar">
+        <div class="queue-options">
           <button
-            :aria-label="tr('vocalImport.previousDetectedNote')"
-            @click="select(index - 1)"
-            :disabled="dirty || !index || !current"
+            v-if="ordinary"
+            class="group-check"
+            :disabled="dirty || !canConfirmGroup"
+            :title="tr('musicEditor.confirmHint')"
+            @click="confirm(true)"
           >
-            <ChevronLeft :size="16" />
+            {{ tr('musicEditor.confirmOrdinary', { v0: ordinary }) }}
           </button>
-          <b>{{ tr('vocalImport.note', { v0: current ? index + 1 : 0, v1: notes.length }) }}</b>
+          <small v-if="ordinary && !canConfirmGroup">{{ tr('musicEditor.confirmHint') }}</small>
           <button
-            :aria-label="tr('vocalImport.nextDetectedNote')"
-            @click="select(index + 1)"
-            :disabled="dirty || index + 1 >= notes.length"
+            :disabled="!available || dirty || !phrases.length"
+            :title="tr('vocalImport.queueHint')"
+            :aria-pressed="playing === 'queue'"
+            @click="togglePlay('queue')"
           >
-            <ChevronRight :size="16" />
+            <Pause v-if="playing === 'queue'" :size="13" /><Play v-else :size="13" />{{
+              playing === 'queue' ? tr('vocalImport.stopQueue') : tr('vocalImport.playQueue')
+            }}
           </button>
-          <button
-            v-if="current"
-            :disabled="dirty || current.end - current.start < 0.05"
-            @click="split"
-            :title="tr('vocalImport.splitAtThePlayheadOrAt')"
+          <label
+            ><input
+              type="checkbox"
+              :checked="m.autoListen"
+              @change="update({ autoListen: !m.autoListen })"
+            />{{ tr('musicEditor.autoListen') }}</label
           >
-            <Scissors :size="15" />{{ tr('vocalImport.splitNote') }}
-          </button>
-          <button v-if="current" :disabled="dirty" @click="change()">
-            <Trash2 :size="15" />{{ tr('scoreEditor.deleteNote') }}
-          </button>
-          <button
-            class="right"
-            :disabled="!undo.length && !dirty"
-            @click="dirty ? select(index) : restore()"
-          >
-            <Undo2 :size="14" />{{ tr('vocalImport.undoCorrection') }}
-          </button>
         </div>
-        <div v-if="current" class="editor">
-          <label
-            >{{ tr('practiceHistory.pitch')
-            }}<select :aria-label="tr('vocalImport.correctPitch')" v-model.number="draft.midi">
-              <option v-for="n in 128" :key="n" :value="n - 1">{{ label(n - 1) }}</option>
-            </select></label
-          >
-          <label
-            >{{ tr('vocalImport.startS')
-            }}<input
-              :aria-label="tr('vocalImport.startS')"
-              v-model.number="draft.start"
-              type="number"
-              step=".01"
-              min="0"
-              :max="duration"
-          /></label>
-          <label
-            >{{ tr('vocalImport.endS')
-            }}<input
-              :aria-label="tr('vocalImport.endS')"
-              v-model.number="draft.end"
-              type="number"
-              step=".01"
-              min="0"
-              :max="duration"
-          /></label>
-          <button :disabled="!dirty" @click="correct">{{ tr('vocalImport.applyCorrection') }}</button>
-        </div>
-        <div class="save">
-          <label
-            >{{ tr('compositionFiles.title')
-            }}<input v-model="title" :aria-label="tr('vocalImport.songTitle')" maxlength="100"
-          /></label>
-          <label
-            >{{ tr('recorder.tempo')
-            }}<input
-              type="number"
-              min="30"
-              max="200"
-              v-model.number="bpm"
-              :aria-label="tr('vocalImport.analysisTempo')"
-            />BPM</label
-          >
-          <button class="primary" :disabled="!title.trim() || !current" @click="save">
-            <Save :size="16" />{{ tr('vocalImport.saveToMyScores') }}
-          </button>
-        </div>
-        <small>{{ tr('vocalImport.barsUse44TempoDoesn') }}</small>
-      </template>
-    </template>
-    <p v-if="problem" role="alert">{{ problem }}</p>
+      </section>
+    </div>
+    <p v-if="problem || preview.error" class="warning" role="alert">{{ problem || preview.error }}</p>
+    <p v-else-if="!source && !lead" class="message">{{ tr('musicEditor.withoutAudio') }}</p>
+    <div class="bottom-tools">
+      <button
+        class="accent transport"
+        :aria-label="playing ? tr('musicEditor.pause') : tr('musicEditor.play')"
+        :disabled="!available"
+        @click="togglePlay()"
+      >
+        <Pause v-if="playing" :size="17" fill="currentColor" /><Play
+          v-else
+          :size="17"
+          fill="currentColor"
+        />
+      </button>
+      <select
+        :aria-label="tr('musicEditor.speed')"
+        :value="m.rate ?? 1"
+        @change="playbackOption({ rate: Number(($event.target as HTMLSelectElement).value) })"
+      >
+        <option v-for="rate in rates" :key="rate" :value="rate">{{ rate }}×</option>
+      </select>
+      <button
+        :aria-pressed="!!m.loop"
+        :title="m.loop ? tr('musicEditor.stopLoop') : tr('musicEditor.loopPhrase')"
+        :disabled="!m.loop && !context"
+        @click="toggleLoop"
+      >
+        <Repeat :size="15" />{{ tr('musicEditor.loop') }}
+      </button>
+      <span v-if="m.loop" class="loop-info"
+        >{{ musicTime(m.loop[0]) }} – {{ musicTime(Math.ceil(m.loop[1])) }}</span
+      >
+      <span class="flex-gap"></span>
+      <button
+        class="editor-toggle"
+        :aria-label="tr('musicEditor.keyboard')"
+        :title="tr('musicEditor.keyboardHelp')"
+        :aria-expanded="panel === 'keys'"
+        @click="show('keys')"
+      >
+        <Keyboard :size="17" />
+      </button>
+      <div v-if="panel === 'keys'" class="editor-popover ref-popover">
+        <strong>{{ tr('musicEditor.keyboard') }}</strong>
+        <p>{{ tr('musicEditor.keyboardHelp') }}</p>
+      </div>
+      <button :disabled="dirty || !phrases.length" @click="navigate(-1)">
+        <ChevronLeft :size="15" />{{ tr('musicEditor.previous') }}
+      </button>
+      <button :disabled="dirty || !phrases.length" @click="navigate(1)">
+        {{ tr('musicEditor.next') }}<ChevronRight :size="15" />
+      </button>
+      <button class="accent confirm" :disabled="dirty || !confirmable" @click="confirm()">
+        <Check :size="15" />{{ tr('musicEditor.advance') }}
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .vocal-import {
-  --warning-ink: #9a450d;
-  display: grid;
-  gap: 10px;
+  --flag: #98510c;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 9px;
+  position: relative;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  font-size: 13px;
-  color: var(--ink);
+  min-height: 0;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  container: editor / inline-size;
 }
-[data-theme='night'] .vocal-import {
-  --warning-ink: #ffb470;
+:root[data-theme='night'] .vocal-import {
+  --flag: #f2b16d;
 }
-header,
-.sources,
-.method,
-.note-review,
-.note-review span,
-.transport,
-.editor,
-.toolbar,
-.save,
-.loading,
-.vocal-import label {
+.vocal-import:focus {
+  outline: none;
+}
+.editor-top,
+.tool-row,
+.bottom-tools,
+.seg,
+.sources-picker,
+.note-status,
+.pitch-field,
+.phrase-line,
+label,
+.correction {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-header,
-.sources {
-  margin: 0;
-  height: auto;
-  justify-content: flex-start;
-}
-.sources.initial {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px 16px;
-  margin: 8px 0;
-}
-.sources.initial .choose {
-  grid-row: span 2;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
-  padding: 16px;
-  background: color-mix(in srgb, var(--sea) 50%, var(--panel));
-}
-.sources.initial .choose small {
-  font-weight: 400;
-  white-space: normal;
-  text-align: center;
-}
-.sources.initial select {
-  min-width: 212px;
-}
-header svg {
-  color: var(--green);
-}
-header h2 {
-  font-size: 17px;
-  white-space: nowrap;
-}
-header small {
-  margin-left: 8px;
-}
-p,
-small {
-  color: var(--muted);
-  line-height: 1.55;
-}
-small {
-  font-size: 12px;
-}
-.vocal-import label {
-  margin: 0;
-  border: none;
-  padding: 0;
-  min-height: 0;
-}
-.vocal-import input:not([type='file'], [type='range']),
-.vocal-import select,
-.vocal-import button,
-.vocal-import .choose {
-  border: 1px solid var(--line);
-  border-radius: var(--control-radius);
-  min-height: var(--control-height);
-  padding: 6px 10px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--surface);
-  white-space: nowrap;
-}
-.vocal-import select,
-.vocal-import input:not([type='file'], [type='range']) {
-  background: var(--field);
-}
-.vocal-import button {
-  font-weight: 550;
   gap: 6px;
 }
-.vocal-import button:hover:enabled,
-.vocal-import button[aria-pressed='true'] {
+.editor-top,
+.bottom-tools {
+  gap: 8px;
+  position: relative;
+  flex: none;
+}
+.flex-gap {
+  flex: 1;
+}
+.editor-top {
+  min-height: 36px;
+}
+strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.total-notes,
+.meter-info,
+.loop-info {
+  color: var(--muted);
+}
+button,
+select,
+input[type='number'] {
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  border-radius: var(--control-radius);
+  min-height: 29px;
+  color: var(--ink);
+  border: none;
+  background: transparent;
+  white-space: nowrap;
+}
+button {
+  padding: 0 8px;
+  gap: 5px;
+}
+button:enabled:hover {
+  background: var(--hover);
+}
+button[aria-pressed='true'],
+button[aria-expanded='true'],
+.sources-picker button[aria-pressed='true'] {
   background: var(--sea);
   color: var(--green);
 }
-.vocal-import button.primary {
+button.accent {
   background: var(--green);
   color: var(--on-primary);
-  padding-inline: 16px;
-  font-weight: 650;
+  min-height: 33px;
+  padding-inline: 14px;
+  font-weight: 600;
+  font-size: 13px;
 }
-.vocal-import button.primary:hover:enabled {
-  background: var(--green);
-  color: var(--on-primary);
-  filter: brightness(1.08);
+button.accent:enabled:hover {
+  background: var(--accent);
 }
-.vocal-import .icon,
-.right {
-  margin-left: auto;
+button.accent:disabled {
+  opacity: 0.6;
 }
-.vocal-import .icon {
-  padding: 7px;
-  border: 0;
-  color: var(--muted);
-  background: transparent;
-}
-.vocal-import .choose {
-  position: relative;
-  overflow: hidden;
+button.soft,
+select,
+input[type='number'],
+.pitch-field {
   border: 1px solid var(--line);
-  flex: 1;
-  min-width: 0;
-  padding: 6px 10px;
-  background: var(--field);
+  background: var(--panel);
+  padding: 0 8px;
+}
+button.soft {
+  min-height: 32px;
+}
+button.soft[aria-expanded='true'] {
+  color: var(--green);
+  border-color: var(--green);
+}
+label {
+  cursor: pointer;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.seg {
+  gap: 2px;
+  background: var(--surface);
+  padding: 3px;
+  border-radius: 10px;
+}
+.seg button {
+  font-weight: 500;
+  min-height: 27px;
+  padding-inline: 13px;
+  color: var(--muted);
+}
+.seg button[aria-pressed='true'] {
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
   color: var(--green);
   font-weight: 600;
-  cursor: pointer;
 }
-.choose b {
-  max-width: 100%;
+.editor-popover,
+.queue-panel.revealed {
+  box-shadow:
+    0 9px 36px #1a133727,
+    0 2px 8px #07050e0e;
+}
+.editor-popover {
+  position: absolute;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  z-index: 8;
+}
+.notation-popover {
+  right: 0;
+  top: calc(100% + 4px);
+  width: min(400px, 100%);
+  max-height: calc(100vh - 235px);
+  overflow: auto;
+}
+.ref-popover {
+  right: 15%;
+  bottom: calc(100% + 4px);
+  width: min(310px, 85%);
+}
+.ref-popover p {
+  margin-top: 6px;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: normal;
+}
+.editor-grid {
+  min-height: 0;
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(225px, 26%, 290px);
+  gap: 10px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.note-board,
+.queue-panel,
+.bottom-tools {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.note-board,
+.queue-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 11px 13px;
+  min-width: 0;
+}
+.note-board {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tool-row {
+  position: relative;
+  gap: 4px;
+}
+.sources-picker {
+  gap: 3px;
+}
+.sources-picker button {
+  color: var(--muted);
+}
+.play-section {
+  color: var(--green);
+}
+.beat {
+  margin-left: 4px;
+}
+.note-tools {
+  display: grid;
+  gap: 4px;
+}
+.note-status {
+  font-size: 12px;
+  gap: 3px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.note-status span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.vocal-import .choose input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-.vocal-import .sources .choose:hover {
-  border-color: var(--accent);
-  background: var(--sea);
-}
-.choose:focus-within {
-  outline: var(--focus);
-  outline-offset: 2px;
-}
-.loading progress,
-.vocal-import input[type='range'] {
-  flex: 1;
-  min-width: 80px;
-  padding: 0;
-  accent-color: var(--green);
-}
-.loading {
-  padding: 14px;
-  border-radius: 12px;
-  background: var(--surface);
-}
-.lane {
-  width: 100%;
-  overflow: hidden;
-  border-radius: 11px;
-  background: var(--surface);
-  fill: var(--muted);
-  font-size: 11px;
-}
-.target {
-  cursor: pointer;
-  fill: var(--accent);
-}
-.target text {
-  fill: var(--panel);
-  font-size: 10px;
-  font-weight: 650;
-  pointer-events: none;
-}
-.target.chosen,
-.target:hover {
-  fill: var(--green);
-}
-.target.chosen rect {
-  stroke: #f28b5b;
-}
-.method,
-.note-review {
-  flex-wrap: wrap;
-  overflow-wrap: anywhere;
-}
-.method:empty {
-  display: none;
-}
-.note-review {
-  min-height: 26px;
-  gap: 14px;
-}
-.note-review span {
-  gap: 5px;
-  font-size: 12px;
-}
-.vocal-import .note-review button,
-.vocal-import .method button {
-  padding: 4px 9px;
-  font-size: 12px;
-}
-.target.uncertain {
-  fill: var(--warning-ink);
-}
-.target.chosen.uncertain rect {
-  stroke: var(--ink);
-  stroke-width: 1.5;
-}
-.alert {
-  color: var(--warning-ink);
-}
-.checked {
+.note-status.pass,
+.done {
   color: var(--success);
 }
-.editor,
-.toolbar,
-.transport,
-.save {
+.note-status.high,
+.high-total,
+.warning,
+button.delete:enabled:hover {
+  color: var(--danger);
+}
+.note-status.check {
+  color: var(--flag);
+}
+.note-tools button:has(> svg:only-child) {
+  padding: 0 6px;
+}
+.correction {
+  gap: 8px;
   flex-wrap: wrap;
 }
-.toolbar b {
-  min-width: 105px;
-  text-align: center;
+.correction label {
+  gap: 5px;
 }
-.editor,
-.save {
-  justify-content: space-between;
-  gap: 10px;
+.correction input[type='number'] {
+  width: 77px;
+  padding-inline: 5px;
 }
-.editor input {
-  width: 96px;
+.pitch-field {
+  gap: 0;
+  padding: 0;
 }
-.save {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.save label:first-child,
-.save label:first-child input {
-  flex: 1;
-  min-width: 100px;
-}
-.save input[type='number'] {
-  width: 74px;
-}
-.vocal-import [role='alert'] {
-  color: var(--warning-ink);
+.pitch-field select {
+  color: var(--green);
+  font-size: 13px;
   font-weight: 600;
+  border: 0;
+  padding-inline: 1px;
+  min-height: 26px;
 }
-@media (max-height: 760px) {
-  .vocal-import {
-    gap: 7px;
+.pitch-field button {
+  min-height: 27px;
+}
+.apply {
+  margin-left: auto;
+  color: var(--green);
+  background: var(--sea);
+}
+.apply:enabled:hover {
+  background: var(--green);
+  color: var(--on-primary);
+}
+.operations {
+  flex-wrap: wrap;
+  gap: 0;
+}
+.operations button {
+  color: var(--muted);
+}
+.operations .delete {
+  margin-left: auto;
+}
+.queue-panel {
+  padding-inline: 11px;
+}
+.queue-panel strong {
+  font-size: 14px;
+}
+.queue-panel .tool-row {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.queue-items {
+  flex: 1;
+  overflow: auto;
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-block: 1px solid var(--line);
+  padding-block: 5px;
+}
+.filters select {
+  flex: 1;
+  min-width: 0;
+  padding: 0 3px;
+}
+.filters button {
+  background: var(--surface);
+}
+.filters button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--danger) 12%, var(--panel));
+  color: var(--danger);
+}
+.phrase-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 9px;
+  min-height: max-content;
+  flex: none;
+  width: 100%;
+  color: var(--muted);
+}
+.phrase-item strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+.phrase-item > span + span {
+  align-self: flex-start;
+  margin-left: 13px;
+  white-space: normal;
+  text-align: left;
+}
+.phrase-item[aria-current='true'] {
+  color: var(--green);
+  background: var(--sea);
+}
+.phrase-item[aria-current='true'] strong {
+  color: var(--green);
+}
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--flag);
+}
+.urgent .dot {
+  background: var(--danger);
+}
+.done {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+details summary {
+  color: var(--muted);
+  cursor: pointer;
+  padding: 8px 3px;
+}
+.queue-options {
+  display: grid;
+  gap: 4px;
+}
+.queue-options small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.queue-options button {
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--green);
+}
+.queue-options .group-check {
+  background: var(--sea);
+  border: 0;
+}
+.queue-options label {
+  margin: 4px 0 2px;
+  white-space: normal;
+}
+.queue-toggle {
+  display: none;
+}
+.warning,
+.message {
+  margin: 0 3px;
+  line-height: 1.35;
+}
+.message {
+  color: var(--muted);
+}
+.bottom-tools {
+  padding: 9px 12px;
+}
+.bottom-tools button {
+  min-height: 33px;
+}
+.bottom-tools select {
+  background: var(--field);
+}
+.bottom-tools .transport {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  padding: 0;
+}
+.bottom-tools .confirm {
+  min-width: 112px;
+}
+@container editor (max-width: 810px) {
+  .editor-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .save {
-    padding-top: 7px;
+  .queue-panel {
+    display: none;
+  }
+  .queue-panel.revealed {
+    display: flex;
+    position: absolute;
+    z-index: 4;
+    inset: 0 0 0 auto;
+    width: min(280px, 100%);
+    overflow: auto;
+  }
+  .queue-toggle {
+    display: inline-flex;
+  }
+  .meter-info,
+  .loop-info {
+    display: none;
+  }
+}
+@container editor (max-width: 630px) {
+  .editor-top,
+  .bottom-tools,
+  .tool-row {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .total-notes {
+    display: none;
+  }
+  .note-board {
+    padding: 8px;
+  }
+  .editor-top button,
+  .bottom-tools button {
+    padding: 0 6px;
+  }
+}
+@media (max-height: 730px) {
+  .note-board,
+  .queue-panel {
+    gap: 4px;
+    padding: 7px 10px;
+  }
+  .bottom-tools {
+    padding-block: 5px;
+  }
+  .note-tools {
+    gap: 2px;
   }
 }
 </style>

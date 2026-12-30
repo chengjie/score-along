@@ -14,7 +14,7 @@ ScoreAlong 使用独立的数据和备份目录。从更名前的应用切换过
 
 ## 软件更新
 
-循谱启动时在后台通过 `/repos/chengjie/score-along/releases/latest` 检查 [GitHub Releases 上的最新正式版](https://github.com/chengjie/score-along/releases/latest)。连接失败不影响离线练习，可在「偏好设置 → 软件更新」点「检查 GitHub 更新」重试。检查和下载不会上传曲谱、录音或备份。
+循谱启动时保持离线。在「偏好设置 → 软件更新」点「检查 GitHub 更新」后，应用通过 `/repos/chengjie/score-along/releases/latest` 查询 [GitHub Releases 上的最新正式版](https://github.com/chengjie/score-along/releases/latest)。检查和下载不会上传曲谱、录音或备份。应用包不包含模型，相同清单的独立模型可跨版本使用。
 
 应用内安装要求版本标签为高于当前版本的 `vX.Y.Z`，并附带[更新包和配套签名](#发布到-github-releases)。点「确认安装并重启」后，循谱才会下载文件并显示进度。若只提供 DMG，点「查看发布页」手动下载安装。使用 1.0.6 或更早公开版的用户需先从发布页手动升级一次。
 
@@ -78,6 +78,6 @@ bash scripts/verify-update.sh
 
 ### 发布到 GitHub Releases
 
-在 [chengjie/score-along](https://github.com/chengjie/score-along/releases) 为已验证的 `vX.Y.Z` 标签创建正式 Release。将同一构建生成的 `ScoreAlong-X.Y.Z-arm64.zip` 和 `ScoreAlong-X.Y.Z-arm64.zip.sig` 原样附到该 Release，核对版本后发布为最新正式版。仅推送标签、保留草稿或发布预发布版都不会提供应用更新。GitHub 自动生成的源码压缩包不能用于安装。
+在 [chengjie/score-along](https://github.com/chengjie/score-along/releases) 为已验证的 `vX.Y.Z` 标签创建正式 Release。将同一构建生成的 `ScoreAlong-X.Y.Z-arm64.dmg`、`ScoreAlong-X.Y.Z-arm64.zip` 和 `ScoreAlong-X.Y.Z-arm64.zip.sig` 原样附到该 Release。核对三个文件的版本、摘要和安装包内容，完成[验签和模拟升级](#验证更新流程)后发布为最新正式版。仅推送标签、保留草稿或发布预发布版都不会提供应用更新。GitHub 自动生成的源码压缩包不能用于安装。
 
 发布后，用支持 GitHub 更新的旧版应用副本检查更新，核对版本号。确认安装后，检查下载进度、新版启动、旧版保留和再次检查时的「当前已是最新版本」提示。

@@ -1,4 +1,63 @@
 #import <AppKit/AppKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+
+// The caller runs off the main thread. Only the native side receives a path.
+int studio_music_archive(bool writing, char *path, size_t size) {
+    __block int result = -1;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        NSSavePanel *panel;
+        if (writing) {
+            panel = [NSSavePanel savePanel];
+            panel.nameFieldStringValue = @"ScoreAlong-Music.samusic";
+        } else {
+            NSOpenPanel *picker = [NSOpenPanel openPanel];
+            picker.canChooseDirectories = NO;
+            picker.allowsMultipleSelection = NO;
+            picker.resolvesAliases = NO;
+            panel = picker;
+        }
+        panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"samusic" conformingToType:UTTypeData]];
+        panel.allowsOtherFileTypes = NO;
+        NSModalResponse response = [panel runModal];
+        if (response == NSModalResponseCancel) {
+            result = 0;
+        } else if (response == NSModalResponseOK && panel.URL.isFileURL &&
+                   [panel.URL getFileSystemRepresentation:path maxLength:size]) {
+            result = 1;
+        }
+    });
+    return result;
+}
+
+// Called from a blocking worker. Keep all AppKit access on the main queue
+// and pass the selected directory directly to native code, never the WebView.
+static int studio_pick_folder(char *path, size_t size, BOOL canCreate) {
+    __block int result = -1;
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.canChooseDirectories = YES;
+        panel.canChooseFiles = NO;
+        panel.canCreateDirectories = canCreate;
+        panel.allowsMultipleSelection = NO;
+        panel.resolvesAliases = NO;
+        NSModalResponse response = [panel runModal];
+        if (response == NSModalResponseCancel) {
+            result = 0;
+        } else if (response == NSModalResponseOK && panel.URL.isFileURL &&
+                   [panel.URL getFileSystemRepresentation:path maxLength:size]) {
+            result = 1;
+        }
+    });
+    return result;
+}
+
+int studio_model_folder(char *path, size_t size) {
+    return studio_pick_folder(path, size, NO);
+}
+
+int studio_music_folder(char *path, size_t size) {
+    return studio_pick_folder(path, size, YES);
+}
 
 // Exercise the actual native chrome in --verify-launch. The WebView alone
 // cannot tell if AppKit is painting a separate title strip above it.

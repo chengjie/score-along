@@ -37,7 +37,15 @@ Use **Import language pack** to add another language or customize an existing on
 
 The app also includes lyric-synced vocal practice, octave options, a metronome and virtual instruments for piano, guitar and 12-hole chromatic harmonica. The default build uses lightweight local analysis. Optional voice model weights are excluded. See [model setup](development.md#可选的歌唱分析模型).
 
-At startup, ScoreAlong checks GitHub Releases for the latest stable version in the background. You can still practice offline. Once you confirm in **Preferences → Software Updates**, ScoreAlong downloads the update, verifies its signature, installs it and restarts.
+Open **Music Tools → Local Music** with **⌘8**. Add a song once and use **⌘K** to find it by title, artist, filename or tag. ScoreAlong keeps a local copy and saves analysis results and review progress on this device. No audio is uploaded. You can add files up to 128 MiB. Analysis supports mono or stereo files up to 64 MiB and 10 minutes.
+
+Use **Install local models** to verify and install the optional models separately. With full enhanced analysis of a mix, you can switch between the main melody and vocal details without rerunning the models. Keep the original vocal timing for singing or choose a quantized score for reading and playing. Reopen a song to resume reviewing it.
+
+On Mac, choose **Local Music → Storage → Change folder**. Select a parent folder with room for a complete copy. ScoreAlong creates a new `ScoreAlong Music` folder, verifies the copy and keeps the old library as a backup. **Restore default** moves the current library back. If an external drive is disconnected, reconnect it and retry. Models and generated scores stay in their own locations.
+
+Before switching devices, export one or more songs as a `.samusic` file and import it in Local Music on the new device. In Storage, you can opt to include separated vocals. Recently deleted songs are excluded. Keep the unencrypted backup private. Import skips songs already in your library. Generated scores are included in the full data backup. Install optional models separately on the new Mac.
+
+Startup and practice work offline. Choose **Preferences → Software Updates** to check GitHub Releases manually. Once you confirm, ScoreAlong downloads the update, verifies its signature, installs it and restarts.
 
 Public releases start at 1.0.0 with a separate application identifier. To transfer an earlier local library, export and restore a full backup. See [migration](../RELEASE.md#首次使用与数据迁移).
 

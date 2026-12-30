@@ -139,6 +139,35 @@ describe('离线旋律校准', () => {
     ).toBe(0.3)
     expect(time(notes, frames(0, 60, 64, 0.2))).toBe(0.3)
   })
+  it('连续轨迹可以修正接近 100 毫秒的换音，不能跨过缺帧或压缩短音', () => {
+    const events = [event(0, 0.4, 64), event(0.4, 0.8, 67)]
+    for (const pos of [31, 49]) {
+      const track = [...frames(0, pos, 64), ...frames(pos, 80 - pos, 67)]
+      const [a, b] = refineNotes(events, track, 0.8, 440, 'mix')
+      expect(a.end).toBeCloseTo((pos - 0.5) / 100)
+      expect(a.end).toBe(b.start)
+      const gap = track.filter(([t]) => t < 0.39 || t > 0.42)
+      expect(refineNotes(events, gap, 0.8, 440, 'mix')[0].end).toBe(0.4)
+    }
+    const brief = [event(0, 0.4, 64), event(0.4, 0.46, 67)]
+    expect(refineNotes(brief, frames(0, 46, 64), 0.46, 440, 'mix')[0].end).toBe(0.4)
+    const held = refineNotes(events, frames(0, 80, 64), 0.8, 440, 'mix')
+    expect(held[0].end).toBe(0.4)
+    expect(held[1].review).toBe('pitch')
+  })
+  it('分清持续音高冲突和不稳定的边缘，缺帧不给额外置信度', () => {
+    const notes = [event(0, 0.3, 64)]
+    const result = (track: [number, number, number][]) => refineNotes(notes, track, 0.3, 440, 'mix')[0]
+    const conflict = result([...frames(0, 10, 64), ...frames(10, 9, 66), ...frames(19, 11, 64)])
+    expect(conflict.review).toBe('pitch')
+    expect(conflict.confidence).toBeLessThan(0.65)
+    const center = frames(6, 18, 64, 0.7)
+    expect(result([...frames(0, 6, 0, 0), ...center, ...frames(24, 6, 0, 0)]).review).toBe('boundary')
+    expect(result(center).confidence).toBeCloseTo(0.42)
+    const release = result([...frames(0, 6, 0, 0), ...frames(6, 18, 64), ...frames(24, 6, 0, 0)])
+    expect(release.confidence).toBeGreaterThan(0.65)
+    expect(release.review).toBeUndefined()
+  })
   it('混音只缩短帧覆盖完整的长无声边缘，保留辅音余量和缺帧区域', () => {
     const note = [event(0, 0.4, 62)]
     const track = [...frames(0, 10, 0, 0), ...frames(10, 20, 62), ...frames(30, 10, 0, 0)]

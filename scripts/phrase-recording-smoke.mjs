@@ -159,6 +159,18 @@ export async function phraseRecordingSmoke(page, click, shot, live = false) {
   assert.equal(saved[0].bpm, 54)
   assert(saved[0].sheet)
 
+  // A real worklet can lose input mid-take. Only a confirmed interruption
+  // may disarm retries. Check that it did, then explicitly opt back in.
+  const retryMic = guide.getByLabel('再练时录音')
+  if (live && (await guide.getByText('本次练习已结束', { exact: true }).isVisible())) {
+    const error = await page.locator('.player-alert').innerText()
+    assert.match(error, /麦克风输入中断|录音设备已断开|麦克风已静音|没有收到声音数据|录音末尾未收完整/)
+    assert(!(await retryMic.isChecked()))
+    console.warn('Interrupted worklet take, explicitly rearming', error)
+    await retryMic.check()
+    assert.equal(await requests(), 3)
+  }
+  assert(await retryMic.isChecked())
   // Another attempt should neither overwrite this take nor create a new saved one.
   await action('再练一次').click()
   await page.locator('.count-in-spotlight').waitFor()

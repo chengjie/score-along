@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   AudioWaveform,
   Ear,
+  Disc3,
 } from '@lucide/vue'
 import {
   Metronome,
@@ -42,6 +43,7 @@ import { restoreDesk, restoreAtlas, deskKey, atlasKey } from './learning/continu
 import { positions, type Tuning, type KeyLights } from './learning/instruments'
 import { pianoKey } from './learning/piano'
 import type { Sheet } from './learning/scoreFiles'
+import type { MusicTarget } from './learning/useMusicIndex'
 import type { CompositionStart } from './learning/composition'
 import type { ScoreInstrument } from './learning/scoreGuide'
 import type { ScoreSpan } from './learning/useScoreSelection'
@@ -50,7 +52,7 @@ import { reference, harp, reedText, fingerings, scoreFingerings, type Reed } fro
 import { practiceSounds } from './tones'
 import { level, toneChoice } from './tonePreference'
 import { autoBackup } from './learning/vault'
-import { feed, installing, checkUpdates, updateMessage } from './updates'
+import { feed, installing, updateMessage } from './updates'
 import LeaveDialog from './components/LeaveDialog.vue'
 import CommandCenter from './components/CommandCenter.vue'
 import TonePicker from './components/TonePicker.vue'
@@ -61,6 +63,7 @@ import PreferencesView from './components/PreferencesView.vue'
 const MidiLab = defineAsyncComponent(() => import('./components/MidiLab.vue'))
 const GuitarLab = defineAsyncComponent(() => import('./components/GuitarLab.vue'))
 const ScorePractice = defineAsyncComponent(() => import('./components/ScorePractice.vue'))
+const MusicLibrary = defineAsyncComponent(() => import('./components/MusicLibrary.vue'))
 const VocalStudio = defineAsyncComponent(() => import('./components/VocalStudio.vue'))
 const Encyclopedia = defineAsyncComponent(() => import('./components/Encyclopedia.vue'))
 const EarTraining = defineAsyncComponent(() => import('./components/EarTraining.vue'))
@@ -69,16 +72,24 @@ const CaptureStudio = defineAsyncComponent(() => import('./components/CaptureStu
 const MetronomeTool = defineAsyncComponent(() => import('./components/MetronomeTool.vue'))
 const Composer = defineAsyncComponent(() => import('./components/Composer.vue'))
 
+// Sidebar order is independent of the existing ⌘1–7 shortcuts.
 const menus = [
-  { id: 'library', name: '我的曲谱', icon: ScoreBooks },
-  { id: 'score', name: '演奏练习', icon: PracticeNotes },
-  { id: 'vocal', name: '歌唱练习', icon: VoiceMic },
-  { id: 'play', name: '虚拟乐器', icon: PianoKeys },
-  { id: 'learn', name: '乐理百科', icon: MusicBook },
-  { id: 'settings', name: '偏好设置', icon: MixerSliders },
-  { id: 'ear', name: '练耳', icon: Ear },
+  { id: 'library', name: '我的曲谱', icon: ScoreBooks, shortcut: '1' },
+  { id: 'score', name: '演奏练习', icon: PracticeNotes, shortcut: '2' },
+  { id: 'vocal', name: '歌唱练习', icon: VoiceMic, shortcut: '3' },
+  {
+    id: 'music',
+    get name() {
+      return tr('musicNav.library')
+    },
+    icon: Disc3,
+    shortcut: '8',
+  },
+  { id: 'play', name: '虚拟乐器', icon: PianoKeys, shortcut: '4' },
+  { id: 'learn', name: '乐理百科', icon: MusicBook, shortcut: '5' },
+  { id: 'ear', name: '练耳', icon: Ear, shortcut: '7' },
+  { id: 'settings', name: '偏好设置', icon: MixerSliders, shortcut: '6' },
 ] as const
-// Keep existing shortcut numbers, including ⌘6 for preferences.
 const navigation = menus.filter((menu) => menu.id !== 'settings')
 type Page = (typeof menus)[number]['id'] | 'record' | 'capture' | 'compose'
 const page = ref<Page>('library')
@@ -248,6 +259,20 @@ function swap(i: number) {
 
 const desktop = isTauri()
 const folded = ref(false)
+const compact = window.matchMedia('(max-width: 1040px)')
+const narrow = ref(compact.matches)
+const musicExpanded = ref(false)
+function resizeMusic() {
+  narrow.value = compact.matches
+  musicExpanded.value = false
+}
+const sidebarHidden = computed(
+  () => folded.value || (page.value === 'music' && narrow.value && !musicExpanded.value),
+)
+function expandSidebar() {
+  folded.value = false
+  if (page.value === 'music') musicExpanded.value = true
+}
 const night = ref(localStorage.getItem('studio.theme') !== 'light')
 const immersive = ref(false)
 const overlay = ref<'search' | 'help'>()
@@ -260,6 +285,12 @@ watch(
   { immediate: true },
 )
 const vocals = ref<InstanceType<typeof VocalStudio>>()
+const musicRef = ref<InstanceType<typeof MusicLibrary>>()
+const musicSeen = ref(false)
+const musicLeaving = ref(false)
+const musicReturn = shallowRef<Sheet>()
+const musicRequest = shallowRef<MusicTarget & { seq: number }>()
+let musicSequence = 0
 const recorder = ref<InstanceType<typeof Recorder>>()
 const capture = ref<InstanceType<typeof CaptureStudio>>()
 const scoreFocus = ref(false)
@@ -290,9 +321,23 @@ watch([overlay, metronome, installing], () => {
     ear.value?.stop()
   }
 })
-function guarded(run: () => void) {
+async function guarded(run: () => void) {
   overlay.value = undefined
-  if (pendingLeave.value || composer.value?.saving) return
+  if (pendingLeave.value || composer.value?.saving || musicLeaving.value) return
+  if (page.value === 'music' && musicRef.value) {
+    musicLeaving.value = true
+    try {
+      if (!(await musicRef.value.flush())) {
+        problem.value = tr('musicNav.saveFailure')
+        return
+      }
+    } catch {
+      problem.value = tr('musicNav.saveFailure')
+      return
+    } finally {
+      musicLeaving.value = false
+    }
+  }
   composer.value?.prepareLeave()
   if (composer.value?.guardLeave(run)) return
   recorder.value?.prepareLeave()
@@ -325,6 +370,12 @@ function go(id: Page, keepPractice = false) {
   silence()
   problem.value = ''
   if (id !== 'vocal') vocalSheet.value = undefined
+  if (id === 'music') musicSeen.value = true
+  else {
+    musicExpanded.value = false
+    musicRequest.value = undefined
+    musicReturn.value = undefined
+  }
   if (id !== 'record') recordContext.value = undefined
   if (id !== 'learn' && atlasStep.value) {
     atlas.value = atlasPitch.value
@@ -339,7 +390,7 @@ function go(id: Page, keepPractice = false) {
   document.querySelector('main')?.scrollTo(0, 0)
 }
 function visit(id: Page) {
-  if (id !== page.value) guarded(() => go(id))
+  if (id !== page.value) return guarded(() => go(id))
 }
 function compose(options: CompositionStart, fromPractice = false) {
   if (page.value === 'compose') return
@@ -377,6 +428,17 @@ function openSheet(
     requested.value = sheet
     entry.value++
   })
+}
+function openMusic(target?: MusicTarget, fromVocal?: Sheet) {
+  guarded(() => {
+    if (page.value !== 'music') musicReturn.value = fromVocal
+    go('music')
+    musicRequest.value = target ? { ...target, seq: ++musicSequence } : undefined
+  })
+}
+function openMusicSheet(sheet: Sheet, toVocal: boolean) {
+  if (toVocal) sing(sheet)
+  else openSheet(sheet)
 }
 function sing(sheet: Sheet) {
   guarded(() => {
@@ -457,7 +519,7 @@ function contextMenu(e: MouseEvent) {
   e.preventDefault()
 }
 function keyboard(e: KeyboardEvent) {
-  if (installing.value) return
+  if (installing.value || musicLeaving.value) return
   if (e.defaultPrevented || e.isComposing || overlay.value || document.querySelector('dialog[open]'))
     return
   // macOS may omit keyup for other keys while Command is held.
@@ -496,10 +558,13 @@ function keyboard(e: KeyboardEvent) {
     silence()
     return
   }
-  if (e.metaKey && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
+  const shortcut =
+    e.metaKey && !e.altKey && !e.shiftKey && menus.find((menu) => menu.shortcut === e.key)
+  if (shortcut) {
     e.preventDefault()
-    visit(menus[Number(e.key) - 1].id)
-    void nextTick(() => document.querySelector<HTMLElement>('main h1')?.focus())
+    void visit(shortcut.id)?.then(() =>
+      nextTick(() => document.querySelector<HTMLElement>('main h1')?.focus()),
+    )
     return
   }
   if (page.value === 'play') keys.down(e)
@@ -518,6 +583,7 @@ function scheduledCopy() {
   })
 }
 onMounted(async () => {
+  compact.addEventListener('change', resizeMusic)
   window.addEventListener('keydown', keyboard)
   if (desktop) window.addEventListener('contextmenu', contextMenu)
   let checkingLaunch = false
@@ -528,7 +594,7 @@ onMounted(async () => {
     if (checkingLaunch) {
       deadline = window.setTimeout(
         () => void invoke('mounted', { failure: 'Timeout during ' + phase }),
-        '__studioVoiceCheck' in window ? 180000 : 16500,
+        '__studioMusicCheck' in window ? 1200000 : '__studioVoiceCheck' in window ? 180000 : 16500,
       )
     }
     await nextTick()
@@ -542,7 +608,6 @@ onMounted(async () => {
         void invoke('mounted', { stage: name })
       })
     } else if (isTauri()) {
-      void checkUpdates()
       scheduledCopy()
       copyTimer = window.setInterval(scheduledCopy, 900000)
       document.addEventListener('visibilitychange', scheduledCopy)
@@ -555,6 +620,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  compact.removeEventListener('change', resizeMusic)
   window.removeEventListener('keydown', keyboard)
   window.removeEventListener('contextmenu', contextMenu)
   clearInterval(copyTimer)
@@ -579,17 +645,18 @@ onBeforeUnmount(() => {
     @close="overlay = undefined"
     @go="navigate"
     @sheet="openSheet"
+    @music="openMusic"
   />
   <div
     class="shell"
     :class="{
       immersive,
-      folded,
+      folded: sidebarHidden,
       desktop,
       composing: page === 'compose',
       'score-focus': scoreFocus && page === 'score',
     }"
-    :inert="installing"
+    :inert="installing || musicLeaving"
   >
     <aside>
       <div class="mast" data-tauri-drag-region="deep">
@@ -609,7 +676,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <button class="searchLaunch" @click="overlay = 'search'" :title="tr('app.searchEverywhere')">
-        <Search :size="15" />{{ tr('app.quickSearch') }}<kbd>⌘ K</kbd>
+        <Search :size="15" />{{ tr('musicNav.quickSearch') }}<kbd>⌘ K</kbd>
       </button>
 
       <nav :aria-label="tr('app.workspace')">
@@ -619,6 +686,7 @@ onBeforeUnmount(() => {
           }}</span>
           <button
             :aria-current="m.id === active ? 'page' : undefined"
+            :aria-keyshortcuts="'Meta+' + m.shortcut"
             :class="{ active: m.id === active }"
             @click="visit(m.id)"
           >
@@ -658,18 +726,23 @@ onBeforeUnmount(() => {
           <CircleHelp />
         </button>
       </div>
-      <button class="settings" :class="{ active: active === 'settings' }" @click="visit('settings')">
+      <button
+        class="settings"
+        aria-keyshortcuts="Meta+6"
+        :class="{ active: active === 'settings' }"
+        @click="visit('settings')"
+      >
         <MixerSliders />{{ tr('navigation.settings')
         }}<small v-if="feed?.version">{{ tr('app.updateAvailable') }}</small>
       </button>
     </aside>
     <main>
-      <header v-if="page !== 'compose'" data-tauri-drag-region="deep">
-        <div class="pageName">
+      <header v-show="page !== 'compose'" data-tauri-drag-region="deep">
+        <div v-if="page !== 'compose'" class="pageName">
           <button
-            v-if="folded && !immersive"
+            v-if="sidebarHidden && !immersive"
             class="fold"
-            @click="folded = false"
+            @click="expandSidebar"
             :title="tr('app.expandSidebar')"
             :aria-label="tr('app.expandSidebar')"
           >
@@ -715,6 +788,7 @@ onBeforeUnmount(() => {
         </button>
         <div v-if="atDesk" id="score-actions" />
         <div v-if="page === 'ear'" id="ear-actions" />
+        <div v-show="page === 'music'" id="music-actions" data-tauri-drag-region="false" />
       </header>
       <div v-if="problem" class="warning" role="alert">
         {{ uiLabel(problem) }}
@@ -843,6 +917,7 @@ onBeforeUnmount(() => {
         @compose="compose"
         @edit-practice="compose($event, true)"
         @sing="sing"
+        @music="openMusic"
         @record="openRecorder"
         @atlas="showAtlas"
       >
@@ -890,6 +965,7 @@ onBeforeUnmount(() => {
         :a4="a4"
         :tolerance="tolerance"
         @score="openSheet($event, 'voice')"
+        @music="openMusic(undefined, $event)"
       />
       <Recorder
         ref="recorder"
@@ -907,6 +983,17 @@ onBeforeUnmount(() => {
         v-model:top-d="topD"
         v-model:tolerance="tolerance"
       />
+      <MusicLibrary
+        v-if="musicSeen"
+        v-show="page === 'music'"
+        ref="musicRef"
+        :visible="page === 'music' && !overlay && metronome !== 'panel' && !installing && !pendingLeave"
+        :from-vocal="!!musicReturn"
+        :a4="a4"
+        :request="musicRequest"
+        @return="musicReturn ? sing(musicReturn) : visit('vocal')"
+        @sheet="openMusicSheet"
+      />
     </main>
     <MetronomeTool
       v-if="metronome"
@@ -919,6 +1006,14 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+@media (max-height: 700px) {
+  .shell nav {
+    gap: 2px;
+  }
+  .shell .nav-label {
+    margin-block: 12px 3px;
+  }
+}
 .shell.composing main {
   padding: 0 clamp(14px, 1.7vw, 28px) 12px;
   overflow: hidden;

@@ -1,12 +1,24 @@
+import { yieldAudioWork } from './vocalYield'
 import { tr } from '../i18n'
 import FFT from 'fft.js'
 import { PitchDetector } from 'pitchy'
 import { label } from '../music'
 import type { Step } from './score'
+import { articulate, backingFrames, framesPerSecond, levels, type Mix } from './vocalDynamics'
+import { centeredHarmonics, guideMelody, type Harmonic } from './vocalHarmonics'
 
 export const vocalRate = 22050
 export const vocalSeconds = 600
-export type VocalNote = { start: number; end: number; midi: number; confidence?: number }
+export type VocalNote = {
+  start: number
+  end: number
+  midi: number
+  confidence?: number
+  review?: 'backing' | 'boundary' | 'pitch'
+  risk?: 'high' | 'check' | 'pass'
+  evidence?: { pitch: number; timing: number; voice: number }
+  auto?: 'pitch' | 'octave' | 'timing'
+}
 type Progress = (fraction: number) => void
 
 // A small slice of work per turn keeps cancellation responsive in WKWebView.
@@ -17,7 +29,7 @@ function checkpoint(signal: AbortSignal, progress: Progress) {
     signal.throwIfAborted()
     if (performance.now() - last < 12 && fraction < 1) return
     progress(fraction)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await yieldAudioWork()
     signal.throwIfAborted()
     last = performance.now()
   }
@@ -105,6 +117,7 @@ export async function isolateLead(
 
   const output = new Float32Array(left.length)
   const floor = new Float32Array(hop + 1)
+  const steady = new Float32Array(hop + 1)
   // A median over ~3 s protects moving vocal harmonics from stationary tones.
   // Don't estimate it from an isolated short clip with just one vowel.
   let previous = -1
@@ -120,6 +133,9 @@ export async function isolateLead(
         for (let j = from; j < to; j++) values[j - from] = background[j][k]
         values.sort()
         floor[k] = values[values.length >> 1]
+        const trim = Math.floor(values.length / 5)
+        const spread = values[values.length - 1 - trim] - values[trim]
+        steady[k] = Math.max(0, 1 - (8 * spread) / (floor[k] + 1e-9))
       }
     }
     transform(i)
@@ -127,6 +143,17 @@ export async function isolateLead(
     const share = stereo ? 0 : upperShare()
     const attenuation = 0.65 * Math.min(1, 4 * share)
     const level = 1 - 0.55 * share
+    // A stationary bass can lock the tracker to a subharmonic even when
+    // much quieter than the melody. Attenuate it further only while there
+    // is substantial *other* foreground energy. Leave a lone sustain alone.
+    let power = 0,
+      moving = 0
+    for (let k = 0; k <= hop; k++) {
+      const energy = mid[2 * k] ** 2 + mid[2 * k + 1] ** 2
+      power += energy
+      moving += Math.max(0, energy - 2 * floor[k] ** 2)
+    }
+    const contrast = Math.min(1, Math.max(0, 3 * (moving / (power + 1e-9) - 0.15)))
     for (let k = 0; k <= hop; k++) {
       const j = 2 * k
       const center = mid[j] ** 2 + mid[j + 1] ** 2
@@ -137,7 +164,8 @@ export async function isolateLead(
       const mask = shelf
         ? (0.15 + 0.85 * foreground) * level * (1 - attenuation * shelf[k])
         : foreground
-      const gain = presence * mask * bands[k]
+      const suppression = contrast * steady[k] * (1 - foreground)
+      const gain = presence * mask * bands[k] * (1 - 1.25 * suppression)
       mid[j] *= gain
       mid[j + 1] *= gain
     }
@@ -151,38 +179,55 @@ export async function isolateLead(
   return output
 }
 
-const framesPerSecond = 50
 export async function trackMelody(
   input: Float32Array,
   a4: number,
   signal: AbortSignal,
   progress: Progress = () => {},
+  mode: 'mix' | 'dry' = 'dry',
+  original?: Mix,
 ) {
   checkAudio(input)
   if (!Number.isFinite(a4) || a4 <= 0) throw Error(tr('vocalImport.invalidReferencePitch'))
+  signal.throwIfAborted()
   const pause = checkpoint(signal, progress)
   const hop = vocalRate / framesPerSecond,
     size = 2048
-  const frames = Math.ceil(input.length / hop)
-  const level = new Float32Array(frames)
+  const level = levels(input, vocalRate)
+  const frames = level.length
   let peak = 0
-  for (let i = 0; i < frames; i++) {
-    if (i % 256 === 0) await pause((i / frames) * 0.08)
-    let power = 0
-    for (let j = i * hop; j < Math.min(input.length, (i + 1) * hop); j++) power += input[j] ** 2
-    const rms = Math.sqrt(power / hop)
+  for (const rms of level) {
     if (!Number.isFinite(rms)) throw Error(tr('vocalImport.invalidAudioData'))
     peak = Math.max(peak, rms)
-    level[i] = rms
   }
-  const threshold = Math.max(0.0008, peak * 0.022)
+  await pause(0.04)
+  const mix = mode === 'mix' && original ? levels(original.left, vocalRate, original.right) : undefined
+  const backing = mix && backingFrames(level, mix, false)
+  const analyze =
+    mix && original?.right && !dualMono(original.left, original.right)
+      ? centeredHarmonics(original, vocalRate, a4)
+      : undefined
+  const harmonics: (Harmonic | undefined)[] = []
+  const threshold = Math.max(0.00035, peak * 0.001)
+  const silent = new Uint8Array(frames)
   const detector = PitchDetector.forFloat32Array(size)
   const buffer = new Float32Array(size)
   const pitches = new Float32Array(frames).fill(NaN)
   const confidence = new Float32Array(frames)
   for (let i = 0; i < frames; i++) {
     if (i % 16 === 0) await pause(0.08 + (0.92 * i) / frames)
-    if (level[i] < threshold) continue
+    // A loud passage elsewhere must not erase a quiet phrase. Use the
+    // median over +/- 100 ms so a single drum transient cannot close the gate.
+    const local = level.slice(Math.max(0, i - 5), i + 6).sort()
+    if (mix?.[i] === 0 || level[i] < Math.max(threshold, local[local.length >> 1] * 0.022)) {
+      silent[i] = 1
+      continue
+    }
+    if (analyze) harmonics[i] = analyze(i)
+    if (backing?.[i]) {
+      silent[i] = 1
+      continue
+    }
     const start = Math.round((i + 0.5) * hop) - size / 2
     buffer.fill(0)
     buffer.set(
@@ -195,11 +240,100 @@ export async function trackMelody(
       confidence[i] = Math.min(1, clarity)
     }
   }
+  const filter = analyze && guideMelody(harmonics, pitches, confidence, silent)
   await pause(1)
-  return segmentPitches(pitches, input.length / vocalRate, {
+  const notes = segmentPitches(pitches, input.length / vocalRate, {
     confidence,
-    silent: (i) => level[i] < threshold,
+    silent: (i) => !!silent[i],
+    mixed: mode === 'mix',
   })
+  const result = articulate(notes, level)
+  return filter ? filter(result) : result
+}
+
+// A continuous glide connecting stable pitches is a single transition.
+// Keep a real intermediate landing (or a dropout) as its own boundary.
+function glides(raw: Float32Array, smooth: Float32Array, fps: number) {
+  const anchor = Math.ceil(0.06 * fps)
+  const stable = (i: number, dir: number) => {
+    for (let k = 1; k < anchor; k++) {
+      const v = raw[i + dir * k]
+      if (!Number.isFinite(v) || Math.abs(v - raw[i]) > 0.22) return false
+    }
+    return true
+  }
+  for (let start = 0; start + 1 < raw.length; start++) {
+    const dir = Math.sign(raw[start + 1] - raw[start])
+    let end = start
+    while (end + 1 < raw.length) {
+      const step = (raw[end + 1] - raw[end]) * dir
+      if (!(step >= 4 / fps && step <= 0.8)) break
+      end++
+    }
+    const span = Math.abs(raw[end] - raw[start])
+    if (
+      end - start >= 0.06 * fps &&
+      end - start <= 0.3 * fps &&
+      span >= 1.5 &&
+      span <= 5 &&
+      stable(start, -1) &&
+      stable(end, 1)
+    ) {
+      for (let i = start - anchor + 1; i <= end + anchor - 1; i++) {
+        smooth[i] = Math.abs(raw[i] - raw[start]) < span / 2 ? raw[start] : raw[end]
+      }
+    }
+    start = end
+  }
+}
+
+// Limit smoothing to observed frames. A centred median rejects octave spikes
+// up to 40 ms. A second, wider average follows gradual vibrato, stopping at
+// discontinuities so even a single semitone step keeps its original attack.
+function contour(pitches: Float32Array, fps: number, mixed: boolean) {
+  const median = pitches.slice()
+  const radius = Math.round(0.04 * fps)
+  for (let i = 0; i < pitches.length; i++) {
+    if (!Number.isFinite(pitches[i])) continue
+    let k = 0
+    while (k < radius && Number.isFinite(pitches[i - k - 1]) && Number.isFinite(pitches[i + k + 1])) k++
+    if (k) median[i] = pitches.slice(i - k, i + k + 1).sort()[k]
+  }
+  const smooth = median.slice()
+  const reach = Math.round(0.09 * fps)
+  for (let i = 0; i < median.length; i++) {
+    if (!Number.isFinite(median[i])) continue
+    let sum = median[i],
+      count = 1
+    for (const dir of [-1, 1]) {
+      for (let j = i + dir; Math.abs(j - i) <= reach; j += dir) {
+        if (!Number.isFinite(median[j]) || Math.abs(median[j] - median[j - dir]) > 0.72) break
+        sum += median[j]
+        count++
+      }
+    }
+    smooth[i] = sum / count
+  }
+  glides(median, smooth, fps)
+  // Only fold a short octave excursion bracketed by the same pitch in a
+  // mixture. Keep longer jumps and any change spanning a gap or a rest.
+  if (mixed) {
+    for (let i = 1; i < smooth.length; i++) {
+      const delta = smooth[i] - smooth[i - 1]
+      if (!(Math.abs(Math.abs(delta) - 12) < 0.5)) continue
+      let j = i + 1
+      while (j < smooth.length && Math.abs(smooth[j] - smooth[i]) < 0.5) j++
+      if (
+        j - i <= 0.08 * fps &&
+        Math.abs(smooth[j] - smooth[i - 1]) < 0.4 &&
+        Math.abs(smooth[i - 2] - smooth[i - 1]) < 0.4 &&
+        Math.abs(smooth[j + 1] - smooth[j]) < 0.4
+      ) {
+        for (let k = i; k < j; k++) smooth[k] -= Math.sign(delta) * 12
+      }
+    }
+  }
+  return smooth
 }
 
 // Import only. A brief pitch dropout inside a sustained sound may belong to
@@ -207,10 +341,16 @@ export async function trackMelody(
 export function segmentPitches(
   pitches: Float32Array,
   duration: number,
-  options: { fps?: number; confidence?: Float32Array; silent?: (i: number) => boolean } = {},
+  options: {
+    fps?: number
+    confidence?: Float32Array
+    silent?: (i: number) => boolean
+    mixed?: boolean
+  } = {},
 ) {
   const { fps = framesPerSecond, confidence, silent } = options
   const notes: VocalNote[] = []
+  const smoothed = contour(pitches, fps, !!options.mixed)
   const radius = Math.round(0.04 * fps)
   const minFrames = Math.ceil(0.08 * fps)
   let start = 0,
@@ -224,7 +364,10 @@ export function segmentPitches(
     const stop = start + count
     const evidence = strength / count
     sum = count = strength = 0
-    if (stop - start < minFrames || midi < 0 || midi > 127) return
+    // Keep a 60 ms attack only when the detector has reliable direct
+    // evidence. Missing frames and corrected octave errors supply none.
+    const short = stop - start >= Math.ceil(0.06 * fps) && evidence >= 0.8
+    if ((!short && stop - start < minFrames) || midi < 0 || midi > 127) return
     const end = Math.min(duration, stop / fps)
     if (end - start / fps < 0.02 - 1e-8) return
     const prior = notes.at(-1)
@@ -247,23 +390,19 @@ export function segmentPitches(
     previousEnd = stop
   }
   for (let i = 0; i < pitches.length; i++) {
-    let pitch = pitches[i]
+    const pitch = smoothed[i]
     if (!Number.isFinite(pitch)) {
       finish()
       continue
     }
-    // A centred median rejects octave spikes of up to 40 ms. Shrink at
-    // boundaries so genuine leaps and attacks stay at their original times.
-    let k = 0
-    while (k < radius && Number.isFinite(pitches[i - k - 1]) && Number.isFinite(pitches[i + k + 1])) k++
-    if (k) pitch = pitches.slice(i - k, i + k + 1).sort()[k]
     if (count && Math.abs(pitch - sum / count) > 0.78) finish()
     if (!count) start = i
     count++
     sum += pitch
     if (confidence && Number.isFinite(confidence[i])) {
       const weight = Math.min(1, Math.max(0, confidence[i]))
-      strength += weight * Math.max(0, 1 - Math.abs(pitch - pitches[i]))
+      // Small natural pitch variation is compatible with the smoothed note.
+      strength += weight * Math.min(1, Math.max(0, 1.25 - Math.abs(pitch - pitches[i])))
     }
   }
   finish()

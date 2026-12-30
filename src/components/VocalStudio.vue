@@ -1,16 +1,7 @@
 <script setup lang="ts">
 import { scoreTitle } from '../learning/repertoire'
 import { tr, locale, uiLabel } from '../i18n'
-import {
-  computed,
-  defineAsyncComponent,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowRef,
-  watch,
-} from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   ChartNoAxesColumn,
   ListMusic,
@@ -57,9 +48,8 @@ import {
 import { VocalTransport, type VoicePhase, type VocalAction } from '../learning/vocalTransport'
 import VocalLane from './VocalLane.vue'
 import LeaveDialog from './LeaveDialog.vue'
-const VocalImport = defineAsyncComponent(() => import('./VocalImport.vue'))
 const props = defineProps<{ a4: number; tolerance: number; requested?: Sheet }>()
-defineEmits<{ score: [song: Sheet] }>()
+defineEmits<{ score: [song: Sheet]; music: [song: Sheet] }>()
 const starter = catalog.find((c) => c.id === 'mozart')!
 const stock = [starter, ...catalog.filter((c) => c !== starter)].map(edition)
 const songs = shallowRef<Sheet[]>(stock)
@@ -175,7 +165,7 @@ const diff = computed(() => {
 })
 const lineBox = ref<HTMLElement>()
 const modal = ref<HTMLDialogElement>()
-const panel = ref<'lyrics' | 'import' | 'parts' | 'settings'>()
+const panel = ref<'lyrics' | 'parts' | 'settings'>()
 const scratch = ref(''),
   offset = ref(0),
   panelError = ref('')
@@ -681,8 +671,8 @@ onBeforeUnmount(() => {
           :disabled="locked"
           @change="(e) => readFile(e, 'score')"
       /></label>
-      <button class="tool" :disabled="locked" @click="protect(() => open('import'))">
-        <AudioLines :size="16" />{{ tr('vocalStudio.analyzeAudio') }}
+      <button class="tool" :disabled="locked" @click="$emit('music', song)">
+        <AudioLines :size="16" />{{ tr('musicNav.chooseSong') }}
       </button>
       <button class="tool" :disabled="locked || hasDraft" @click="open('lyrics')">
         <FileText :size="15" />{{ tr('vocalStudio.syncLyrics') }}
@@ -962,13 +952,11 @@ onBeforeUnmount(() => {
     <dialog
       ref="modal"
       class="voice-dialog"
-      :class="{ compact: panel !== 'import' }"
       @cancel.prevent="close"
       :aria-label="tr('vocalStudio.singingTools')"
     >
       <p role="alert" class="feedback" v-if="panelError">{{ panelError }}</p>
-      <VocalImport v-if="panel === 'import'" :a4="a4" @close="close" @save="storeSong" />
-      <div v-else-if="panel" class="vform">
+      <div v-if="panel" class="vform">
         <div class="card-head">
           <h2>
             <VoiceMic v-if="panel === 'settings'" :size="18" />
@@ -1563,7 +1551,7 @@ onBeforeUnmount(() => {
   border-left: 3px solid #e28a53;
 }
 .voice-dialog {
-  width: min(840px, 90vw);
+  width: min(540px, 90vw);
   max-height: 86vh;
   overflow: auto;
   margin: auto;
@@ -1573,9 +1561,6 @@ onBeforeUnmount(() => {
   color: var(--ink);
   border-radius: var(--radius);
   box-shadow: 0 16px 70px #0004;
-}
-.voice-dialog.compact {
-  width: min(540px, 90vw);
 }
 .voice-dialog::backdrop {
   background: #080913a3;

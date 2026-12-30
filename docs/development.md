@@ -11,7 +11,7 @@ npm ci --ignore-scripts
 npm run mac:dev
 ```
 
-前端预览命令为 `npm run dev`，使用本机 1420 端口。开发和正式构建使用同一应用标识。如果已有重要资料，测试前请做[完整备份](guide.md#备份和迁移)。自动化界面测试使用独立浏览器环境和模拟设备。不要把日常曲库当作测试夹具。
+前端预览命令为 `npm run dev`，使用本机 1420 端口。开发和正式构建使用同一应用标识。如果已有重要资料，测试前请做[完整备份](guide.md#备份和迁移)，并单独导出本地音乐。自动化界面测试使用独立浏览器环境和模拟设备。不要把日常曲库当作测试夹具。
 
 ## 应用图标
 
@@ -44,10 +44,19 @@ npm run mac:dev
 | [earReview.ts](../src/learning/earReview.ts)、[earStats.ts](../src/learning/earStats.ts) 和 [EarHistory.vue](../src/components/EarHistory.vue) | 每轮一条版本化 earReview，复用本机存储和完整备份。仅自由和每日首答用于薄弱项分析，旧 ear 只导入 |
 | [follow.ts](../src/learning/follow.ts)、[critique.ts](../src/learning/critique.ts) 和 [review.ts](../src/learning/review.ts) | 时间对齐、演奏点评与录音分析 |
 | [practiceReview.ts](../src/learning/practiceReview.ts)、[usePracticeHistory.ts](../src/learning/usePracticeHistory.ts)、[reviewAnalysis.ts](../src/learning/reviewAnalysis.ts) 和 [reviewAudio.ts](../src/learning/reviewAudio.ts) | 谱本识别、评分记录、同条件对比、长期弱点和对照回听 |
-| [VocalStudio.vue](../src/components/VocalStudio.vue) 和 [vocal](../src-tauri/src/vocal) | 歌唱、轻量分析与可选模型 |
+| [VocalStudio.vue](../src/components/VocalStudio.vue) 和 [vocal](../src-tauri/src/vocal) | 歌唱、离线模型安装、人声分离与音高分析 |
+| [MusicLibrary.vue](../src/components/MusicLibrary.vue)、[musicLibrary.ts](../src/learning/musicLibrary.ts) 和 [musicAudio.ts](../src/learning/musicAudio.ts) | 本地歌曲管理、后台分析队列、版本复用、曲谱关联和歌唱练习选歌 |
+| [musicStore.ts](../src/learning/musicStore.ts) 和 [music.rs](../src-tauri/src/music.rs) | 本地音乐索引、应用托管音频、版本结果及人声缓存 |
+| [musicTypes.ts](../src/learning/musicTypes.ts)、[musicState.ts](../src/learning/musicState.ts) 和 [musicEdit.ts](../src/learning/musicEdit.ts) | 旋律模式、核对进度、编辑与撤销、结果校验 |
+| [vocalDynamics.ts](../src/learning/vocalDynamics.ts)、[vocalHarmonics.ts](../src/learning/vocalHarmonics.ts)、[vocalRefine.ts](../src/learning/vocalRefine.ts) | 前景判断、立体声谐波、同音起音、换音校准和复核原因 |
+| [vocalRecheck.ts](../src/learning/vocalRecheck.ts)、[vocalYin.ts](../src/learning/vocalYin.ts)、[vocalRepeats.ts](../src/learning/vocalRepeats.ts)、[vocalReview.ts](../src/learning/vocalReview.ts) | 二次校正、周期证据、重复乐句支持和按句复核 |
+| [vocalForeground.ts](../src/learning/vocalForeground.ts)、[vocalMelody.ts](../src/learning/vocalMelody.ts) | 主旋律筛选、连续同音合并、稳定换音校正和分级 |
+| [vocalReduction.ts](../src/learning/vocalReduction.ts)、[vocalPhraseSupport.ts](../src/learning/vocalPhraseSupport.ts)、[vocalSpectrum.ts](../src/learning/vocalSpectrum.ts) | 节拍和起音保护、重复句对齐、人声频谱复核和音符精简 |
+| [vocalFocus.ts](../src/learning/vocalFocus.ts)、[vocalWarp.ts](../src/learning/vocalWarp.ts)、[vocalConsensus.ts](../src/learning/vocalConsensus.ts) | 主旋律疑点的局部声部分离、重复乐句对齐和最终核准 |
+| [vocalRhythm.ts](../src/learning/vocalRhythm.ts) 和 [vocalQuantize.ts](../src/learning/vocalQuantize.ts) | 倍速候选、节拍与调性估计、原曲时间和量化记谱 |
 | [audio.ts](../src/audio.ts) 和 [samples.ts](../src/samples.ts) | 麦克风生命周期、单音检测和采样播放 |
 | [shelf.ts](../src/learning/shelf.ts)、[archive.ts](../src/learning/archive.ts) 和 [storage.rs](../src-tauri/src/storage.rs) | 曲库、完整备份、SQLite 存储和旧数据兼容 |
-| [main.rs](../src-tauri/src/main.rs)、[update.rs](../src-tauri/src/update.rs)、[github.rs](../src-tauri/src/update/github.rs)、[updates.ts](../src/updates.ts) 和 [UpdatePanel.vue](../src/components/UpdatePanel.vue) | 桌面应用启动时在后台检查 GitHub Releases。用户确认后下载更新，显示进度、验证签名并安装。更新包要求和回退方法见[发布说明](../RELEASE.md#软件更新) |
+| [main.rs](../src-tauri/src/main.rs)、[update.rs](../src-tauri/src/update.rs)、[github.rs](../src-tauri/src/update/github.rs)、[updates.ts](../src/updates.ts) 和 [UpdatePanel.vue](../src/components/UpdatePanel.vue) | 手动检查 GitHub Releases。用户确认后下载更新，显示进度、验证签名并安装。更新包要求和回退方法见[发布说明](../RELEASE.md#软件更新) |
 
 读取旧版 `studio.score.rhythm.v1` 偏好时，`readRhythm` 将 `mode: 'demo'` 映射到 `mode: 'beat'` 和 `demoEnabled: true`。示范音与节拍声分别由 `demoEnabled` 和 `audible` 控制。
 
@@ -81,7 +90,7 @@ npm run mac:dev
 | `SCOREALONG_SLICE=compositionReturn node scripts/smoke.mjs` | 从练习第 5–6 小节复制并试练，核对返回后的临时选段、原速度、循环、书签、收藏和评分，检查未申请麦克风 |
 | `node scripts/score-reading-benchmark.mjs` | 在最近一次前端构建上，用 5000 个休止符测量首屏挂载行数、连续翻 8 页的行尺寸读取次数与逐音移动耗时 |
 | `node scripts/worklet-smoke.mjs` | 用模拟音频单独验证 AudioWorklet 路径 |
-| `npm run mac:build` | 构建 Mac 应用，生成第三方声明并校验本机模型 |
+| `npm run mac:build` | 构建不含模型的 Mac 应用并生成第三方声明 |
 | `bash scripts/verify-mac.sh` | 检查版本、代码签名、内置许可和原生 WebView 启动 |
 | `bash scripts/release.sh --check` | 在本地核对发布信息和签名配置，不上传 |
 
@@ -103,18 +112,65 @@ npm run mac:dev
 
 [持续集成](../.github/workflows/check.yml)在 [macOS 运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)上使用 [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) 和 [setup-node](https://github.com/actions/setup-node/releases/tag/v7.2.0)。只读检出，按锁文件构建、测试和检查本地应用，不上传应用或发布版本。
 
+## 本地音乐
+
+`App.vue` 首次进入「本地音乐」时挂载工作区。后续切页前先保存，保存失败时留在当前页。切页和打开全局搜索时暂停试听。分析队列在组件之外运行，未完成的任务在重启后按状态处理。⌘K 和曲谱的来源入口按需读取歌曲索引，跳转时可指定歌曲、分析版本和旋律模式。
+
+Mac 版默认在应用数据目录的 `music-v1` 中管理原曲副本，使用独立的 SQLite 索引。浏览器预览使用 IndexedDB 的 `scorealong-local-music`。添加文件按内容摘要去重，单个文件上限 128 MiB，分析上限 64 MiB 和 10 分钟。生成的谱沿用曲库的保存与备份流程。音乐库通过 `.samusic` 手动导出和导入，与曲谱备份和模型目录分开。
+
+[目录切换](../src-tauri/src/music/location.rs)只接受原生面板选择的父目录或恢复默认请求。前端确认时只回传一次性令牌。独占本机迁移锁后，[复制逻辑](../src-tauri/src/music/copy.rs)在目标卷重建 SQLite 快照并回读校验每个文件。完整副本就绪后原子替换应用数据目录下的 `music-location-v1.json`，再将旧目录改名保留。找不到外置盘或库标识不符时停止读写。启动验证始终使用隔离库，不能发起目录切换。
+
+需要实测跨卷迁移时，将 `SCOREALONG_TEST_MUSIC_PARENT` 设为另一个可写卷上的目录，运行 `./scripts/mac.sh test`。往返测试会检查卷标识不同，只在新建的临时子目录中操作模拟库。
+
+回归时使用隔离数据，分别测量首次分析、进程重启后读取已保存结果和切换旋律模式的耗时。检查重新打开与切换模式均未触发模型推理。修改音高或确认疑点后切页、重启，核对版本、模式、选中音符、待核对数量与暂停位置。验证删除应用副本后仍可从「我的曲谱」打开已生成的谱。
+
+### 人声与伴奏试听
+
+[试听处理](../src/learning/musicBacking.ts) 将增强分析的 16 kHz 或轻量分析的 22.05 kHz 单声道人声插值到原曲的 44.1 kHz 采样时钟。以原曲中置声道、侧声道和缓存为参照，逐帧估计双向串音。人声模式优先降低乐器泄漏，伴奏模式额外衰减主唱附近的重叠频率。两种试听的处理强度不同，不能相加还原原曲。伴奏从左右声道减去相同的估计值，限幅时也保留声道差。
+
+[泛音与尾音检测](../src/learning/musicOvertones.ts) 用主唱的多个泛音估计基频。伴奏模式在剩余信号中寻找第二组泛音，并跟踪过去约 370 毫秒的人声频谱以衰减延迟的尾音。通过相位变化、持续能量和起音强度保护乐器，低频和明亮的打击乐频段不做这层处理。人声模式只降低乐器占优且偏离主唱泛音的成分。以上处理仅用于试听，不参与音符识别和核对。
+
+使用 4096 点 Hann 窗、1024 点步长，只对校正量做重叠相加。按绝对采样位置对齐窗口，分块、拖动和循环均带足前后文。回归测试应检查截取结果与连续播放逐样本一致，另用已知干声、乐器和双向串音检查分离误差。
+
+[播放器](../src/learning/musicPlayback.ts) 原速下每块 4 秒，提前排好下一块。慢放时先合成所选范围再保调变速，切换声源会取消准备中的音频。同一缓存中的人声和伴奏分别按声源判断是否可以复用。试听只保存声源选择，不写回分离结果、不修改音符。清除人声缓存后，原先选择人声或伴奏的模式会回到原曲。
+
 ## 可选的歌唱分析模型
 
 仓库只包含[模型校验清单](../src-tauri/vocal-models.json)与推理代码。未准备模型时使用轻量分析。若已取得有权使用的 [OnKey 0.3.6 arm64 归档](https://github.com/dsmurrell/onkey/releases/tag/v0.3.6) 和[对应的 CREPE Tiny 文件](https://github.com/dsmurrell/onkey/blob/d5d90f61a3083001e71daa08bfb84bf949714bf1/src-tauri/models/crepe-tiny.onnx)，可在项目根目录执行以下命令，替换示例路径。
 
 ```sh
-node scripts/vocal-models.mjs --import /path/to/OnKey_0.3.6_arm64.app.tar.gz /path/to/crepe-tiny.onnx
-node scripts/vocal-models.mjs --verify
+node scripts/vocal-models.mjs --import /path/to/OnKey_0.3.6_arm64.app.tar.gz /path/to/crepe-tiny.onnx /path/to/models
+node scripts/vocal-models.mjs --verify /path/to/models
 npm run mac:build
+src-tauri/target/release/bundle/macos/ScoreAlong.app/Contents/MacOS/score-along --install-vocal-models /path/to/models
 bash scripts/verify-mac.sh --voice
 ```
 
-导入脚本仅从本地读取数据，校验归档和八个文件的长度与 SHA-256，不执行来源应用。模型保存在 `src-tauri/models/`，本机构建会将其中的资源打进应用。不要把这个目录用作其他文件的存放位置。准备对外分发的应用时，请从干净检出重新构建并核对[模型说明](../licenses/VoiceModels.txt)。
+已有完整目录时跳过第一条。准备脚本只从本地归档提取文件，不执行来源应用。模型目录需包含 `UVR_MDXNET_KARA_2.onnx`、`crepe-full-b32.onnx`、`crepe-tiny.onnx` 和 `game/` 下的五个文件。请在仓库外保留源目录，详见[模型说明](../licenses/VoiceModels.txt)。
+
+命令行安装和「本地音乐 → 安装本地模型」共用离线安装器。安装器校验全部八个文件的长度及 SHA-256，再将临时副本原子切换到 `~/Library/Application Support/org.scorealong.desktop/voice-models/<清单摘要>/`。不完整或无效的导入不影响已有模型。界面安装立即生效，命令行安装后需重新打开正在运行的应用。模型独立于曲库、备份和应用包，相同清单可直接复用。
+
+`bash scripts/verify-mac.sh` 在隔离数据下检查轻量流程和节拍转谱。`--voice` 另用合成输入验证独立安装的四组模型。指定 `SCOREALONG_APP` 可检查已安装的应用。运行 `SCOREALONG_SLICE=vocalImport node scripts/smoke.mjs` 可验证安装取消、失败恢复、两种模式切换和曲谱入库。真实录音的效果需要另行评估，合成单音的结果不代表整曲准确率。
+
+立体声混音评测要保留原始的两条声道。轻量分支用 22.05 kHz 的双声道信号，增强分支用 44.1 kHz 的交错双声道信号。模型已安装时，两种模式均从原始 44.1 kHz 双声道估计节拍。比较后处理时用同一次分离和模型输出复算两套规则，避免 GAME 的随机分段影响结论。没有同步人工标注时，须标明自动参考的来源和实际覆盖时长。只记录汇总指标，音频及逐音内容不写入仓库。
+
+桌面端完整混音把节奏估计函数交给 `recheckMix`，在精简前估计一次节拍。默认主旋律在第一次合并前标记强拍附近及人声能量和高频同步突增的起音。调整换音时保留原保护标记，受保护的换音偏移最多 50 毫秒。用拍长和两侧音符长度确定连续同音的检查窗口。重复句两侧各比对三个音，允许跳过一个短装饰音。只用未经自动修改且已通过的音符投票，不能单凭重复句改音高。合并前对各片段复核，合并后重新评分，保留各片段尚未解除的最高风险。原唱细节使用独立的首轮复核结果。两种模式不重复运行模型。
+
+`vocalSpectrum` 对分离人声按需计算 64 毫秒 Hann 窗的谐波峰，10 毫秒帧号与模型对齐。拒绝静音、谐波不足、频谱分散或多组峰竞争的片段。单个匹配峰不能解除复核。补记短半音需要持续周期、分离人声频谱和原混音中心谐波共同支持，还要检查后续落音和回摆。频谱缓存仅保留到本次分析结束，无新增模型或联网请求。
+
+`scripts/vocal-benchmark.mjs` 比较精简前后和原唱细节的起音，用 50 毫秒容差一一配对，分别统计强拍附近、休止后和明显再发音的保留情况。按原始音符的时间范围检查覆盖、转为通过的片段及音高变化。没有人工标注时，这些指标用于回归对照，不能直接推断真实准确率。
+
+离线基准里的 `beforeReduction` 与 `enhanced` 共用同一次模型输出。`integrity` 比较发声时间并集、一对一起音和收音匹配、原片段中自动通过的覆盖和音高变化。相差超过半音只表示两版输出有变化。没有人工标注时，合并的起音数不能直接算作漏音数，应另查强拍、独立发音和休止。给定标注时另报两版各自相对标注的结果。
+
+完整增强混音在首轮分段后运行 `recheckMix`。先对不确定音符及附近的 16 kHz 分离人声做 YIN 核对，复用 CREPE 的 10 毫秒帧，固定标准音后再比较音高。保留这份原唱细节结果，传入原始混音时再补查其余人声周期。主旋律用连续发音、声道相关性、原混音谐波、调性和重复乐句辅助判断。只有分离人声与原混音都有持续证据时才在乐句旁补回漏音。返回值 notes 是主旋律，original 保存原唱细节。两种模式共用音频和初始节拍，编辑记录分别保存在同一分析版本的会话中。优先保留休止、缺帧和独立同音。输入不全或部分模型失败时沿用首轮与分片恢复逻辑。复核统计应调用 `reviewRisk`，只看置信度会漏掉分级信息。短句最长约 4.5 秒，单个长音不拆分，停顿达到 450 毫秒时另起一句。验收时除总吻合率和待核对数，还需检查自动通过部分的不吻合风险。YIN 与分离人声都参与了推断，宜另列仅用原声的参考结果。
+
+### 主旋律的最终核准
+
+完整的增强混音完成节拍估计和音符精简后，原生任务暂时保留分离人声。前端仅请求疑点对应的稀疏帧，`vocal_witness` 使用独立安装包中已有的 CREPE Tiny 权重，按严格递增的 10 毫秒帧号返回频率和置信度。调用失败或响应不完整时保留原分析。取消时丢弃整批结果。Tiny 和 Full 属于同一模型系列，不能单凭两者一致核准音符。
+
+在原曲上对疑点局部做中置与侧声频谱掩蔽，再与人声共振峰互证。分离人声分 44 和 86 毫秒两种窗长估计谐波，结合 YIN、三种窗长的 McLeod 周期和起音保护判断稳定发声区间。重复句使用带状动态时间规整，固定待核对音符的位置，匹配时排除其音高。来源必须是本轮处理前已通过且未经自动调整的音符。不同来源冲突时不投票。
+
+这一轮只处理主旋律。不增删事件、不挪动起止点、不改节拍与原唱细节。保留原先已通过的音符。自动修正只允许相邻半音，修正后仍须核对，高风险项不自动通过。增强混音缓存使用 `melody-5`，其他模式继续使用原签名。旧分析仍可读取。比较同一次模型输出时，离线基准另报 `beforeConsensus` 与 `consensusIntegrity`，安装版的隔离音乐库检查输出复核前后数量、修正数、保留数和增量耗时。
 
 ## 维护音色和第三方声明
 

@@ -41,7 +41,7 @@ export async function languageSmoke(page, shot) {
     await peer.goto(page.url())
     await peer.locator('.score-library').waitFor()
     await peer.locator('html[lang="en"]').waitFor()
-    await peer.locator('aside nav button').nth(3).click()
+    await peer.locator('aside nav button[aria-keyshortcuts="Meta+4"]').click()
     const harp = peer.locator('.tabs.instruments button').first()
     assert.equal((await harp.innerText()).trim(), 'Chromatic Harmonica')
     await select.selectOption('zh-Hant')
@@ -122,6 +122,7 @@ export async function languageSmoke(page, shot) {
         nav.library,
         nav.practice,
         nav.vocal,
+        pack.messages.musicNav.library,
         nav.instruments,
         nav.theory,
         nav.earTraining,
@@ -153,6 +154,9 @@ export async function languageSmoke(page, shot) {
           assert.deepEqual(leftovers, [], name + ': ' + leftovers.slice(0, 4).join(', '))
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        if (name === pack.messages.musicNav.library && width === 940) {
+          await page.getByRole('button', { name: pack.messages.app.expandSidebar }).click()
+        }
       }
       await settings()
       await panel.waitFor()

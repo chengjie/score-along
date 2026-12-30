@@ -83,6 +83,8 @@ import PracticeTools, { type DrillRequest, type ToolSelection, type ToolTab } fr
 import PracticeBacking from './PracticeBacking.vue'
 import { practicePlan as planDrill } from '../learning/practiceTools'
 import ScoreLibrary from './ScoreLibrary.vue'
+import MusicSource from './MusicSource.vue'
+import { unlinkMusicSheet, type MusicTarget } from '../learning/useMusicIndex'
 import { initialFilters } from '../learning/scoreLibrary'
 import { resolveTone } from '../tones'
 import { prepareDemo, useDemo } from '../learning/demo'
@@ -157,6 +159,7 @@ const emit = defineEmits<{
   compose: [options: CompositionStart]
   editPractice: [options: CompositionStart]
   sing: [sheet: Sheet]
+  music: [target: MusicTarget]
   record: [sheet: Sheet | undefined, bpm: number, harmonicaShift: number]
   atlas: [
     midi: number,
@@ -1599,6 +1602,12 @@ async function deleteFromLibrary(target: Sheet) {
     name.value = ''
     notice.value = ''
   }
+  try {
+    await unlinkMusicSheet(target.id)
+  } catch {
+    // The score deletion has already committed in the separate score store.
+    problem.value = tr('musicNav.unlinkFailure')
+  }
   await refresh()
 }
 async function updateLibrary(changes: Sheet[], previous?: Sheet | null) {
@@ -2546,7 +2555,6 @@ onBeforeUnmount(() => {
       :top-d="topD"
       v-model:graded="graded"
       v-model:filters="filters"
-      :a4="a4"
       :sheets="sheets"
       :featured="{ ...featured, star: featuredSheet?.star }"
       :save-sheets="updateLibrary"
@@ -2557,6 +2565,7 @@ onBeforeUnmount(() => {
       @compose="previewCopy"
       @read="read"
       @open="chooseEdition"
+      @music="emit('music', $event)"
       @bookmarks="openBookmarks"
       @resume="openFeatured"
       @open-full="openFullScore"
@@ -3275,6 +3284,14 @@ onBeforeUnmount(() => {
               <X :size="18" />
             </button>
           </div>
+          <MusicSource
+            v-if="saved"
+            :sheet-id="sheet.id"
+            @music="
+              songInfo?.close();
+              emit('music', $event)
+            "
+          />
           <p class="info-stats">
             {{
               tr('scorePractice.writtenRangeOriginalTempoBpm', { v0: pitchRange(sheet), v1: tempoBase })

@@ -271,11 +271,17 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await layout('graded')
   assert.equal(await local.locator('.melody path:last-child').getAttribute('d'), '')
   await click('导入曲谱')
-  await material(/从音频提取旋律/)
-  await page.getByText('本地歌曲分析', { exact: true }).waitFor()
-  await field('本地歌曲音频').waitFor({ state: 'attached' })
-  await click('关闭歌曲分析')
-  await page.locator('.vocal-import').waitFor({ state: 'hidden' })
+  await menu.waitFor()
+  assert.equal(await menu.getByRole('button', { name: /音频|歌曲/ }).count(), 0)
+  assert.equal(await page.locator('.audio-import').count(), 0)
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  await field('选择 MusicXML').setInputFiles({
+    name: '误选.flac',
+    mimeType: 'audio/flac',
+    buffer: Buffer.from('fLaC'),
+  })
+  await page.getByRole('status').filter({ hasText: '音乐工具 → 本地音乐' }).waitFor()
   await field('分级筛选').waitFor()
   await favorites(0)
   assert.equal(await local.count(), 1)
@@ -465,27 +471,20 @@ export async function scoreLibrarySmoke(page, click, shot) {
   assert.equal(await books.count(), 3)
   await click('完成')
 
-  // Use one bundled calibration note. The audio stays transient, only the score is saved.
+  // Navigating to the music library must preserve score library filters and saved scores.
   await click('我的收藏')
-  await click('导入曲谱')
-  await material(/从音频提取旋律/)
-  await field('音频类型').selectOption('dry')
-  await field('本地歌曲音频').setInputFiles({
-    name: '单音校准.wav',
-    mimeType: 'audio/wav',
-    buffer: await readFile(new URL('../public/samples/flute-69-normal.wav', import.meta.url)),
-  })
-  await field('校正音高').waitFor()
-  await shot('library-audio')
-  await click('保存到曲谱库')
-  await page.locator('.score-head h2').filter({ hasText: '单音校准' }).waitFor()
+  await click('本地音乐')
+  await page.getByRole('heading', { name: '本地音乐', exact: true }).waitFor()
+  await click('展开侧栏')
+  await click('我的曲谱')
+  await active('我的收藏').waitFor()
+  await favorites(1)
   await page.reload()
   await active('我的收藏').waitFor()
   await active('紧凑列表').waitFor()
   await favorites(1)
   await click('全部曲谱')
-  assert.equal(await local.count(), 4)
-  await books.filter({ hasText: '单音校准' }).waitFor()
+  assert.equal(await local.count(), 3)
 
   // A score from the old library uses a different ID from its draft.
   // Saving via practice and returning must keep the same draft and library row.
@@ -504,7 +503,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await click('曲谱库')
   await click('全部曲谱')
   await local.getByRole('button', { name: '编辑曲谱 · 节奏练习 · 草稿' }).waitFor()
-  assert.equal(await local.count(), 4)
+  assert.equal(await local.count(), 3)
   await favorites(1)
 
   // A pickup, a meter change and a tied pair crossing a barline must use the
@@ -593,4 +592,89 @@ export async function scoreLibrarySmoke(page, click, shot) {
     revised.steps.map((n) => n.midi),
     [61, 61, 61, null],
   )
+
+  // A bundled calibration tone exercises the music navigation without a model or a personal file.
+  await page.setViewportSize({ width: 1220, height: 806 })
+  await click('本地音乐')
+  await page.locator('.music-library input[type=file][multiple]').setInputFiles({
+    name: '校准单音.wav',
+    mimeType: 'audio/wav',
+    buffer: await readFile(new URL('../public/samples/flute-69-normal.wav', import.meta.url)),
+  })
+  await click('仅添加')
+  const row = page.locator('.music-row').filter({ hasText: '校准单音' })
+  await row.getByRole('button', { name: /更多/ }).click()
+  await page.locator('dialog[open]').getByRole('button', { name: '关联曲谱', exact: true }).click()
+  await field('关联已有曲谱').selectOption(original.id)
+  await click('关联')
+  await page
+    .locator('dialog[open]')
+    .getByRole('button', { name: /复拍子/ })
+    .waitFor()
+  await page.keyboard.press('Escape')
+  await field('关联已有曲谱').waitFor({ state: 'hidden' })
+
+  // Global song lookup must also work before the music workspace has mounted in a new session.
+  await page.reload()
+  await page.locator('.score-library').waitFor()
+  await page.keyboard.press('Meta+k')
+  await field('全局搜索').fill('校准单音.wav')
+  const hit = page.locator('.command .hit').filter({ hasText: '校准单音' })
+  assert.equal(await hit.locator('small').last().innerText(), '音乐')
+  await hit.click()
+  await page.getByRole('heading', { name: '本地音乐', exact: true }).waitFor()
+  await row.and(page.locator('.picked')).waitFor()
+
+  // Returning without selecting a score restores the previous vocal target.
+  await click('歌唱练习')
+  const vocalSong = page.locator('.vocals .picker select:enabled')
+  const previous = await vocalSong.inputValue()
+  await click('从本地音乐选择')
+  await page
+    .locator('#music-actions')
+    .getByRole('button', { name: /返回.*歌唱/ })
+    .click()
+  assert.equal(await vocalSong.inputValue(), previous)
+  await click('从本地音乐选择')
+  await row.getByRole('button', { name: '关联曲谱', exact: true }).click()
+  await page
+    .locator('dialog[open]')
+    .getByRole('button', { name: /复拍子/ })
+    .click()
+  assert.equal(await vocalSong.inputValue(), original.id)
+
+  // The reader and score library must both find the same source.
+  await click('我的曲谱')
+  await click('全部曲谱')
+  await books.filter({ hasText: '复拍子' }).click()
+  await click('查看曲目信息 · 复拍子')
+  const goBack = page.getByRole('button', { name: /返回来源歌曲 · 校准单音/ })
+  await goBack.click()
+  await page.getByRole('heading', { name: '本地音乐', exact: true }).waitFor()
+  await click('我的曲谱')
+  await click('全部曲谱')
+  await click('更多操作 · 复拍子')
+  await goBack.waitFor()
+  await click('删除曲谱')
+  await click('确认删除曲谱')
+  await page.getByRole('button', { name: '确认删除曲谱', exact: true }).waitFor({ state: 'hidden' })
+  assert(!(await librarySheets(page)).some((sheet) => sheet.id === original.id))
+  const songs = await page.evaluate(async () => {
+    const read = (request) =>
+      new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+    const db = await read(indexedDB.open('scorealong-local-music'))
+    try {
+      return (await read(db.transaction('tracks').objectStore('tracks').getAll())).map((row) =>
+        JSON.parse(row),
+      )
+    } finally {
+      db.close()
+    }
+  })
+  assert.equal(songs.length, 1)
+  assert.equal(songs[0].filename, '校准单音.wav')
+  assert.deepEqual(songs[0].links, [])
 }

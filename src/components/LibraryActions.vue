@@ -5,6 +5,8 @@ import { Copy, Download, FolderPen, NotebookPen, PencilLine, Trash2, X } from '@
 import { withIntroduction, type Sheet } from '../learning/scoreFiles'
 import { customIntroduction, defaultIntroduction } from '../learning/scoreIntroduction'
 import IntroductionField from './IntroductionField.vue'
+import MusicSource from './MusicSource.vue'
+import type { MusicTarget } from '../learning/useMusicIndex'
 import type { LibraryEntry } from '../learning/scoreLibrary'
 import { categoryLabel, scoreTitle } from '../learning/repertoire'
 import { exportScore } from '../learning/exportScore'
@@ -14,7 +16,11 @@ const props = defineProps<{
   saveSheets: (changes: Sheet[], previous?: Sheet | null) => Promise<void>
   deleteSheet: (sheet: Sheet) => Promise<void>
 }>()
-const emit = defineEmits<{ copy: [sheet: Sheet]; message: [text: string] }>()
+const emit = defineEmits<{
+  copy: [sheet: Sheet]
+  message: [text: string]
+  music: [target: MusicTarget]
+}>()
 const dialog = ref<HTMLDialogElement>()
 const field = ref<HTMLInputElement>()
 const introductionField = ref<InstanceType<typeof IntroductionField>>()
@@ -158,6 +164,15 @@ defineExpose({ show })
         </button>
       </div>
       <div class="options" v-if="mode === 'options'">
+        <MusicSource
+          v-if="entry?.local"
+          :sheet-id="sheet.id"
+          :disabled="busy"
+          @music="
+            close();
+            emit('music', $event)
+          "
+        />
         <button v-if="entry?.local" :disabled="busy" @click="edit('name')">
           <PencilLine :size="16" />{{ tr('captureStudio.rename') }}
         </button>

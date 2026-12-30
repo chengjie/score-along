@@ -165,7 +165,7 @@ fn prepare(
     launch_check(&bin, v)?;
     Ok(app)
 }
-fn swap(old: &Path, new: &Path) -> Result<()> {
+pub(crate) fn swap(old: &Path, new: &Path) -> Result<()> {
     extern "C" {
         fn renamex_np(a: *const std::ffi::c_char, b: *const std::ffi::c_char, flags: u32) -> i32;
     }
