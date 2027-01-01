@@ -3016,7 +3016,7 @@
       "invalidUpdateSignatureGetTheFull": "更新签名无效，请获取完整的配套文件",
       "couldnTExtractTheUpdate": "更新解压失败",
       "invalidAppSignatureForTheNew": "新版应用签名无效",
-      "appleSiliconVersionRequired": "需要 Apple Silicon 版本",
+      "architectureMismatch": "更新包与当前应用的处理器架构不匹配。",
       "updating": "正在更新",
       "updateChangedCheckAgain": "更新已变化，请重新检查",
       "aWritableAppFolderIsRequired": "需要可写的应用目录",
@@ -4453,7 +4453,7 @@
     "updates": {
       "checking": "正在检查更新…",
       "githubAvailable": "发现 GitHub 更新 {version}",
-      "githubManual": "发现新版 {version}，缺少配套的更新包或签名。请前往发布页手动下载。",
+      "githubManualForArch": "发现新版 {version}，缺少配套的更新包或签名。请查看发布页，如有 {arch} 版 DMG，可手动下载。",
       "upToDate": "当前已是最新版本。",
       "noRelease": "GitHub 暂无正式发布的版本。",
       "downloading": "正在下载更新… {percent}%",

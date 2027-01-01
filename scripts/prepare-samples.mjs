@@ -1,4 +1,4 @@
-// Optional maintainer tool. Normal builds use the checked-in WAVs, entirely offline.
+// Optional maintainer tool. Normal builds use the checked-in FLAC files, entirely offline.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -42,22 +42,37 @@ function read({ repo, ref, path, sha }) {
   )
   return new Float32Array(b.buffer, b.byteOffset, b.length / 4)
 }
-function wav(data) {
-  const b = Buffer.alloc(44 + data.length * 2)
-  b.write('RIFF')
-  b.writeUInt32LE(b.length - 8, 4)
-  b.write('WAVEfmt ', 8)
-  b.writeUInt32LE(16, 16)
-  b.writeUInt16LE(1, 20)
-  b.writeUInt16LE(1, 22)
-  b.writeUInt32LE(rate, 24)
-  b.writeUInt32LE(rate * 2, 28)
-  b.writeUInt16LE(2, 32)
-  b.writeUInt16LE(16, 34)
-  b.write('data', 36)
-  b.writeUInt32LE(b.length - 44, 40)
-  data.forEach((x, i) => b.writeInt16LE(Math.round(x * 32767), 44 + 2 * i))
-  return b
+function writeFlac(file, data) {
+  const pcm = Buffer.alloc(data.length * 2)
+  data.forEach((x, i) => pcm.writeInt16LE(Math.round(x * 32767), 2 * i))
+  // A seekable output lets FFmpeg finalize the frame count and PCM checksum.
+  execFileSync(
+    'ffmpeg',
+    [
+      '-nostdin',
+      '-v',
+      'error',
+      '-y',
+      '-f',
+      's16le',
+      '-ar',
+      String(rate),
+      '-ac',
+      '1',
+      '-i',
+      'pipe:0',
+      '-c:a',
+      'flac',
+      '-compression_level',
+      '12',
+      '-metadata_header_padding',
+      '0',
+      '-fflags',
+      '+bitexact',
+      file,
+    ],
+    { input: pcm },
+  )
 }
 function peak(data) {
   let p = 0
@@ -165,8 +180,8 @@ const bank = sources.map((s) => {
       Math.round(1000 * peak(data.subarray(i * 1300, (i + 1) * 1300))),
     )
   }
-  const file = instrument + '-' + midi + '-' + layer + '.wav'
-  writeFileSync('public/samples/' + file, wav(data))
+  const file = instrument + '-' + midi + '-' + layer + '.flac'
+  writeFlac('public/samples/' + file, data)
   console.log(file, hz, Math.round(1200 * Math.log2(hz / 440) - 100 * (midi - 69)), data.length / rate)
   return { instrument, midi, layer, hz, loop, file }
 })

@@ -13,14 +13,18 @@ ScoreAlong is a macOS app for reading sheet music, slowing down a phrase and lis
 
 ## Getting started
 
-Use an Apple Silicon Mac with macOS 13 or later, Xcode Command Line Tools, Node.js 24 or later, npm and stable Rust. The initial build downloads dependencies.
+[Download ScoreAlong for Mac](https://chengjie.github.io/score-along/). Requires macOS 13 or later. Starting with version 1.0.9, Apple silicon (`arm64`) and Intel (`x86_64`) Macs have separate DMG installers. The website recommends a version and lets you switch manually. If you are downloading for another Mac, check **Apple menu → About This Mac** on that computer. Choose Apple silicon if you see **Chip**, or Intel if you see an Intel **Processor**.
+
+### Build from source
+
+Install Xcode Command Line Tools, Node.js 24 or later, npm and stable Rust. The initial build downloads dependencies.
 
 ```sh
 npm ci --ignore-scripts
 npm run mac:dev
 ```
 
-For a locally signed build, run `npm run mac:build` and then `npm run mac:run`. The app is built in `src-tauri/target/release/bundle/macos/`. Local builds are not notarized. Use `npm run dev` for a browser preview with limited native features.
+`npm run mac:dev` uses your Mac’s native architecture. The default build target is `arm64`. On Apple silicon, run `npm run mac:build` and then `npm run mac:run` to open the app in `src-tauri/target/release/bundle/macos/`. To build the Intel version, run `npm run mac:build:intel` and open the app in `src-tauri/target/x86_64-apple-darwin/release/bundle/macos/`. Local builds are not notarized. Use `npm run dev` for a browser preview with limited native features.
 
 ## Switch to English
 
@@ -45,7 +49,7 @@ On Mac, choose **Local Music → Storage → Change folder**. Select a parent fo
 
 Before switching devices, export one or more songs as a `.samusic` file and import it in Local Music on the new device. In Storage, you can opt to include separated vocals. Recently deleted songs are excluded. Keep the unencrypted backup private. Import skips songs already in your library. Generated scores are included in the full data backup. Install optional models separately on the new Mac.
 
-Startup and practice work offline. Choose **Preferences → Software Updates** to check GitHub Releases manually. Once you confirm, ScoreAlong downloads the update, verifies its signature, installs it and restarts.
+Startup and practice work offline. Choose **Preferences → Software Updates** to check GitHub Releases manually. Once you confirm, ScoreAlong downloads the update for the installed app’s architecture, verifies its signature, installs it and restarts. To switch from the Intel build to the Apple silicon build on a compatible Mac, download the Apple silicon DMG and install it manually.
 
 Public releases start at 1.0.0 with a separate application identifier. To transfer an earlier local library, export and restore a full backup. See [migration](../RELEASE.md#首次使用与数据迁移).
 

@@ -12,7 +12,7 @@
 
 ## 乐器单音录音
 
-以下 246 个独立单音采用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。ScoreAlong 将它们转换为单声道 44.1 kHz、16 位 PCM，修剪、调整电平、测量基频，并对持续音制作循环交叉淡化。播放时按目标频率移调。采样目录不含示范曲或用户录音。
+以下 246 个独立单音采用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。ScoreAlong 将它们转换为单声道 44.1 kHz、16 位 PCM，修剪、调整电平、测量基频，并对持续音制作循环交叉淡化。处理后的单音以 FLAC 无损保存，播放时按目标频率移调。单元测试使用 [libflacjs 5.6.0](https://github.com/mmig/libflac.js)（MIT），该测试依赖不随应用分发。采样目录不含示范曲或用户录音。
 
 | 来源和固定版本 | 选用素材 |
 | --- | --- |

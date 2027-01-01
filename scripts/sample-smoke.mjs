@@ -1,4 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+export async function bundledSample(file) {
+  const buffer = await readFile(new URL('../public/samples/' + file, import.meta.url))
+  assert.equal(buffer.toString('ascii', 0, 4), 'fLaC', file)
+  return { buffer, mimeType: 'audio/flac' }
+}
+
 export async function sampleSmoke(page, click) {
   await page.evaluate(() => {
     const original = AudioBufferSourceNode.prototype.start
@@ -55,18 +63,24 @@ export async function sampleSmoke(page, click) {
   await click('重音')
   await page.waitForFunction(() => window.starts.length === 4)
   assert.notEqual(...(await page.evaluate(() => window.starts.slice(2).map((s) => s.rate))))
-  await page.route('**/samples/nylon-69-accent.wav', (route) => route.abort(), { times: 1 })
+  const nylon = '**/samples/nylon-69-accent.flac'
+  await page.route(nylon, (route) => route.abort(), { times: 1 })
   await click('试听并使用尼龙吉他')
   await page.getByText(/采样加载失败/).waitFor()
+  const retry = page.waitForResponse(nylon)
   await click('试听并使用尼龙吉他')
+  const response = await retry
+  assert.equal(response.status(), 200)
+  assert.equal(response.headers()['content-type'], 'audio/flac')
+  assert.equal((await response.body()).toString('ascii', 0, 4), 'fLaC')
   await page.getByText('乐器实录', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
   // A late decode must not start a voice after Escape.
   let unblock
   const gate = new Promise((resolve) => (unblock = resolve))
-  const pending = page.waitForRequest('**/samples/violin-69-accent.wav')
+  const pending = page.waitForRequest('**/samples/violin-69-accent.flac')
   await page.route(
-    '**/samples/violin-69-accent.wav',
+    '**/samples/violin-69-accent.flac',
     async (route) => {
       await gate
       await route.fallback()

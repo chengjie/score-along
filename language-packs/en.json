@@ -3016,7 +3016,7 @@
       "invalidUpdateSignatureGetTheFull": "Invalid update signature. Get the full set of matching files.",
       "couldnTExtractTheUpdate": "Couldn’t extract the update",
       "invalidAppSignatureForTheNew": "Invalid app signature for the new version",
-      "appleSiliconVersionRequired": "Apple Silicon version required",
+      "architectureMismatch": "The update targets a different processor architecture than the installed app.",
       "updating": "Updating",
       "updateChangedCheckAgain": "Update changed. Check again.",
       "aWritableAppFolderIsRequired": "A writable app folder is required",
@@ -4453,7 +4453,7 @@
     "updates": {
       "checking": "Checking for updates…",
       "githubAvailable": "Version {version} is available on GitHub.",
-      "githubManual": "Version {version} is missing the update package or its signature. Visit the release page to download the app manually.",
+      "githubManualForArch": "Version {version} is missing the matching update package or signature. If the release page lists a DMG for {arch}, you can download it manually.",
       "upToDate": "ScoreAlong is up to date.",
       "noRelease": "No stable releases are available on GitHub yet.",
       "downloading": "Downloading update… {percent}%",

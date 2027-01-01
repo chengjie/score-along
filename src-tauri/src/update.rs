@@ -15,6 +15,12 @@ use tauri::ipc::Channel;
 
 const APP: &str = "ScoreAlong.app";
 const BINARY: &str = "Contents/MacOS/score-along";
+// Follow the installed build, including an Intel build running under Rosetta.
+#[cfg(target_arch = "aarch64")]
+const ARCH: &str = "arm64";
+#[cfg(target_arch = "x86_64")]
+const ARCH: &str = "x86_64";
+const ARCH_MISMATCH: &str = "更新包与当前应用的处理器架构不匹配。";
 const PUBLIC: &[u8] = include_bytes!("../update-public.pem");
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const MAX_ARCHIVE: u64 = 512 << 20;
@@ -30,8 +36,15 @@ fn version(s: &str) -> Option<[u32; 3]> {
         .ok()?;
     (format!("{}.{}.{}", nums[0], nums[1], nums[2]) == s).then_some(nums)
 }
-fn archive(v: &str) -> String {
-    format!("ScoreAlong-{v}-arm64.zip")
+fn archive(v: &str, arch: &str) -> String {
+    format!("ScoreAlong-{v}-{arch}.zip")
+}
+fn verify_architecture(actual: &str, expected: &str) -> Result<()> {
+    // Each release archive is for exactly one architecture.
+    if actual != expected {
+        return Err(ARCH_MISMATCH.into());
+    }
+    Ok(())
 }
 fn err(e: io::Error) -> String {
     format!("无法访问更新文件，请检查磁盘空间及目录权限。{e}")
@@ -153,12 +166,11 @@ fn prepare(
         "新版应用签名无效",
     )?;
     let bin = app.join(BINARY);
-    run(
-        Command::new("/usr/bin/lipo")
-            .arg(&bin)
-            .args(["-verify_arch", "arm64"]),
-        "需要 Apple Silicon 版本",
+    let archs = run(
+        Command::new("/usr/bin/lipo").arg("-archs").arg(&bin),
+        ARCH_MISMATCH,
     )?;
+    verify_architecture(&archs, ARCH)?;
     for path in [zip, sig, key] {
         fs::remove_file(path).map_err(err)?;
     }
@@ -267,6 +279,15 @@ pub async fn install_github_update(
 mod tests {
     use super::*;
     #[test]
+    fn update_requires_the_exact_single_architecture() {
+        for arch in ["arm64", "x86_64"] {
+            for actual in ["arm64", "x86_64", "arm64e", "x86_64h", "x86_64 arm64", ""] {
+                assert_eq!(verify_architecture(actual, arch).is_ok(), actual == arch);
+            }
+        }
+    }
+
+    #[test]
     fn versions_are_strict_and_ordered() {
         for bad in ["2", "1.0", "02.1.1", "2.0.0.0", "3.2.a", "/tmp", "3.0.+1"] {
             assert!(version(bad).is_none())
@@ -308,13 +329,13 @@ mod tests {
         assert!(version(&from) < version(CURRENT));
         let old = dir.join("target").join(APP);
         assert!(verify_identity(&old, "invalid.test.unrelated", &from).is_err());
-        let file = dir.join(archive(CURRENT));
+        let file = dir.join(archive(CURRENT, ARCH));
         let saved = fs::read(&file).unwrap();
         fs::write(&file, b"truncated").unwrap();
         // Only the isolated release test supplies fixtures in place of GitHub downloads.
         let fixture = |zip: &Path, sig: &Path| {
             fs::copy(&file, zip).map_err(err)?;
-            fs::copy(dir.join(format!("{}.sig", archive(CURRENT))), sig).map_err(err)?;
+            fs::copy(dir.join(format!("{}.sig", archive(CURRENT, ARCH))), sig).map_err(err)?;
             Ok(())
         };
         assert!(

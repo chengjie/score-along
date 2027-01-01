@@ -9,6 +9,8 @@ ScoreAlong 是一款离线使用的 Mac 曲谱练习工具。打开一首曲子�
 
 [使用指南](docs/guide.md) · [从源码运行](#从源码运行) · [贡献指南](CONTRIBUTING.md) · [发布与迁移](RELEASE.md) · [English](docs/README.en.md)
 
+**[下载 Mac 版](https://chengjie.github.io/score-along/)** · 需要 macOS 13 或更高版本。从 1.0.9 起，Apple Silicon（`arm64`）和 Intel（`x86_64`）分别提供 DMG 安装包。官网会根据芯片推荐版本，也可手动切换。给另一台 Mac 下载时，请按目标机器的[芯片类型](docs/guide.md#下载安装)选择。
+
 ![五线谱与简谱在同一页面对齐，底栏可调节速度、节拍器与循环范围](docs/images/reader.png)
 
 ## 切换语言
@@ -35,25 +37,25 @@ ScoreAlong 是一款离线使用的 Mac 曲谱练习工具。打开一首曲子�
 
 ## 从源码运行
 
-目标平台为 **Apple Silicon Mac，macOS 13 或更高版本**。先安装 Xcode 命令行工具、Node.js 24 或更高版本、npm 和 Rust stable。首次安装依赖和构建需要联网。在仓库根目录运行以下命令。
+先安装 Xcode 命令行工具、Node.js 24 或更高版本、npm 和 Rust stable。首次安装依赖和构建需要联网。在仓库根目录运行以下命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run mac:dev
 ```
 
-生成本地签名的 Mac 应用并打开它。
+`npm run mac:dev` 按本机架构启动。日常打包默认构建 `arm64` 版，在 Apple Silicon Mac 上可用以下命令生成本地签名的应用并打开它。
 
 ```sh
 npm run mac:build
 npm run mac:run
 ```
 
-应用位于 `src-tauri/target/release/bundle/macos/ScoreAlong.app`。本地开发构建没有经过 Apple 公证。仅预览前端可运行 `npm run dev`，打开 [127.0.0.1:1420](http://127.0.0.1:1420/)。原生音频设备、系统备份和 PDF 处理等功能需要 Mac 应用。
+单独构建 Intel（`x86_64`）版用 `npm run mac:build:intel`，详见[开发说明](docs/development.md#本地运行)。本地开发构建没有经过 Apple 公证。仅预览前端可运行 `npm run dev`，打开 [127.0.0.1:1420](http://127.0.0.1:1420/)。原生音频设备、系统备份和 PDF 处理等功能需要 Mac 应用。
 
 ## 版本与数据
 
-- 启动、练习和歌曲分析都可离线完成。点「偏好设置 → [软件更新](docs/guide.md#软件更新) → 检查 GitHub 更新」才会查询新版本。确认后，循谱会下载、验签并安装新版。
+- 启动、练习和歌曲分析都可离线完成。点「偏好设置 → [软件更新](docs/guide.md#软件更新) → 检查 GitHub 更新」才会查询新版本。确认后，循谱会下载与当前应用架构一致的更新包，验签后安装。
 - **1.0.0** 是第一版公开源码。公开版使用独立的应用标识和数据目录。旧内部版用户请先导出完整备份，再按[迁移说明](RELEASE.md#首次使用与数据迁移)恢复。
 - 按 **⌘8** 打开「音乐工具 → [本地音乐](docs/guide.md#本地音乐)」。添加一次即可随时试听和离线分析，重开后从上次的位置继续核对。按 ⌘K 可按歌名、歌手或文件名查找。Mac 版可在「管理存储」中[更改音乐目录](docs/guide.md#更改音乐目录)。换机前请单独导出 `.samusic`，生成的曲谱随完整数据备份迁移。
 - 可直接用轻量分析，或点「安装本地模型」单独安装[本地模型](docs/development.md#可选的歌唱分析模型)。完整增强混音默认显示主旋律，随时可切换到原唱细节。选择原曲跟唱版或标准曲谱版即可生成曲谱。

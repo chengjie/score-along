@@ -18,13 +18,22 @@ if [[ "$zip" == --check-key ]]; then
   exit 0
 fi
 version=$(node -p "require('./package.json').version")
-[[ -f "$zip" && -s "$zip" && "${zip##*/}" == "ScoreAlong-$version-arm64.zip" ]] || {
-  echo "Expected a nonempty ScoreAlong-$version-arm64.zip." >&2
-  exit 1
-}
+case "${zip##*/}" in
+  "ScoreAlong-$version-arm64.zip") SCOREALONG_ARCH=arm64 ;;
+  "ScoreAlong-$version-x86_64.zip") SCOREALONG_ARCH=x86_64 ;;
+  *) echo "Expected ScoreAlong-$version-{arm64,x86_64}.zip." >&2; exit 1 ;;
+esac
+source scripts/mac-target.sh
+[[ -f "$zip" && -s "$zip" ]] || { echo 'Missing update archive' >&2; exit 1; }
 [[ ! -e "$zip.sig" && ! -L "$zip.sig" ]] || { echo 'Signature already exists' >&2; exit 1; }
+# Reject a renamed package before signing. Extract only the two known entries.
+binary=$(mktemp)
+trap 'rm -f "$binary"' EXIT
+unzip -p "$zip" ScoreAlong.app/Contents/MacOS/score-along > "$binary"
+check_mac_arch "$binary"
+test "$(unzip -p "$zip" ScoreAlong.app/Contents/Info.plist | plutil -extract CFBundleShortVersionString raw -)" = "$version"
 sig=$(mktemp "$zip.sig.XXXXXXXX")
-trap 'rm -f "$sig"' EXIT
+trap 'rm -f "$binary" "$sig"' EXIT
 /usr/bin/openssl dgst -sha256 -sign "$key" -out "$sig" "$zip"
 /usr/bin/openssl dgst -sha256 -verify "$public" -signature "$sig" "$zip"
 mv -n "$sig" "$zip.sig"

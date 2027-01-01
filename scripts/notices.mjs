@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 const read = (file) => readFileSync(file, 'utf8')
+// Both packages copy licenses/ from the same directory. Include the union so a
+// concurrent build for the other architecture cannot swap out its notices.
 const output = [
-  'ScoreAlong · Apple Silicon · local dependency inventory',
+  'ScoreAlong · macOS (arm64, x86_64) · local dependency inventory',
   'See SOURCES.md for adapted modules.',
 ]
 const notices = new Map()
@@ -56,6 +58,8 @@ const meta = JSON.parse(
       '1',
       '--filter-platform',
       'aarch64-apple-darwin',
+      '--filter-platform',
+      'x86_64-apple-darwin',
       '--manifest-path',
       'src-tauri/Cargo.toml',
     ],

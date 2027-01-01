@@ -15,8 +15,8 @@ export async function platformSmoke(page, click, shot) {
     window.installs = []
     const releases = [
       { version: null, published: false, manual: false },
-      { version: '2.0.0', published: true, manual: false },
-      { version: '2.0.1', published: true, manual: true },
+      { version: '2.0.0', arch: 'x86_64', published: true, manual: false },
+      { version: '2.0.1', arch: 'arm64', published: true, manual: true },
       { version: null, published: true, manual: false },
     ]
     window.__TAURI_INTERNALS__ = {
@@ -57,7 +57,7 @@ export async function platformSmoke(page, click, shot) {
   assert.equal(await panel.getByRole('checkbox').count(), 0)
   assert.equal(await panel.getByRole('button', { name: /安装/ }).count(), 0)
   await click('检查 GitHub 更新')
-  await panel.getByText(/发现 GitHub 更新 2\.0\.0/).waitFor()
+  await panel.getByText(/发现 GitHub 更新 2\.0\.0.*x86_64/).waitFor()
   await click('下载并安装 2.0.0')
   for (const [width, height] of [
     [940, 660],
@@ -80,6 +80,7 @@ export async function platformSmoke(page, click, shot) {
   assert.deepEqual(await installs(), ['2.0.0'])
   await click('检查 GitHub 更新')
   await panel.getByText(/发现新版 2\.0\.1，缺少配套的更新包或签名/).waitFor()
+  assert.match(await panel.getByRole('status').textContent(), /arm64/)
   await page.locator('aside').getByText('有更新').waitFor()
   assert.equal(await panel.getByRole('button', { name: /安装/ }).count(), 0)
   await click('查看发布页')

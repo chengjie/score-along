@@ -8,7 +8,7 @@ export async function serveBuild() {
   const server = createServer(async (req, res) => {
     const path = req.url === '/' ? '/index.html' : req.url
     if (
-      !/^\/(index\.html|mark\.svg|reed-input\.js|assets\/[\w-]+\.(?:js|css)|samples\/[\w-]+\.wav)$/.test(
+      !/^\/(index\.html|mark\.svg|reed-input\.js|assets\/[\w-]+\.(?:js|css)|samples\/[\w-]+\.flac)$/.test(
         path,
       )
     ) {
@@ -23,7 +23,7 @@ export async function serveBuild() {
         svg: 'image/svg+xml',
         css: 'text/css',
         js: 'application/javascript',
-        wav: 'audio/wav',
+        flac: 'audio/flac',
       }[path.split('.').at(-1)],
     )
     try {

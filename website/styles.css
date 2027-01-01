@@ -448,11 +448,14 @@ h1 > span:last-child {
   gap: 9px;
   font-size: 14px;
   color: var(--body);
-  margin-top: 20px;
+  margin-top: 8px;
+  min-height: 44px;
   line-height: 1.4;
+  text-wrap: balance;
 }
-.compat {
-  white-space: nowrap;
+.compat:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .compat svg {
   width: 18px;
@@ -898,8 +901,21 @@ summary:after {
   padding-right: 10%;
 }
 
-.get-app .btn {
-  margin-top: 12px;
+.installers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.installers .btn {
+  border: 1px solid var(--line);
+  padding-inline: clamp(12px, 2vw, 22px);
+}
+.installers .btn:not(.btn--primary):hover {
+  border-color: var(--active);
+}
+.get-app .link {
+  margin-top: 6px;
+  font-size: 15px;
 }
 .install ol {
   margin-top: 16px;
@@ -980,15 +996,8 @@ summary:after {
     transition: none !important;
   }
 }
-@media (max-width: 1160px) {
-  :root {
-    --gut: 4.5vw;
-    --head: 68px;
-  }
-  .hero-text,
-  .tour {
-    gap: 24px;
-  }
+/* The architecture-specific download label needs a little more room in English. */
+@media (max-width: 1260px) {
   .nav__links {
     gap: 14px;
     font-size: 14px;
@@ -998,6 +1007,16 @@ summary:after {
   }
   .nav-get {
     margin-left: 4px;
+  }
+}
+@media (max-width: 1160px) {
+  :root {
+    --gut: 4.5vw;
+    --head: 68px;
+  }
+  .hero-text,
+  .tour {
+    gap: 24px;
   }
   .hero__lead {
     font-size: 16px;
@@ -1023,7 +1042,7 @@ summary:after {
     font-size: 20px;
   }
 }
-@media (max-width: 980px) {
+@media (max-width: 1050px) {
   .nav__toggle {
     display: flex;
   }

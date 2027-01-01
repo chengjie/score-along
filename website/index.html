@@ -63,13 +63,7 @@
           <a href="#instruments" data-en="Instruments">乐器与人声</a>
           <a href="#ear-training" data-en="Ear training">练耳</a>
           <a href="#faq" data-en="FAQ">常见问题</a>
-          <a
-            data-dmg
-            href="https://github.com/chengjie/score-along/releases"
-            class="menu-get"
-            data-en="Get the app"
-            >获取循谱</a
-          >
+          <a class="menu-get" href="#get" data-en="Get the app">获取循谱</a>
         </nav>
         <div class="nav__actions">
           <button id="language" class="icon-btn" aria-label="Switch to English" title="English">
@@ -78,7 +72,7 @@
           <button id="theme" class="icon-btn" aria-label="切换到浅色" aria-pressed="false">
             <svg aria-hidden="true"><use href="#sun" /></svg>
           </button>
-          <a class="btn nav-get" data-dmg href="https://github.com/chengjie/score-along/releases"
+          <a class="btn nav-get" href="#get"
             ><span data-en="Get the app">获取循谱</span
             ><svg aria-hidden="true"><use href="#down" /></svg
           ></a>
@@ -143,9 +137,9 @@
                   </a>
                 </div>
               </div>
-              <p class="compat" data-en="macOS 13+ · Apple Silicon · Open source">
-                <svg aria-hidden="true"><use href="#laptop" /></svg>macOS 13+ · Apple Silicon · 免费开源
-              </p>
+              <a class="compat" href="#get" data-en="macOS 13+ · Choose Apple silicon or Intel"
+                ><svg aria-hidden="true"><use href="#laptop" /></svg>macOS 13+ · 选择 Apple 芯片版或 Intel 版</a
+              >
             </div>
             <div class="showcase hero__window" data-visual data-enter-media>
               <div class="app-frame">
@@ -581,19 +575,29 @@
           <div>
             <h2 data-en="ScoreAlong for Mac" data-moment="liquid-type">下载 Mac 版循谱</h2>
             <p
-              data-en="Free and open source. Requires Apple silicon and macOS 13 or later. The app is in Simplified Chinese."
+              data-en="Free and open source for macOS 13+. Intel support starts with 1.0.9. Check your chip in the Apple menu under About This Mac."
             >
-              免费开源。适用于搭载 Apple 芯片、运行 macOS 13 或更高版本的 Mac。
+              免费开源，适用于 macOS 13 及以上版本。Intel 版从 1.0.9 起提供。在苹果菜单中选择「关于本机」，查看芯片或处理器。
             </p>
+            <p class="notice" role="status">Apple 芯片请选择 arm64，Intel 请选择 x86_64。</p>
+            <div class="installers" hidden>
+              <a class="btn" data-chip="arm64" hidden>
+                <svg aria-hidden="true"><use href="#download" /></svg>
+                <span data-en="Apple silicon">Apple 芯片</span>
+              </a>
+              <a class="btn" data-chip="x86_64" hidden>
+                <svg aria-hidden="true"><use href="#download" /></svg>
+                <span>Intel</span>
+              </a>
+            </div>
             <a
-              data-dmg
+              id="releases"
               href="https://github.com/chengjie/score-along/releases"
-              class="btn btn--primary"
+              class="link"
+              data-en="View GitHub Releases"
             >
-              <svg aria-hidden="true"><use href="#download" /></svg>
-              <span data-en="View GitHub Releases">前往 GitHub Releases</span>
+              查看 GitHub Releases<svg aria-hidden="true"><use href="#external" /></svg>
             </a>
-            <p class="notice" role="status"></p>
           </div>
           <div class="install">
             <h3 data-en="How to install">安装循谱</h3>

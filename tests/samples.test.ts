@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readSample } from './readSample'
 import { expect, test } from 'vitest'
 import { PitchDetector } from 'pitchy'
 import { harp, holes, pitchError, reference } from '../src/music'
@@ -7,13 +7,10 @@ import { type Tone } from '../src/tones'
 import { readLevel, matchSample } from '../src/samples'
 const detector = PitchDetector.forFloat32Array(8192)
 const cache = new Map<string, Float32Array>()
-const read = (file: string) => {
-  if (cache.has(file)) return cache.get(file)!
-  const buf = readFileSync('public/samples/' + file)
-  const data = Float32Array.from(
-    new Int16Array(buf.buffer, buf.byteOffset + 44, (buf.length - 44) / 2),
-    (x) => x / 32768,
-  )
+function read(file: string) {
+  const cached = cache.get(file)
+  if (cached) return cached
+  const data = readSample(file)
   cache.set(file, data)
   return data
 }
@@ -64,7 +61,7 @@ test('all isolated roots have audio, bounded gain and valid loop boundaries', ()
       expect(Math.abs(data[item.loop - 1] - data.at(-1)!)).toBeLessThan(0.001)
     } else expect(data.at(-1)).toBe(0)
   }
-}, 15000)
+}, 30000)
 test('pure/outside range use synthesis, dynamics prefer recordings', () => {
   expect(matchSample('pure', 440, 'normal')).toBeUndefined()
   expect(matchSample('flute', 65, 'normal')).toBeUndefined()

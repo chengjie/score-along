@@ -20,7 +20,7 @@ assert.equal(paths.size, sources.length)
 for (const s of sources) {
   assert.match(s.sha, /^[a-f0-9]{40}$/)
   assert.match(s.ref, /^[a-f0-9]{40}$/)
-  assert(paths.has('public/samples/' + [s.instrument, s.midi, s.layer].join('-') + '.wav'))
+  assert(paths.has('public/samples/' + [s.instrument, s.midi, s.layer].join('-') + '.flac'))
 }
 assert.deepEqual(new Set(files.filter((f) => f.startsWith('public/samples/'))), paths)
 assert.equal(createPublicKey(read('src-tauri/update-public.pem')).asymmetricKeyType, 'rsa')
@@ -45,7 +45,7 @@ const siteVideos = new Map([
   ],
 ])
 const forbidden = [
-  /(?:^|\/)(?:\.release-keys|\.ssh|\.aws|node_modules|test-results|dist|target|\.npmrc|\.env(?:\..*)?)(?:\/|$)/i,
+  /(?:^|\/)(?:\.release-keys|\.release-symbols|[^/]+\.dSYM|\.ssh|\.aws|node_modules|test-results|dist|target|\.npmrc|\.env(?:\..*)?)(?:\/|$)/i,
   /\.(?:key|p12|p8|pfx|pem|mobileprovision|onnx|db|sqlite3?|msvault|app|dmg|zip|sig|aiff|wav|mp3|flac|m4a|ogg|mid|midi|musicxml|mxl|heic)(?:\.|$)/i,
   /^src-tauri\/models\//,
 ]
@@ -54,7 +54,10 @@ for (const file of files) {
   assert(stat.isFile() && stat.size < 10 * 1024 * 1024, 'Check file type and size: ' + file)
   if (paths.has(file)) {
     const data = readFileSync(file)
-    assert(data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WAVE', file)
+    assert.equal(data.toString('latin1', 0, 4), 'fLaC', file)
+    // The first metadata block must be a 34-byte STREAMINFO block.
+    assert.equal(data[4] & 0x7f, 0, file)
+    assert.equal(data.readUIntBE(5, 3), 34, file)
     continue
   }
   if (!['src-tauri/models/README.md', 'src-tauri/update-public.pem', '.env.example'].includes(file))

@@ -93,7 +93,7 @@ document.addEventListener('keydown', (e) => {
     toggle.focus()
   }
 })
-const navLinks = all('#menu a[href^="#"]')
+const navLinks = all('#menu a[href^="#"]:not(.menu-get)')
 const footer = $('#get')
 function markSection() {
   const line = innerHeight * 0.38
@@ -283,50 +283,103 @@ async function loadRepoCounts() {
   }
 }
 
-const downloads = all('[data-dmg]')
-const releasesUrl = downloads[0].href
-let installer
-function renderInstaller() {
-  const notice = $('.get-app .notice')
-  if (installer) {
-    for (const link of downloads) {
-      link.href = installer.browser_download_url
-      const label = $('span', link) || link
-      label.textContent = words('下载 DMG', 'Download DMG')
-    }
-    notice.textContent = installer.name
-  } else if (installer === null) {
-    notice.textContent = words(
-      '暂未发布适用于 Apple 芯片的 DMG。',
-      'No Apple silicon DMG is available yet.',
-    )
+const downloads = all('[data-chip]')
+const releasesUrl = $('#releases').href
+const notice = $('.get-app .notice')
+const manualHint = notice.textContent
+let recommendedChip
+let latest
+
+// Safari can report “Intel Mac” on Apple silicon. Only trust explicit macOS architecture hints.
+async function detectChip() {
+  const hints = navigator.userAgentData
+  if (hints?.platform !== 'macOS' || hints.mobile || navigator.maxTouchPoints > 1) return
+  try {
+    const { architecture, bitness } = await hints.getHighEntropyValues(['architecture', 'bitness'])
+    if (bitness !== '64') return
+    if (architecture === 'arm') recommendedChip = 'arm64'
+    if (architecture === 'x86') recommendedChip = 'x86_64'
+  } catch {
+    // Some browsers decline high-entropy hints. The manual choices still work.
+    return
   }
+  renderInstaller()
 }
 
-function macInstaller(assets) {
-  const images = assets.filter(
-    (file) =>
-      file.state === 'uploaded' &&
-      /\.dmg$/i.test(file.name) &&
-      file.browser_download_url.startsWith(releasesUrl + '/download/') &&
-      /\.dmg$/i.test(file.browser_download_url),
+function macInstallers(release) {
+  const tag = release?.tag_name
+  if (
+    release?.draft !== false ||
+    release.prerelease !== false ||
+    typeof tag !== 'string' ||
+    !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) ||
+    !Array.isArray(release.assets)
   )
-  return (
-    images.find((file) => /arm64|aarch64/i.test(file.name)) ||
-    images.find((file) => /universal/i.test(file.name)) ||
-    images.find((file) => !/intel|x86|x64|amd64/i.test(file.name))
-  )
+    return null
+  const files = {}
+  for (const chip of ['arm64', 'x86_64']) {
+    if (chip === 'x86_64' && /^v(?:0\.|1\.0\.[0-8]$)/.test(tag)) continue
+    const name = 'ScoreAlong-' + tag.slice(1) + '-' + chip + '.dmg'
+    const asset = release.assets.find(
+      (file) =>
+        file?.state === 'uploaded' &&
+        file.name === name &&
+        Number.isSafeInteger(file.size) &&
+        file.size > 0 &&
+        file.browser_download_url === releasesUrl + '/download/' + tag + '/' + name,
+    )
+    if (asset) files[chip] = asset.browser_download_url
+  }
+  return { tag, files }
+}
+
+function renderInstaller() {
+  if (!latest) {
+    const failure =
+      latest === null ? words('未能获取最新版本。', 'Could not check the latest release. ') : ''
+    notice.textContent =
+      failure + words(manualHint, 'Choose arm64 for Apple silicon or x86_64 for Intel.')
+    return
+  }
+  const { tag, files } = latest
+  const recommended = files[recommendedChip]
+  const names = { arm64: words('Apple 芯片', 'Apple silicon'), x86_64: 'Intel' }
+  for (const link of downloads) {
+    const { chip } = link.dataset
+    link.hidden = !files[chip]
+    if (link.hidden) continue
+    link.href = files[chip]
+    link.title = link.href.split('/').pop()
+    link.classList.toggle('btn--primary', chip === recommendedChip)
+    link.setAttribute('aria-label', words('下载 ', 'Download ') + names[chip] + ' DMG ' + tag)
+  }
+  $('.installers').hidden = !files.arm64 && !files.x86_64
+  let message = ''
+  if (recommended) {
+    const chip = names[recommendedChip]
+    message = words('推荐下载 ' + chip + '版。', chip + ' recommended for this Mac.')
+    for (const link of all('.nav-get, .menu-get')) {
+      link.href = recommended
+      const label = $('span', link) || link
+      label.textContent = words('下载 ' + chip + '版', chip + ' DMG')
+    }
+  } else if (files.arm64 && files.x86_64) {
+    message = words('请选择 Mac 的芯片类型。', 'Choose your Mac chip.')
+  }
+  if (!files.arm64 && !files.x86_64) {
+    message = words('暂无 DMG 安装包。', 'No DMG is available for this release.')
+  } else if (!files.arm64 || !files.x86_64) {
+    const missing = files.arm64 ? 'Intel' : names.arm64
+    message += words(
+      '此版本暂未提供 ' + missing + '版。',
+      ' No ' + missing + ' DMG is available for this release.',
+    )
+  }
+  notice.textContent = tag + ' · ' + message.trim()
 }
 
 async function loadInstaller() {
-  const releases = await github('/releases?per_page=20')
-  if (!Array.isArray(releases)) return
-  for (const release of releases) {
-    if (release.draft || release.prerelease) continue
-    installer = macInstaller(release.assets)
-    if (installer) break
-  }
-  installer ??= null
+  latest = macInstallers(await github('/releases/latest'))
   renderInstaller()
 }
 
@@ -476,6 +529,7 @@ function paintStaff() {
 }
 if (preference('theme') === 'light') html.dataset.theme = 'light'
 setLanguage(preference('lang') === 'en')
+detectChip()
 loadInstaller()
 loadRepoCounts()
 updateTime()

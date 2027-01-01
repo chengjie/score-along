@@ -4,12 +4,21 @@
 
 ## 本地运行
 
-推荐在 Apple Silicon Mac 上使用稳定版 Rust、Xcode 命令行工具和 Node.js 24。前端采用 Vue 3、TypeScript 和 Vite，桌面层采用 Tauri 2。运行时无需在线账户。首次构建会下载 npm、Cargo 依赖和 ONNX Runtime，预留足够磁盘空间。无需检出其他参考仓库。
+从 1.0.9 起，循谱支持运行 macOS 13 或更高版本的 Apple Silicon 和 Intel Mac。请安装稳定版 Rust、Xcode 命令行工具、Node.js 24 或更高版本和 npm。前端采用 Vue 3、TypeScript 和 Vite，桌面层采用 Tauri 2。运行时无需在线账户。首次构建会下载 npm、Cargo 依赖和 ONNX Runtime，预留足够磁盘空间。无需检出其他参考仓库。
 
 ```sh
 npm ci --ignore-scripts
 npm run mac:dev
 ```
+
+`npm run mac:dev` 按本机架构启动，适合边改边调试。日常打包命令 `npm run mac:build` 默认以 `arm64` 为目标，即使在 Intel Mac 上也一样。两种架构的开发包均保留本地符号。
+
+| 构建目标 | 命令 | 应用路径 |
+| --- | --- | --- |
+| Apple Silicon | `npm run mac:build` | Apple Silicon 主机上为 `src-tauri/target/release/bundle/macos/ScoreAlong.app`，可用 `npm run mac:run` 打开。Intel 主机交叉构建时位于 `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/ScoreAlong.app` |
+| Intel | `npm run mac:build:intel` | `src-tauri/target/x86_64-apple-darwin/release/bundle/macos/ScoreAlong.app`，可用 `SCOREALONG_ARCH=x86_64 npm run mac:run` 打开 |
+
+交叉构建前请安装对应的 Rust 目标。在 Apple Silicon 上构建 Intel 版可用 `rustup target add x86_64-apple-darwin`，反向构建用 `rustup target add aarch64-apple-darwin`。启动验证需要能够运行目标架构的 Mac。在 Apple Silicon 上运行 Intel 应用需要 Rosetta。
 
 前端预览命令为 `npm run dev`，使用本机 1420 端口。开发和正式构建使用同一应用标识。如果已有重要资料，测试前请做[完整备份](guide.md#备份和迁移)，并单独导出本地音乐。自动化界面测试使用独立浏览器环境和模拟设备。不要把日常曲库当作测试夹具。
 
@@ -90,9 +99,16 @@ npm run mac:dev
 | `SCOREALONG_SLICE=compositionReturn node scripts/smoke.mjs` | 从练习第 5–6 小节复制并试练，核对返回后的临时选段、原速度、循环、书签、收藏和评分，检查未申请麦克风 |
 | `node scripts/score-reading-benchmark.mjs` | 在最近一次前端构建上，用 5000 个休止符测量首屏挂载行数、连续翻 8 页的行尺寸读取次数与逐音移动耗时 |
 | `node scripts/worklet-smoke.mjs` | 用模拟音频单独验证 AudioWorklet 路径 |
-| `npm run mac:build` | 构建不含模型的 Mac 应用并生成第三方声明 |
-| `bash scripts/verify-mac.sh` | 检查版本、代码签名、内置许可和原生 WebView 启动 |
+| `npm run mac:build` | 默认构建不含模型的 arm64 应用并生成第三方声明 |
+| `bash scripts/verify-mac.sh` | 验证 arm64 应用的版本、代码签名、内置许可和原生 WebView 启动 |
+| `npm run mac:build:intel` | 单独构建 x86_64 应用 |
+| `SCOREALONG_ARCH=x86_64 bash scripts/verify-mac.sh` | 对 Intel 应用执行同样的验证 |
 | `bash scripts/release.sh --check` | 在本地核对发布信息和签名配置，不上传 |
+| `bash scripts/release.sh --verify-packaging` | 不使用更新私钥，验证两种架构的 dSYM 归档、发布副本符号清理、重新签名、启动与 LZMA 镜像生成 |
+| `npm run mac:release` | 运行 `bash scripts/release.sh --github`，一次构建并验证两套 GitHub 发布文件，不上传 |
+| `node scripts/website-smoke.mjs` | 用模拟的 GitHub 发布信息检查官网双架构推荐、手动选择和缺件提示 |
+
+**正式发布。** 每个版本的 dSYM 按架构和 UUID [在本机归档](../RELEASE.md#符号和镜像)，仅清理发布副本的本地符号。DMG 由 UDZO 临时镜像转为 ULMO（LZMA）。按[发布说明](../RELEASE.md#发布到-github-releases)准备同一版本的 arm64 和 x86_64 安装包。每个架构各含 DMG、更新 ZIP 和对应的 ZIP 签名。分别验签、模拟升级后，把六个附件放在同一个 GitHub Release。私钥只在本地使用。发布后核对官网推荐和手动切换的 DMG，并验证应用内更新始终使用与当前应用架构匹配的 ZIP 和签名。
 
 首次跑浏览器测试需要 `npx playwright install chromium`，也可将 `CHROME_PATH` 指向兼容的 Chromium。音频和 MIDI 测试使用模拟输入，实际麦克风、乐器和设备延迟需要另行验证。
 
@@ -110,7 +126,7 @@ npm run mac:dev
 - `capture` 会检查实际使用的 AudioWorklet，在录音处理器连接后才开始送入测试音，覆盖延迟授权、底噪校准、短录音和取消。断言失败时先查看采集状态与电平。
 - `sample` 和 `node scripts/worklet-smoke.mjs` 另用浏览器振荡器验证音频流传输。后者还禁止回退到 ScriptProcessor，以便发现 AudioWorklet 路径异常。
 
-[持续集成](../.github/workflows/check.yml)在 [macOS 运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)上使用 [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) 和 [setup-node](https://github.com/actions/setup-node/releases/tag/v7.2.0)。只读检出，按锁文件构建、测试和检查本地应用，不上传应用或发布版本。
+[持续集成](../.github/workflows/check.yml)在 [macOS 运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)上使用 [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) 和 [setup-node](https://github.com/actions/setup-node/releases/tag/v7.2.0)。`verify` 依次构建并预检 arm64 和 x86_64 应用，`browser` 检查官网下载入口及应用界面。CI 只读检出，无需更新私钥，不上传应用或发布版本。
 
 ## 本地音乐
 
@@ -146,7 +162,7 @@ src-tauri/target/release/bundle/macos/ScoreAlong.app/Contents/MacOS/score-along 
 bash scripts/verify-mac.sh --voice
 ```
 
-已有完整目录时跳过第一条。准备脚本只从本地归档提取文件，不执行来源应用。模型目录需包含 `UVR_MDXNET_KARA_2.onnx`、`crepe-full-b32.onnx`、`crepe-tiny.onnx` 和 `game/` 下的五个文件。请在仓库外保留源目录，详见[模型说明](../licenses/VoiceModels.txt)。
+以上示例在 Apple Silicon 上运行。在 Intel Mac 上请改用 `npm run mac:build:intel`、[Intel 应用路径](#本地运行)和 `SCOREALONG_ARCH=x86_64 bash scripts/verify-mac.sh --voice`。已有完整目录时跳过第一条。准备脚本只从本地归档提取文件，不执行来源应用。模型目录需包含 `UVR_MDXNET_KARA_2.onnx`、`crepe-full-b32.onnx`、`crepe-tiny.onnx` 和 `game/` 下的五个文件。请在仓库外保留源目录，详见[模型说明](../licenses/VoiceModels.txt)。
 
 命令行安装和「本地音乐 → 安装本地模型」共用离线安装器。安装器校验全部八个文件的长度及 SHA-256，再将临时副本原子切换到 `~/Library/Application Support/org.scorealong.desktop/voice-models/<清单摘要>/`。不完整或无效的导入不影响已有模型。界面安装立即生效，命令行安装后需重新打开正在运行的应用。模型独立于曲库、备份和应用包，相同清单可直接复用。
 
@@ -174,6 +190,6 @@ bash scripts/verify-mac.sh --voice
 
 ## 维护音色和第三方声明
 
-普通构建直接使用 [public/samples](../public/samples)。仅在维护采样时才需要 FFmpeg 和 `node scripts/prepare-samples.mjs`。脚本按[原始录音清单](../scripts/sample-sources.json)下载指定版本的 CC0 单音，核对 Git 对象哈希，并写出 WAV、基频、循环点和预览波形。修改资源后请检查实际差异，并同步[来源说明](../licenses/SOURCES.md)。
+普通构建直接使用 [public/samples](../public/samples)。仅在维护采样时才需要 FFmpeg 和 `node scripts/prepare-samples.mjs`。脚本按[原始录音清单](../scripts/sample-sources.json)下载指定版本的 CC0 单音，核对 Git 对象哈希，并将单声道 44.1 kHz、16 位 PCM 用 FFmpeg 的 FLAC 压缩级别 12 无损编码，同时写出基频、循环点和预览波形。应用用 Web Audio 解码。单元测试使用独立解码器检查全部采样，不要求安装 FFmpeg。修改资源后请检查实际差异，并同步[来源说明](../licenses/SOURCES.md)。
 
 打包时 [notices.mjs](../scripts/notices.mjs) 根据安装的前端依赖和 Cargo 锁文件生成 `licenses/ThirdParty.txt`。缺少顶层许可文件的组件按[固定来源](../licenses/native/README.md)匹配。升级依赖后请重新核查。自动检查不能代替对素材和第三方条款的人工审核。

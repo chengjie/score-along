@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 // Single stationary A4 calibration signal plus opposite-polarity noise in
 // the two channels. No recording, song, microphone, or external URL.
-function calibration(seconds, silent = false) {
+export function calibration(seconds, silent = false) {
   const rate = 22050,
     frames = rate * seconds
   const wav = Buffer.alloc(44 + 4 * frames)

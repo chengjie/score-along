@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { bundledSample } from './sample-smoke.mjs'
+import { calibration } from './vocal-import-smoke.mjs'
+
 export async function toolsSmoke(page, click, shot) {
   const sizes = async (name) => {
     for (const [width, height] of [
@@ -14,7 +17,6 @@ export async function toolsSmoke(page, click, shot) {
 
   const field = (name) => page.getByLabel(name, { exact: true })
   const savedBooks = page.locator('.score-list li.local .book')
-  const wav = await readFile(new URL('../public/samples/harmonica-60-normal.wav', import.meta.url))
   const search = async (term) => {
     await page.keyboard.press('Meta+k')
     await field('全局搜索').fill(term)
@@ -99,7 +101,7 @@ export async function toolsSmoke(page, click, shot) {
     await page.getByLabel('选择伴奏音频').setInputFiles({
       name: 'guide.wav',
       mimeType: 'audio/wav',
-      buffer: wav,
+      buffer: calibration(3),
     })
     // Stretch the short calibration sample to leave time for live controls.
     await field('原速').fill('120')
@@ -307,10 +309,9 @@ export async function toolsSmoke(page, click, shot) {
     await page.getByText(/曲谱已保存/).waitFor()
     await click('练习工具')
     await click('录音回放')
-    for (const name of ['one.wav', 'two.wav']) {
-      await page
-        .locator('.recorder input[type=file]')
-        .setInputFiles({ name, buffer: wav, mimeType: 'audio/wav' })
+    const middleC = await bundledSample('harmonica-60-normal.flac')
+    for (const name of ['one.flac', 'two.flac']) {
+      await page.locator('.recorder input[type=file]').setInputFiles({ name, ...middleC })
       await page.waitForFunction(
         (name) => document.querySelector('[aria-label="录音名"]')?.value === name,
         name,
@@ -337,8 +338,8 @@ export async function toolsSmoke(page, click, shot) {
     await page.getByText(/本次与对比录音相差/).waitFor()
     assert.equal(await comments.count(), 2)
     const labels = await page.locator('.review-body > b').allTextContents()
-    assert.match(labels[0], /^当前录音 · two.wav/)
-    assert.match(labels[1], /^对比录音 · one.wav/)
+    assert.match(labels[0], /^当前录音 · two\.flac/)
+    assert.match(labels[1], /^对比录音 · one\.flac/)
     await page.locator('.take-review .listen').click()
     await click('暂停回听')
     await click('全段')
@@ -349,7 +350,7 @@ export async function toolsSmoke(page, click, shot) {
     const text = await readFile(await download.path(), 'utf8')
     assert.equal(text.match(/演奏点评 · /g)?.length, 2)
     assert.equal(text.match(/从第 7 小节开始/g)?.length, 2)
-    assert.match(text, /当前录音 · two.wav[\s\S]+对比录音 · one.wav/)
+    assert.match(text, /当前录音 · two\.flac[\s\S]+对比录音 · one\.flac/)
     await page.locator('.take-review').evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await sizes('multitrack')
     await field('录音同步速度').fill('100')
@@ -410,15 +411,14 @@ export async function toolsSmoke(page, click, shot) {
 
   async function reedRoundRobin() {
     // An ordinary written middle C should trigger custom samples for hole 5.
-    const middle = await readFile(new URL('../public/samples/harmonica-72-normal.wav', import.meta.url))
+    const middle = await bundledSample('harmonica-72-normal.flac')
     await click('偏好设置')
     await click('音色采集')
     await page.getByText('批量补录 · 逐孔音频').click()
     await page.getByLabel('批量选择口琴录音').setInputFiles(
-      ['05-吹-松-自然-1.wav', '05-blow-out-normal-2.wav', 'bad.wav'].map((name) => ({
+      ['05-吹-松-自然-1.flac', '05-blow-out-normal-2.flac', 'bad.flac'].map((name) => ({
         name,
-        buffer: middle,
-        mimeType: 'audio/wav',
+        ...middle,
       })),
     )
     await page.getByText(/可导入 2 条/).waitFor()
