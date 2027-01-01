@@ -3,7 +3,12 @@ import { nativeMessage } from './i18n/native'
 import { computed, ref, shallowRef } from 'vue'
 import { Channel, invoke } from '@tauri-apps/api/core'
 
-type GitHubRelease = { version: string | null; published: boolean; manual: boolean }
+type GitHubRelease = {
+  version: string | null
+  arch: 'arm64' | 'x86_64'
+  published: boolean
+  manual: boolean
+}
 export const feed = ref<GitHubRelease>()
 // Resolve the last manual check at display time so switching languages needs no IPC.
 const status = shallowRef<() => string>(() => '')
@@ -21,9 +26,9 @@ export async function checkUpdates() {
     feed.value = release
     status.value = () => {
       if (!release.version) return tr(release.published ? 'updates.upToDate' : 'updates.noRelease')
-      return tr(release.manual ? 'updates.githubManual' : 'updates.githubAvailable', {
-        version: release.version,
-      })
+      if (release.manual)
+        return tr('updates.githubManualForArch', { version: release.version, arch: release.arch })
+      return tr('updates.githubAvailable', { version: release.version }) + ' · ' + release.arch
     }
   } catch (e) {
     status.value = () => nativeMessage(e, tr('update.githubNetwork'))

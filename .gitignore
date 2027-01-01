@@ -10,6 +10,8 @@ playwright-report/
 *.tsbuildinfo
 *.log
 *.app/
+*.dSYM/
+/.release-symbols/
 *.dmg
 *.zip
 *.sig
@@ -43,11 +45,11 @@ playwright-report/
 *.midi
 *.lrc
 *.wav
-!/public/samples/*.wav
 *.aiff
 *.mp3
 *.m4a
 *.flac
+!/public/samples/*.flac
 *.ogg
 *.heic
 MusicStudio-*.json

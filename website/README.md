@@ -19,7 +19,13 @@ node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort --outDi
 - [公开文件检查](../scripts/check-public.mjs)按文件名和 SHA-256 校验这两段视频。审阅更换后的素材，再用 `shasum -a 256 website/assets/*.mp4` 核对并更新对应的校验值。
 - 站点默认显示中文深色版，浏览器仅保存语言和配色选择。
 - 首屏的 Star 和 Fork 分别打开 GitHub 仓库和创建 Fork 的页面。页面加载时从 GitHub 公开 API 读取数量，获取失败时只显示链接。点击链接不会自动为仓库加星或创建副本。
-- 导航和页尾的下载按钮默认指向 [GitHub Releases](https://github.com/chengjie/score-along/releases)。页面加载时查询最近 20 条公开发布记录，从正式版中查找已上传的 DMG，优先 Apple 芯片版本，其次为通用版。找到后直接使用 GitHub 返回的下载地址。没有合适的附件、请求失败或禁用脚本时保留发布列表链接。
+
+## Mac 安装包
+
+- 页首的芯片选择链接始终跳到页尾。macOS 浏览器明确提供 64 位 ARM 或 x86 架构提示时，导航可直接下载对应的安装包，页尾同时标出推荐版本。Safari 的 `Intel Mac` 和 `MacIntel` 字样无法区分两种芯片。浏览器未提供可靠提示时，请在页尾手选。
+- 页面只查询 [最新正式版](https://api.github.com/repos/chengjie/score-along/releases/latest)。按标签 `vX.Y.Z` 校验已上传的附件名和下载地址。Apple 芯片对应 `ScoreAlong-X.Y.Z-arm64.dmg`，Intel 从 1.0.9 起对应 `ScoreAlong-X.Y.Z-x86_64.dmg`。缺少某个架构时只显示实际可用的 DMG，不自动切换架构或回退旧版。
+- [GitHub Releases](https://github.com/chengjie/score-along/releases) 入口始终保留，无法查询或禁用脚本时可在那里手选安装包。
+- 安装项目依赖和 Playwright Chromium 后，在仓库根目录运行 `node scripts/website-smoke.mjs`。脚本使用模拟浏览器提示和 GitHub 响应，核对中英文导航、桌面和移动布局、版本切换、附件缺失与断网回退。不会下载真实安装包。
 
 ## 发布
 

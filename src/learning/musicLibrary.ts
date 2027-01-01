@@ -2,7 +2,16 @@ import { ref, shallowRef } from 'vue'
 import { tr } from '../i18n'
 import { analyzeSong, decodeMusic, digest, probeDuration, engineFor, signatureFor } from './musicAudio'
 import { songInfo } from './musicMetadata'
-import { musicFree, musicList, musicPurge, musicRead, musicWrite, musicInsert } from './musicStore'
+import {
+  musicFree,
+  musicList,
+  musicPurge,
+  musicRead,
+  musicWrite,
+  musicInsert,
+  saveFlac,
+} from './musicStore'
+import { readStemFile, type StemPart } from './musicStems'
 import {
   bytesOf,
   clone,
@@ -38,7 +47,11 @@ export function loadMusic() {
       .then((rows) => {
         for (const song of rows) {
           validateIndex(song)
-          if (song.job?.state === 'running') song.job.state = 'interrupted'
+          // Preserve jobs from other builds for explicit cancellation. They
+          // must never be retried as analyses or leave the queue on hold.
+          const job = song.job
+          if (job && (job.state === 'running' || (job.separation && job.state === 'queued')))
+            job.state = 'interrupted'
         }
         musicIndex.value = rows
         if (rows.some((s) => s.job?.state === 'queued')) queuePaused.value = true
@@ -128,9 +141,15 @@ export async function readSession(song: Song, v: Version) {
   const raw = await musicRead(song.id, v.id + '.json')
   return readResult(raw, v)
 }
-export async function readVoice(song: Song, v: Version) {
+export async function readVoice(
+  song: Song,
+  v: Version,
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
+) {
   if (!v.leadBytes) return
-  const bytes = await musicRead(song.id, v.id + '.pcm')
+  const bytes = await musicRead(song.id, v.id + '.pcm', onProgress, signal)
+  signal?.throwIfAborted()
   validate(bytes.byteLength === v.leadBytes && bytes.byteLength % 4 === 0)
   const lead = new AudioBuffer({
     numberOfChannels: 1,
@@ -192,11 +211,22 @@ export function purgeSong(id: string) {
   })
 }
 
+export async function exportStem(song: Song, part: StemPart) {
+  const data = await readStemFile(song, part)
+  const labels = {
+    vocals: song.stems?.engine === 'trio' ? 'musicEditor.lead' : 'musicEditor.voice',
+    instrumental: 'musicEditor.backing',
+    harmony: 'musicEditor.harmony',
+  }
+  return saveFlac(song.title || song.filename, tr(labels[part]), data)
+}
+
 export async function enqueueMusic(id: string, options: Options, force = false) {
   const signature = await signatureFor(await engineFor(options), options)
   let reused: string | undefined
   await changeSong(id, (s) => {
     if (s.removed || !supported(s)) throw Error(tr('music.listenOnly'))
+    if (s.job?.separation) throw Error(tr('music.stemJobUnavailable'))
     if (s.job?.state === 'running' || s.job?.state === 'queued') return
     if (!force) {
       const found = s.versions.find((v) => v.signature === signature)
@@ -238,7 +268,7 @@ async function pump() {
   try {
     while (!queuePaused.value) {
       const next = musicIndex.value
-        .filter((s) => !s.removed && s.job?.state === 'queued')
+        .filter((s) => !s.removed && s.job?.state === 'queued' && !s.job.separation)
         .sort((a, b) => a.job!.order - b.job!.order)[0]
       if (!next) break
       const { id } = next
@@ -254,7 +284,7 @@ async function pump() {
         const song = await changeSong(id, (s) => {
           if (s.job?.state === 'queued') s.job.state = 'running'
         })
-        if (song.job?.state !== 'running' || song.removed) continue
+        if (song.job?.state !== 'running' || song.job.separation || song.removed) continue
         const { mode, method, a4 } = song.job,
           options = { mode, method, a4 }
         const bytes = await musicRead(id, song.original)

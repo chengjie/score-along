@@ -39,6 +39,16 @@ fn check_track(source: &Catalog, id: &str, item: &str) -> Res<()> {
         versions: Vec<Version>,
         current: Option<String>,
         last_version: Option<String>,
+        stems: Option<Stems>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Stems {
+        id: String,
+        engine: String,
+        vocals_bytes: usize,
+        instrumental_bytes: usize,
+        harmony_bytes: Option<usize>,
     }
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -57,6 +67,23 @@ fn check_track(source: &Catalog, id: &str, item: &str) -> Res<()> {
         || source.info(id, &song.original)?.0 != song.bytes
     {
         return Err("Invalid music original".into());
+    }
+    if let Some(stems) = song.stems {
+        if !uuid(&stems.id)
+            || (stems.engine == "trio") != stems.harmony_bytes.is_some()
+            || source.info(id, &format!("{}.vocals.flac", stems.id))?.0 != stems.vocals_bytes
+            || source
+                .info(id, &format!("{}.instrumental.flac", stems.id))?
+                .0
+                != stems.instrumental_bytes
+        {
+            return Err("Invalid separated music tracks".into());
+        }
+        if let Some(bytes) = stems.harmony_bytes {
+            if source.info(id, &format!("{}.harmony.flac", stems.id))?.0 != bytes {
+                return Err("Invalid separated music tracks".into());
+            }
+        }
     }
     let mut ids = HashSet::new();
     for version in &song.versions {
@@ -325,6 +352,64 @@ mod tests {
         copy.purge(&first).unwrap();
         assert_eq!(source.list().unwrap().len(), 2);
         assert_eq!(fs::read(&other).unwrap(), b"untouched");
+    }
+
+    #[test]
+    fn verifies_all_stem_references_before_moving_a_library() {
+        check_stem_snapshot(false);
+        check_stem_snapshot(true);
+    }
+
+    fn check_stem_snapshot(trio: bool) {
+        let root = Temp::new();
+        let mut source = Catalog::open(&root.0).unwrap();
+        let id = add(&mut source, b"song");
+        let mut item: serde_json::Value = serde_json::from_str(&source.list().unwrap()[0]).unwrap();
+        item["stems"] = serde_json::json!({
+            "id": TOKEN, "engine": "hq", "vocalsBytes": 5, "instrumentalBytes": 4
+        });
+        let mut files = vec![
+            ("vocals", b"voice".as_slice()),
+            ("instrumental", b"inst".as_slice()),
+        ];
+        if trio {
+            item["stems"]["engine"] = "trio".into();
+            item["stems"]["harmonyBytes"] = 7.into();
+            files.push(("harmony", b"harmony".as_slice()));
+        }
+        let manifest = files
+            .iter()
+            .map(|(name, data)| {
+                (
+                    format!("{TOKEN}.{name}.flac"),
+                    data.len(),
+                    format!("{:x}", Sha256::digest(data)),
+                )
+            })
+            .collect();
+        source.stage(id.clone(), TOKEN.into(), manifest).unwrap();
+        for (n, (_, data)) in files.iter().enumerate() {
+            source.chunk(TOKEN, n, 0, data).unwrap();
+        }
+        source
+            .commit(&id, Some(TOKEN), &item.to_string(), vec![], false)
+            .unwrap();
+        let stage = Temp::new();
+        snapshot(&source, &stage.0).unwrap();
+        let copy = Catalog::open(&stage.0).unwrap();
+        for &(name, data) in &files {
+            let key = format!("{TOKEN}.{name}.flac");
+            let hash = copy.info(&id, &key).unwrap().1;
+            assert_eq!(copy.read(&id, &key, 0, &hash).unwrap(), data);
+        }
+        source
+            .db
+            .execute(
+                "DELETE FROM assets WHERE key=?",
+                [format!("{TOKEN}.{}.flac", files.last().unwrap().0)],
+            )
+            .unwrap();
+        assert_eq!(snapshot(&source, &Temp::new().0), Err("unavailable"));
     }
 
     #[test]

@@ -74,7 +74,7 @@ export async function scoreRevisionSmoke(page, click, shot) {
   await click('撤销')
   assert.match(await pitch.innerText(), /C4/)
   // The adjusted C5 remains written at C5 but sounds C6 on harmonica.
-  const sample = page.waitForRequest('**/samples/harmonica-84-normal.wav')
+  const sample = page.waitForRequest('**/samples/harmonica-84-normal.flac')
   await click('升高八度')
   await sample
   assert.match(await selected(7).getAttribute('title'), /C5/)

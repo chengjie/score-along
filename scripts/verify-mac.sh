@@ -1,7 +1,9 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-app="${SCOREALONG_APP:-src-tauri/target/release/bundle/macos/ScoreAlong.app}"
+source scripts/mac-target.sh
+app="${SCOREALONG_APP:-$mac_app}"
+check_mac_arch "$app/Contents/MacOS/score-along"
 test -s "$app/Contents/Resources/licenses/ThirdParty.txt"
 cmp LICENSE "$app/Contents/Resources/licenses/LICENSE"
 cmp licenses/SOURCES.md "$app/Contents/Resources/licenses/SOURCES.md"

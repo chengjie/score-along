@@ -14,7 +14,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const available = { version: '2.0.0', published: true, manual: false }
+const available = { version: '2.0.0', arch: 'arm64', published: true, manual: false }
 
 it('only checks GitHub and ignores previously saved update source and auto-install preferences', async () => {
   const legacy = new Map([
@@ -32,6 +32,7 @@ it('only checks GitHub and ignores previously saved update source and auto-insta
   await check
   expect(invoke.mock.calls).toEqual([['check_github_update']])
   expect(updater.updateMessage.value).toContain('2.0.0')
+  expect(updater.updateMessage.value).toContain('arm64')
   expect(updater.installing.value).toBe(false)
   expect(getItem).not.toHaveBeenCalled()
   expect(setItem).not.toHaveBeenCalled()
@@ -93,10 +94,11 @@ it('distinguishes no release, up-to-date and manual-only releases without instal
   await updater.checkUpdates()
   expect(updater.updateMessage.value).toContain('最新版本')
   await updater.install()
-  invoke.mockResolvedValueOnce({ version: '2.1.0', published: true, manual: true })
+  invoke.mockResolvedValueOnce({ version: '2.1.0', arch: 'x86_64', published: true, manual: true })
   await updater.checkUpdates()
   expect(updater.feed.value?.version).toBe('2.1.0')
   expect(updater.updateMessage.value).toContain('手动下载')
+  expect(updater.updateMessage.value).toContain('x86_64')
   await updater.install()
   expect(invoke.mock.calls.flat()).toEqual(Array(3).fill('check_github_update'))
 })

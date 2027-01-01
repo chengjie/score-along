@@ -13,9 +13,11 @@
 
 ## 正式版发布
 
-- 每次发布 GitHub 正式版时，必须在同一个 `vX.Y.Z` Release 中提供同一构建的 DMG 安装包、在线升级包 `ScoreAlong-X.Y.Z-arm64.zip` 和该 ZIP 的配套签名 `ScoreAlong-X.Y.Z-arm64.zip.sig`。文件名中的版本号须与标签一致。
-- 发布前按 [RELEASE.md](RELEASE.md#验证更新流程) 验签并模拟升级。缺少升级包或签名、验签失败或模拟升级失败时，暂停发布。更新私钥不得上传。
-- 发布为 GitHub 最新正式版后，用支持在线升级的旧版应用副本验证检查更新、下载、验签和安装，确认重启后显示新版本。
+- 从 1.0.9 起，macOS 13 及以上按 Apple Silicon（`arm64`）和 Intel（`x86_64`）分别打包。日常 `npm run mac:build` 默认构建 arm64，单独构建 Intel 用 `npm run mac:build:intel`。两个开发包都保留本地符号。
+- 正式打包先校验 dSYM，按版本、架构和 UUID 在本机 `.release-symbols/vX.Y.Z/<架构>/<UUID>/` 下归档。只清理发布副本里的本地符号，再签名。DMG 先生成 UDZO，再转换为 ULMO（LZMA）并校验。dSYM 不入库、不随包分发、不上传。改动打包流程后运行 `bash scripts/release.sh --verify-packaging` 验证两个架构，详见[打包规范](RELEASE.md#符号和镜像)。
+- 准备 GitHub 正式版时，在同一标签对应的提交上运行 `npm run mac:release`（`bash scripts/release.sh --github`），一次构建并验证两个架构。脚本不上传文件。将两套 `ScoreAlong-X.Y.Z-<架构>.dmg`、`.zip` 和 `.zip.sig` 共六个附件放到同一个 `vX.Y.Z` Release，文件名中的版本号必须与标签一致。更新私钥不得上传。
+- 发布前按 [RELEASE.md](RELEASE.md#验证更新流程) 分别核对两个架构的安装包、验签并模拟升级。缺件、架构不符、验签或模拟升级失败时，暂停发布。官网按芯片推荐 DMG 并允许手动切换，应用内更新只匹配当前应用架构的 ZIP 和签名。
+- 发布为 GitHub 最新正式版后，核对官网两种下载选择。分别用同架构的旧版应用副本检查更新、下载、验签和安装，确认重启后版本正确、架构不变。首个 Intel 版没有支持在线升级的 Intel 旧版时，改验 Intel 全新安装和启动，发布前的模拟升级仍须通过。
 
 ## 工程检查
 

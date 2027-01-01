@@ -1,14 +1,32 @@
 import { invoke } from '@tauri-apps/api/core'
 import { tr } from '../i18n'
 import { exclusive, loadMusic, musicIndex, songById, type Song, type Version } from './musicLibrary'
-import { bytesOf, cacheStats, clone, readResult, validate, validateIndex } from './musicState'
-import { musicDesktop, musicDigest, musicFree, musicInsert, musicList, musicRead } from './musicStore'
+import {
+  bytesOf,
+  cacheStats,
+  clone,
+  readResult,
+  stemBytes,
+  validate,
+  validateIndex,
+} from './musicState'
+import { checkStem, stemKey, stemLength, stemPartsFor, readStemFile } from './musicStems'
+import {
+  appendMusicFile,
+  musicDesktop,
+  musicDigest,
+  musicFree,
+  musicInsert,
+  musicList,
+  musicRead,
+} from './musicStore'
 
 // SAMUSIC1: magic + little-endian count, then a record per song.
 // Each record has a length-prefixed SHA-256 checked JSON header, the raw
 // original (digest = song ID), and each checked result in version order.
 // An optional voices array supplies a digest for each included PCM file
 // immediately after its result. Legacy backups omit the array and the PCM.
+// Optional trailing FLAC files keep vocals and backing first, followed by harmony for trios.
 const magic = 'SAMUSIC1'
 const block = 1024 ** 2
 const maxSongs = 100000
@@ -16,7 +34,7 @@ const maxHeader = 4 * block + 32768
 const decoder = new TextDecoder('utf-8', { fatal: true })
 type Bytes = Uint8Array<ArrayBuffer>
 type Read = (offset: number, length: number) => Promise<Bytes>
-type Header = { song: Song; hashes: string[]; voices?: (string | null)[] }
+type Header = { song: Song; hashes: string[]; voices?: (string | null)[]; stems?: string[] }
 type RecordInfo = Header & { offset: number }
 const isDigest = (h: unknown) => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)
 
@@ -25,7 +43,10 @@ function checkSong(song: Song) {
   validate(!song.removed && !song.job && typeof song.favorite === 'boolean')
   validate(
     Number.isSafeInteger(song.bytes) &&
-      song.versions.length + song.versions.filter((v) => v.leadBytes).length <= 255,
+      song.versions.length +
+        song.versions.filter((v) => v.leadBytes).length +
+        (song.stems ? stemPartsFor(song.stems).length : 0) <=
+        255,
   )
   validate(
     song.versions.every(
@@ -35,11 +56,18 @@ function checkSong(song: Song) {
         v.leadBytes % 4 === 0,
     ),
   )
-  validate(cacheStats(song) <= 256 * block)
+  validate(cacheStats(song) - stemBytes(song) <= 256 * block)
 }
 
-function checkHeader({ song, hashes, voices }: Header) {
+function checkHeader({ song, hashes, voices, stems }: Header) {
   checkSong(song)
+  validate(
+    song.stems
+      ? Array.isArray(stems) &&
+          stems.length === stemPartsFor(song.stems).length &&
+          stems.every(isDigest)
+      : stems === undefined,
+  )
   validate(Array.isArray(hashes) && hashes.length === song.versions.length && hashes.every(isDigest))
   if (voices === undefined) validate(song.versions.every((v) => v.leadBytes === 0))
   else
@@ -94,13 +122,7 @@ export async function exportMusic(ids: string[], includeVoices = false): Promise
       parts.push(new Blob([data]))
       return
     }
-    for (let pos = 0; pos < data.length; pos += block) {
-      const chunk = data.slice(pos, pos + block)
-      await invoke('music_archive_append', chunk, {
-        headers: { 'x-music-token': token, 'x-music-offset': String(offset) },
-      })
-      offset += chunk.length
-    }
+    offset = await appendMusicFile(token, data, offset)
   }
   try {
     if (token && (await invoke('music_archive_begin', { token, writing: true })) === null) return false
@@ -111,7 +133,10 @@ export async function exportMusic(ids: string[], includeVoices = false): Promise
         validate(current && !current.removed)
         const song = clone(current)
         delete song.job
-        if (!includeVoices) for (const version of song.versions) version.leadBytes = 0
+        if (!includeVoices) {
+          delete song.stems
+          for (const version of song.versions) version.leadBytes = 0
+        }
         checkSong(song)
         const hashes: string[] = []
         const voices: (string | null)[] | undefined = includeVoices ? [] : undefined
@@ -128,7 +153,16 @@ export async function exportMusic(ids: string[], includeVoices = false): Promise
             voices?.push(await musicDigest(pcm))
           } else voices?.push(null)
         }
-        const header = bytesOf({ song, hashes, voices })
+        let stems: string[] | undefined
+        if (song.stems) {
+          stems = []
+          for (const part of stemPartsFor(song.stems)) {
+            const data = await readStemFile(song, part)
+            results.push(data)
+            stems.push(await musicDigest(data))
+          }
+        }
+        const header = bytesOf({ song, hashes, voices, stems })
         validate(header.length <= maxHeader)
         const audio = await musicRead(id, song.original)
         validate(audio.length === song.bytes)
@@ -156,7 +190,11 @@ export async function exportMusic(ids: string[], includeVoices = false): Promise
   }
 }
 
-async function readAssets(read: Read, { offset, song, hashes, voices }: RecordInfo, retain: boolean) {
+async function readAssets(
+  read: Read,
+  { offset, song, hashes, voices, stems }: RecordInfo,
+  retain: boolean,
+) {
   const files: Record<string, Uint8Array> = {}
   const audio = await read(offset, song.bytes)
   validate((await musicDigest(audio)) === song.id)
@@ -174,6 +212,17 @@ async function readAssets(read: Read, { offset, song, hashes, voices }: RecordIn
       checkVoice(pcm, v)
       if (retain) files[v.id + '.pcm'] = pcm
       offset += v.leadBytes
+    }
+  }
+  if (song.stems) {
+    for (const [i, part] of stemPartsFor(song.stems).entries()) {
+      const length = stemLength(song.stems, part)
+      validate(length !== undefined)
+      const bytes = await read(offset, length)
+      checkStem(bytes, song.stems, part)
+      validate((await musicDigest(bytes)) === stems?.[i])
+      if (retain) files[stemKey(song.stems, part)] = bytes
+      offset += length
     }
   }
   return files
@@ -198,13 +247,13 @@ async function restore(size: number, read: Read) {
     validate((await musicDigest(bytes)) === text)
     const header = JSON.parse(decoder.decode(bytes)) as Header
     checkHeader(header)
-    const { song, hashes, voices } = header
+    const { song } = header
     validate(!seen.has(song.id))
     seen.add(song.id)
     offset += number
     const total = cacheStats(song)
     validate(offset + total <= size)
-    const info = { song, hashes, voices, offset }
+    const info = { ...header, offset }
     await readAssets(read, info, false)
     records.push(info)
     if (!songById(song.id)) required += total + number

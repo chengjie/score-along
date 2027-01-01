@@ -114,6 +114,7 @@ it('translates GitHub connection, release and download failures', () => {
     ['GitHub 发布信息无效，请稍后重试。', 'githubInvalid'],
     ['新版缺少配套的更新包或签名，请前往发布页手动下载。', 'githubMissingFiles'],
     ['更新文件下载不完整，请重新检查。', 'githubIncomplete'],
+    ['更新包与当前应用的处理器架构不匹配。', 'architectureMismatch'],
     ['无法打开 GitHub 发布页。', 'githubOpenFailed'],
   ] as const
   for (const pack of [en, traditional]) {

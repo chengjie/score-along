@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { bundledSample } from './sample-smoke.mjs'
 import { librarySheets } from './editor-library-smoke.mjs'
 
 export async function scoreLibrarySmoke(page, click, shot) {
@@ -597,9 +597,8 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await page.setViewportSize({ width: 1220, height: 806 })
   await click('本地音乐')
   await page.locator('.music-library input[type=file][multiple]').setInputFiles({
-    name: '校准单音.wav',
-    mimeType: 'audio/wav',
-    buffer: await readFile(new URL('../public/samples/flute-69-normal.wav', import.meta.url)),
+    name: '校准单音.flac',
+    ...(await bundledSample('flute-69-normal.flac')),
   })
   await click('仅添加')
   const row = page.locator('.music-row').filter({ hasText: '校准单音' })
@@ -618,7 +617,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   await page.reload()
   await page.locator('.score-library').waitFor()
   await page.keyboard.press('Meta+k')
-  await field('全局搜索').fill('校准单音.wav')
+  await field('全局搜索').fill('校准单音.flac')
   const hit = page.locator('.command .hit').filter({ hasText: '校准单音' })
   assert.equal(await hit.locator('small').last().innerText(), '音乐')
   await hit.click()
@@ -675,6 +674,8 @@ export async function scoreLibrarySmoke(page, click, shot) {
     }
   })
   assert.equal(songs.length, 1)
-  assert.equal(songs[0].filename, '校准单音.wav')
+  assert.equal(songs[0].filename, '校准单音.flac')
+  assert.equal(songs[0].original, 'original.flac')
+  assert.equal(songs[0].type, 'audio/flac')
   assert.deepEqual(songs[0].links, [])
 }

@@ -1,5 +1,5 @@
 * text=auto eol=lf
-*.wav binary
+*.flac binary
 *.png binary
 *.icns binary
 *.jpg binary

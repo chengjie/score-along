@@ -1,5 +1,6 @@
 import { tr } from '../i18n'
 import type { Item } from './shelf'
+import type { SongPlayback, SongRange } from './musicTypes'
 import { PitchDetector } from 'pitchy'
 import { clamp } from './studio'
 import { scriptInputClock } from '../inputClock'
@@ -13,6 +14,7 @@ export type Tape = Item & {
   expires: number
   note: string
   sheet?: string
+  song?: { id: string } & SongRange & Partial<SongPlayback>
   reviewId?: string
   harmonicaShift?: number
   bpm: number

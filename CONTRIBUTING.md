@@ -69,7 +69,7 @@ git ls-remote --tags origin refs/tags/v1.0.1
 | 五线谱、简谱或编辑器 | 补充音高、时值、小节和延音线回归用例。按改动选跑 `staff`、`notationDisplay`、`notationImport`、`revision` |
 | 音频、评分或口琴 | 覆盖授权拒绝、中断和退出释放。区分模拟输入和实机验证。口琴映射覆盖吹吸、推键、重复音与两种末孔配置 |
 | 存储、备份或更新 | 用隔离数据验证旧格式读取、迁移和失败恢复。更新验证见[发布说明](RELEASE.md#验证更新流程) |
-| 桌面端 | 运行 `npm run mac:build` 和 `bash scripts/verify-mac.sh` |
+| 桌面端 | 默认用 `npm run mac:build` 和 `bash scripts/verify-mac.sh` 验证 arm64。验证 Intel 时用 `npm run mac:build:intel` 和 `SCOREALONG_ARCH=x86_64 bash scripts/verify-mac.sh` |
 | 文档 | 检查链接、命令、文件路径和示例中的隐私信息 |
 
 例如，完成 `npm run test:ui` 后，用 `SCOREALONG_SLICE=staff node scripts/smoke.mjs` 验证五线谱。跨多个模块时运行 `npm run test:features`。各项命令见[测试说明](docs/development.md#测试与发布前检查)。
@@ -142,6 +142,8 @@ git ls-remote --tags origin 'refs/tags/v1.0.1^{}'
 ```
 
 最后一行应返回本版合并提交的哈希。保留所有已发布标签，不移动、覆盖或复用。标签标记源码版本，安装包签名、公证与对外分发另按 [RELEASE.md](RELEASE.md) 执行。
+
+从 1.0.9 起，macOS 13 及以上分别提供 Apple Silicon（`arm64`）和 Intel（`x86_64`）安装包。开发包保留本地符号。正式版按[打包规范](RELEASE.md#符号和镜像)在本机归档每个版本和架构的 dSYM，清理发布副本的本地符号，重新签名，并把 DMG 二次转换为 LZMA 格式。准备 GitHub 正式版时运行 `npm run mac:release`，一次构建两套安装包、更新 ZIP 和对应签名，并逐架构验签、模拟升级。脚本不上传文件。将六个附件放到同一版本的 Release，更新私钥只留在本地。发布后核对官网的架构推荐与手动切换，并按[发布说明](RELEASE.md#发布到-github-releases)验证两种架构的在线升级。
 
 ## 清理与回退
 

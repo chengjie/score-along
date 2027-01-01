@@ -24,6 +24,11 @@ jobs:
       - run: npm run check
       - run: npm run mac:build
       - run: bash scripts/release.sh --check
+      - name: Cross-build and preflight the Intel application
+        run: |
+          rustup target add x86_64-apple-darwin
+          npm run mac:build:intel
+          SCOREALONG_ARCH=x86_64 bash scripts/release.sh --check
 
   browser:
     runs-on: macos-15
@@ -38,5 +43,6 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install chromium
+      - run: node scripts/website-smoke.mjs
       - run: npm run test:ui
       - run: npm run test:features

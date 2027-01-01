@@ -2,19 +2,19 @@
 # Use a fresh synthetic predecessor. Never choose an archive by scanning older builds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$HOME/.cargo/bin:$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/bin:$PATH"
-base="$PWD/src-tauri/target/release/bundle"
-origin="$base/macos/ScoreAlong.app"
+source scripts/mac-target.sh
+origin="$mac_app"
+check_mac_arch "$origin/Contents/MacOS/score-along"
 version=$(node -p "require('./package.json').version")
 identifier=$(node -p "require('./src-tauri/tauri.conf.json').identifier")
 plist="$origin/Contents/Info.plist"
 if [[ "$version" == 0.0.0 || "$(plutil -extract CFBundleShortVersionString raw "$plist")" != "$version" ||
       "$(plutil -extract CFBundleIdentifier raw "$plist")" != "$identifier" ]]; then
-  echo 'Build the current ScoreAlong.app with npm run mac:build before testing updates.' >&2
+  echo "Build the current $mac_arch ScoreAlong.app before testing updates." >&2
   exit 1
 fi
 codesign --verify --deep --strict "$origin"
-zip="ScoreAlong-$version-arm64.zip"
+zip="ScoreAlong-$version-$mac_arch.zip"
 SCOREALONG_TEST_RELEASE=$(mktemp -d /private/tmp/score-along-upgrade-XXXXXXXX)
 export SCOREALONG_TEST_RELEASE
 if [[ -n "${1:-}" ]]; then
@@ -30,8 +30,10 @@ mkdir "$SCOREALONG_TEST_RELEASE/target"
 ditto "$origin" "$app"
 plutil -replace CFBundleShortVersionString -string 0.0.0 "$app/Contents/Info.plist"
 codesign --force --sign - --entitlements src-tauri/Entitlements.plist "$app"
-echo "Testing isolated update from simulated 0.0.0 to $version ($identifier)"
-cargo test --locked --manifest-path src-tauri/Cargo.toml update::tests::signed_upgrade -- --ignored --exact
+echo "Testing isolated $mac_arch update from simulated 0.0.0 to $version ($identifier)"
+unset CARGO_BUILD_TARGET
+cargo test --locked --manifest-path src-tauri/Cargo.toml ${mac_target_arg:+"$mac_target_arg"} update::tests::signed_upgrade -- --ignored --exact
+check_mac_arch "$app/Contents/MacOS/score-along"
 codesign --verify --deep --strict "$app"
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$identifier"

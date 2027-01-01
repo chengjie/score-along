@@ -12,16 +12,20 @@ import {
   musicRead,
   musicReveal,
   musicWrite,
+  saveFlac,
 } from '../src/learning/musicStore'
+import { stemKey } from '../src/learning/musicStems'
 import { exportMusic, importMusic } from '../src/learning/musicBackup'
 import {
+  exportStem,
   loadMusic,
   musicIndex,
+  readVoice,
   songById,
   type Song,
   type SongSession,
 } from '../src/learning/musicLibrary'
-import { bytesOf, summarize } from '../src/learning/musicState'
+import { bytesOf, summarize, validateIndex } from '../src/learning/musicState'
 
 const invoke = vi.hoisted(() => vi.fn())
 vi.mock('@tauri-apps/api/core', () => ({ invoke, isTauri: () => true }))
@@ -86,7 +90,7 @@ describe('本地音乐库', () => {
   })
 
   it.each([
-    ['busy', '分析队列'],
+    ['busy', '任务队列'],
     ['unavailable', '重新连接磁盘'],
     ['conflict', '目标目录已存在'],
     ['invalid', '可写入的位置'],
@@ -115,6 +119,26 @@ describe('本地音乐库', () => {
     expect(await musicList()).toEqual([{ id, title: 'old' }])
   })
 
+  it('上传第一轨后取消会撤销暂存，不提交索引或移除上一批文件', async () => {
+    const controller = new AbortController()
+    const pair = {
+      'new.vocals.flac': new Uint8Array([1]),
+      'new.instrumental.flac': new Uint8Array([2]),
+    }
+    invoke.mockImplementation(async (name) => {
+      if (name === 'music_chunk') controller.abort()
+    })
+    await expect(
+      musicWrite({ id }, pair, ['old.vocals.flac', 'old.instrumental.flac'], controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+      'music_stage',
+      'music_chunk',
+      'music_abort',
+    ])
+    expect(invoke.mock.calls[2][1].token).toBe(invoke.mock.calls[0][1].token)
+  })
+
   it('按二进制分块写入、读取原音，正确处理缓冲区偏移和最后一块', async () => {
     const audio = new Uint8Array(block + 11).fill(5).subarray(3, -2)
     audio[block] = 11
@@ -139,7 +163,35 @@ describe('本地音乐库', () => {
       .mockResolvedValueOnce([audio.length, hash])
       .mockResolvedValueOnce(calls[1][1].buffer)
       .mockResolvedValueOnce(calls[2][1].buffer)
-    expect(await musicDigest(await musicRead(hash, 'original.wav'))).toBe(hash)
+    const progress = vi.fn()
+    expect(await musicDigest(await musicRead(hash, 'original.wav', progress))).toBe(hash)
+    expect(progress.mock.calls).toEqual([[0], [block / audio.length], [1]])
+  })
+
+  it('取到第一块后取消，不再读取下一块或上报完成', async () => {
+    const task = new AbortController()
+    const reason = new DOMException('cancelled', 'AbortError')
+    const progress = vi.fn((fraction: number) => {
+      if (fraction > 0) task.abort(reason)
+    })
+    invoke.mockResolvedValueOnce([2 * block, id]).mockResolvedValueOnce(new ArrayBuffer(block))
+    await expect(musicRead(id, 'original.wav', progress, task.signal)).rejects.toBe(reason)
+    expect(progress.mock.calls).toEqual([[0], [0.5]])
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual(['music_info', 'music_read'])
+  })
+
+  it('人声缓存读取过程中取消，不发送延迟返回的进度，不分配音频', async () => {
+    const task = new AbortController()
+    const reason = new DOMException('cancelled', 'AbortError')
+    const progress = vi.fn()
+    invoke.mockResolvedValueOnce([2 * block, id]).mockImplementationOnce(async () => {
+      task.abort(reason)
+      return new ArrayBuffer(block)
+    })
+    const version = { id: 'voice', leadBytes: 2 * block } as Song['versions'][number]
+    await expect(readVoice({ id } as Song, version, progress, task.signal)).rejects.toBe(reason)
+    expect(progress.mock.calls).toEqual([[0]])
+    expect(invoke).toHaveBeenCalledTimes(2)
   })
 
   it('拒绝越界路径、内容摘要冲突、重复键和损坏数据，上传失败撤销暂存', async () => {
@@ -157,13 +209,47 @@ describe('本地音乐库', () => {
       'music_abort',
     ])
     invoke.mockResolvedValueOnce([2, id]).mockResolvedValueOnce(new ArrayBuffer(2))
-    await expect(musicRead(id, 'v.json')).rejects.toThrow()
+    const progress = vi.fn()
+    await expect(musicRead(id, 'v.json', progress)).rejects.toThrow()
+    expect(progress.mock.calls).toEqual([[0]])
     invoke.mockResolvedValueOnce([2, id]).mockResolvedValueOnce(new ArrayBuffer(1))
     await expect(musicRead(id, 'v.json')).rejects.toThrow()
   })
 })
 
-async function backupFixture(includeVoices = false) {
+it('单轨导出取消时不写文件，写入失败时不保存残缺的 FLAC', async () => {
+  const data = new Uint8Array([1, 2, 3])
+  invoke.mockResolvedValueOnce(null)
+  expect(await saveFlac('a/b', '人声', data)).toBe(false)
+  expect(invoke.mock.calls).toEqual([
+    ['music_archive_begin', { token: expect.any(String), writing: true, flac: 'a_b - 人声.flac' }],
+  ])
+  invoke.mockResolvedValueOnce(0).mockRejectedValueOnce(Error('full'))
+  await expect(saveFlac('a/b', '伴奏', data)).rejects.toThrow()
+  expect(invoke).toHaveBeenLastCalledWith('music_archive_close', {
+    token: expect.any(String),
+    save: false,
+  })
+})
+
+// Only STREAMINFO and the byte payload are consumed by backup and export.
+// Distinct trailing markers catch substitutions without bringing in an encoder.
+function sampleFlac(marker: number) {
+  const bytes = new Uint8Array(44)
+  const header = new DataView(bytes.buffer)
+  header.setUint32(0, 0x664c6143)
+  header.setUint32(4, 0x80000022)
+  header.setUint32(18, (44100 << 12) | (1 << 9) | (15 << 4))
+  header.setUint32(22, 44100)
+  bytes[43] = marker
+  return bytes
+}
+
+async function backupFixture(
+  includeVoices = false,
+  practice?: Song['practice'],
+  method?: 'lite' | 'trio' | 'compare',
+) {
   const data = new Map<string, Uint8Array>()
   const note = { start: 0, end: 0.5, midi: 72, reviewed: true }
   const active: SongSession['active'] = {
@@ -223,9 +309,45 @@ async function backupFixture(includeVoices = false) {
       job: { state: 'running', order: 1, mode: 'mix', method: 'auto', a4: 440 },
     }
     if (i === 1) versions[1].leadBytes = 0
-    if (i === 2) Object.assign(versions[1], { leadRate: 22050, leadBytes: 88200 })
+    if (i === 2) {
+      Object.assign(versions[1], { leadRate: 22050, leadBytes: 88200 })
+      song.links.push(
+        { id: 'score2', version: versions[1].id, original: false, scoreOffset: -0.075 },
+        { id: 'score3', version: versions[0].id, original: true, scoreOffset: 0.25 },
+      )
+    }
+    if (i === 1 && practice) {
+      song.practice = practice
+      song.versions = []
+      song.links = []
+      delete song.current
+      delete song.job
+    }
+    if (i === 1 && method) {
+      const vocals = sampleFlac(1)
+      const instrumental = sampleFlac(2)
+      song.libraryMix = { vocalVolume: 0.84, backingVolume: 0 }
+      song.stems = {
+        id: crypto.randomUUID(),
+        engine: method === 'compare' ? 'trio' : method,
+        created: 1,
+        frames: 44100,
+        vocalsBytes: vocals.length,
+        instrumentalBytes: instrumental.length,
+      }
+      data.set(id + stemKey(song.stems, 'vocals'), vocals)
+      data.set(id + stemKey(song.stems, 'instrumental'), instrumental)
+      if (song.stems.engine === 'trio') {
+        const harmony = sampleFlac(3)
+        song.libraryMix.harmonyVolume = 0
+        song.stems.harmonyBytes = harmony.length
+        data.set(id + stemKey(song.stems, 'harmony'), harmony)
+        if (method === 'compare')
+          song.stems.choices = { vocals: 'hq', instrumental: 'karaoke', harmony: 'hq' }
+      }
+    }
     data.set(id + song.original, bytes)
-    for (const v of versions) {
+    for (const v of song.versions) {
       data.set(id + v.id + '.json', raw)
       if (includeVoices && v.leadBytes)
         data.set(
@@ -277,6 +399,186 @@ async function backupFixture(includeVoices = false) {
 }
 
 describe('独立音乐备份', () => {
+  const practice = {
+    lrc: '[00:00.25]<00:00.25>测<00:00.50>试',
+    offset: -0.125,
+    range: { start: 0.125, end: 0.875 },
+  }
+  const playback = { speed: 0.85, shift: -2, octave: 1 }
+  const key = 'reference-v1'
+  const settings = {
+    ...practice,
+    ...playback,
+    ignored: [{ key, start: 0, end: 0.25 }],
+    history: [{ ...playback, key, at: 1, start: 0, end: 1, reference: 1, voiced: 0.8, inTune: 0.75 }],
+  }
+  it('同一份音乐备份兼容无练唱设置的旧歌曲和未分析的练唱歌曲', async () => {
+    const { songs } = await backupFixture(false, practice)
+    expect(await importMusic()).toEqual({ added: 2, skipped: 0 })
+    expect(songById(songs[0].id)).toMatchObject({ schema: 1, practice, versions: [] })
+    expect(songById(songs[1].id)).not.toHaveProperty('practice')
+  })
+  it('跟歌练唱的音区、调、速度、忽略标记和摘要随音乐备份往返', async () => {
+    const { songs } = await backupFixture(false, settings)
+    expect(await importMusic()).toEqual({ added: 2, skipped: 0 })
+    expect(songById(songs[0].id)?.practice).toEqual(settings)
+  })
+  it('音乐备份保留自由八度设置，旧的固定音区摘要保持原样', async () => {
+    const mode = { octave: 0, freeOctave: true }
+    const history = [
+      { ...settings.history[0], ...mode, at: 2, toleranceCents: 75 as const },
+      ...settings.history,
+    ]
+    const mixed = { ...settings, ...mode, history }
+    const { songs } = await backupFixture(false, mixed)
+    expect(await importMusic()).toEqual({ added: 2, skipped: 0 })
+    expect(songById(songs[0].id)?.practice).toEqual(mixed)
+  })
+  it('同一歌曲保留旧关联与不同标准谱的歌词时间偏移，拒绝超出量化范围的偏移', async () => {
+    const { songs } = await backupFixture()
+    expect(await importMusic()).toEqual({ added: 2, skipped: 0 })
+    const restored = songById(songs[1].id)!
+    expect(restored.links).toEqual(songs[1].links)
+    expect(restored.links[0]).not.toHaveProperty('scoreOffset')
+    for (const scoreOffset of [NaN, Infinity, -0.251, 0.251, null, '0.1']) {
+      const link = { ...restored.links[0], scoreOffset }
+      expect(() => validateIndex({ ...restored, links: [link] } as Song)).toThrow()
+    }
+  })
+  it.each(['选段起止颠倒', '吻合时长超过演唱时长'])('备份中练唱%s时拒绝整份导入', async (reason) => {
+    const { archive, recorded } = await backupFixture(false, settings)
+    const length = new DataView(archive.buffer).getUint32(76, true)
+    const header = JSON.parse(new TextDecoder().decode(archive.subarray(80, 80 + length)))
+    if (reason === '选段起止颠倒')
+      header.song.practice.range = { start: practice.range.end, end: practice.range.start }
+    else header.song.practice.history[0].inTune = 0.95
+    const encoded = bytesOf(header)
+    expect(encoded.length).toBe(length)
+    archive.set(encoded, 80)
+    archive.set(new TextEncoder().encode(await musicDigest(encoded)), 12)
+    await expect(importMusic()).rejects.toThrow()
+    expect(recorded).toEqual([])
+    expect(musicIndex.value).toEqual([])
+  })
+
+  it.each([
+    ['lite', true],
+    ['lite', false],
+    ['trio', true],
+    ['trio', false],
+    ['compare', true],
+    ['compare', false],
+  ] as const)('%s 备份 FLAC 选项 %s 均保留试听和练唱音量', async (method, include) => {
+    const mix = {
+      ...practice,
+      vocalVolume: 0.28,
+      backingVolume: 0.63,
+      ...(method === 'lite' ? {} : { harmonyVolume: 0.72 }),
+    }
+    const { songs, recorded } = await backupFixture(include, mix, method)
+    expect(await importMusic()).toEqual({ added: 2, skipped: 0 })
+    const stems = songs[0].stems!
+    const restored = songById(songs[0].id)!
+    expect(restored.practice).toEqual(mix)
+    expect(restored.libraryMix).toEqual(songs[0].libraryMix)
+    expect(songById(songs[1].id)).not.toHaveProperty('libraryMix')
+    expect(restored.stems).toEqual(include ? stems : undefined)
+    for (const part of ['vocals', 'instrumental'] as const)
+      expect(recorded.includes(stemKey(stems, part))).toBe(include)
+    expect(recorded.includes(stemKey(stems, 'harmony'))).toBe(include && method !== 'lite')
+    expect(recorded.filter((key) => key.endsWith('.flac') && key.startsWith(stems.id))).toHaveLength(
+      include ? (method === 'lite' ? 2 : 3) : 0,
+    )
+  })
+  it('取回分轨只写入已保存的 FLAC 字节，不重新编码或改写曲库', async () => {
+    const { songs } = await backupFixture(true, practice, 'compare')
+    const track = songs[0]
+    for (const [part, marker] of [
+      ['vocals', 1],
+      ['instrumental', 2],
+      ['harmony', 3],
+    ] as const) {
+      invoke.mockClear()
+      expect(await exportStem(track, part)).toBe(true)
+      expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+        'music_info',
+        'music_read',
+        'music_archive_begin',
+        'music_archive_append',
+        'music_archive_close',
+      ])
+      expect(invoke.mock.calls[1][1].key).toBe(stemKey(track.stems!, part))
+      expect(invoke.mock.calls[3][1]).toEqual(sampleFlac(marker))
+      expect(invoke.mock.calls[4][1].save).toBe(true)
+    }
+    invoke.mockClear()
+    await expect(exportStem({ ...track, stems: undefined }, 'vocals')).rejects.toThrow()
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('仅三轨可记录完整且有效的逐轨选择，拒绝在备份中夹带备选文件', async () => {
+    const { songs, archive, recorded } = await backupFixture(true, practice, 'compare')
+    const song = songs[0]
+    const stems = song.stems!
+    const valid = stems.choices!
+    for (const choices of [
+      null,
+      { vocals: 'hq', instrumental: 'karaoke' },
+      { ...valid, harmony: 'trio' },
+      { ...valid, instrumental: false },
+      { ...valid, alternate: 'other.flac' },
+    ]) {
+      expect(() => validateIndex({ ...song, stems: { ...stems, choices } } as Song)).toThrow()
+    }
+    expect(() =>
+      validateIndex({ ...song, stems: { ...stems, engine: 'hq', harmonyBytes: undefined } }),
+    ).toThrow()
+    const invalid = { ...song, stems: { ...stems, engine: 'compare' } }
+    expect(() => validateIndex(invalid as Song)).toThrow()
+    const embedded = { ...song, stems: { ...stems, alternate: stems } }
+    expect(() => validateIndex(embedded)).toThrow()
+    const length = new DataView(archive.buffer).getUint32(76, true)
+    const header = JSON.parse(new TextDecoder().decode(archive.subarray(80, 80 + length)))
+    header.song.stems.choices.vocals = '??'
+    const encoded = bytesOf(header)
+    expect(encoded.length).toBe(length)
+    archive.set(encoded, 80)
+    archive.set(new TextEncoder().encode(await musicDigest(encoded)), 12)
+    await expect(importMusic()).rejects.toThrow()
+    expect(recorded).toEqual([])
+    expect(musicIndex.value).toEqual([])
+  })
+  it('三轨索引必须记录有效的和声长度，双轨不能夹带和声', async () => {
+    const { songs } = await backupFixture(true, practice, 'trio')
+    const song = songs[0]
+    const stems = song.stems!
+    for (const harmonyBytes of [undefined, 42, 123.5, 128 * block + 1]) {
+      expect(() => validateIndex({ ...song, stems: { ...stems, harmonyBytes } })).toThrow()
+    }
+    expect(() => validateIndex({ ...song, stems: { ...stems, engine: 'hq' } })).toThrow()
+  })
+  it('备份的和声损坏时拒绝整份导入，不单独写入主唱或伴奏', async () => {
+    const { archive, songs, recorded } = await backupFixture(true, practice, 'trio')
+    const header = new DataView(archive.buffer).getUint32(76, true)
+    const stems = songs[0].stems!
+    const offset = 80 + header + songs[0].bytes + stems.vocalsBytes + stems.instrumentalBytes
+    expect(new TextDecoder().decode(archive.subarray(offset, offset + 4))).toBe('fLaC')
+    archive[offset + stems.harmonyBytes! - 1] ^= 1
+    await expect(importMusic()).rejects.toThrow()
+    expect(recorded).toEqual([])
+    expect(musicIndex.value).toEqual([])
+  })
+  it('备份的伴奏损坏时拒绝整份导入，不遗留孤立的人声', async () => {
+    const { archive, songs, recorded } = await backupFixture(true, practice, 'lite')
+    const header = new DataView(archive.buffer).getUint32(76, true)
+    const pair = songs[0].stems!
+    const offset = 80 + header + songs[0].bytes + pair.vocalsBytes
+    expect(new TextDecoder().decode(archive.subarray(offset, offset + 4))).toBe('fLaC')
+    archive[offset + pair.instrumentalBytes - 1] ^= 1
+    await expect(importMusic()).rejects.toThrow()
+    expect(recorded).toEqual([])
+    expect(musicIndex.value).toEqual([])
+  })
   it('按需备份各版本的人声，保留两种采样率，已清理的缓存仍为空', async () => {
     const { songs, recorded } = await backupFixture(true)
     expect(await importMusic()).toEqual({ added: 2, skipped: 0 })

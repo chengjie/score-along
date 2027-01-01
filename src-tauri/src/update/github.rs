@@ -1,4 +1,4 @@
-use super::{archive, err, version, Result, CURRENT, MAX_ARCHIVE, MAX_SIGNATURE};
+use super::{archive, err, version, Result, ARCH, CURRENT, MAX_ARCHIVE, MAX_SIGNATURE};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
@@ -22,6 +22,7 @@ const INCOMPLETE: &str = "更新文件下载不完整，请重新检查。";
 #[derive(Serialize)]
 pub struct Info {
     version: Option<String>,
+    arch: &'static str,
     published: bool,
     manual: bool,
 }
@@ -51,8 +52,8 @@ impl Release {
         Ok((version(v).ok_or(INVALID)? > version(current).ok_or("版本号无效")?).then_some(v))
     }
 
-    fn pair(&self, v: &str) -> Option<(&Asset, &Asset)> {
-        let file = archive(v);
+    fn pair(&self, v: &str, arch: &str) -> Option<(&Asset, &Asset)> {
+        let file = archive(v, arch);
         let asset = |name: &str, max: u64| {
             self.assets.iter().find(|a| {
                 a.name == name && a.state == "uploaded" && a.id != 0 && (1..=max).contains(&a.size)
@@ -112,6 +113,7 @@ pub(super) fn check(agent: &Agent) -> Result<Info> {
     let Some(release) = latest(agent)? else {
         return Ok(Info {
             version: None,
+            arch: ARCH,
             published: false,
             manual: false,
         });
@@ -119,8 +121,9 @@ pub(super) fn check(agent: &Agent) -> Result<Info> {
     let version = release.newer(CURRENT)?;
     Ok(Info {
         version: version.map(str::to_owned),
+        arch: ARCH,
         published: true,
-        manual: version.is_some_and(|v| release.pair(v).is_none()),
+        manual: version.is_some_and(|v| release.pair(v, ARCH).is_none()),
     })
 }
 
@@ -230,7 +233,7 @@ pub(super) fn download(
     if release.newer(CURRENT)? != Some(v) {
         return Err("更新已变化，请重新检查".into());
     }
-    let (archive, signature) = release.pair(v).ok_or(MISSING)?;
+    let (archive, signature) = release.pair(v, ARCH).ok_or(MISSING)?;
     download_asset(agent, signature, sig, |_| {})?;
     download_asset(agent, archive, zip, progress)
 }
@@ -247,11 +250,36 @@ mod tests {
         json!({
             "tag_name": "v42.0.0", "draft": false, "prerelease": false,
             "assets": [
-                {"id": 11, "name": "ScoreAlong-42.0.0-arm64.zip", "state": "uploaded", "size": 3,
+                {"id": 11, "name": format!("ScoreAlong-42.0.0-{ARCH}.zip"), "state": "uploaded", "size": 3,
                  "browser_download_url": "https://example.org/ignored"},
-                {"id": 12, "name": "ScoreAlong-42.0.0-arm64.zip.sig", "state": "uploaded", "size": 3}
+                {"id": 12, "name": format!("ScoreAlong-42.0.0-{ARCH}.zip.sig"), "state": "uploaded", "size": 3}
             ]
         })
+    }
+
+    #[test]
+    fn release_pairs_never_mix_architectures_or_fall_back() {
+        let mut data = fixture();
+        data["assets"] = json!([
+            {"id": 1, "name": "ScoreAlong-42.0.0-arm64.zip", "state": "uploaded", "size": 3},
+            {"id": 2, "name": "ScoreAlong-42.0.0-arm64.zip.sig", "state": "uploaded", "size": 3},
+            {"id": 3, "name": "ScoreAlong-42.0.0-x86_64.zip.sig", "state": "uploaded", "size": 3},
+            {"id": 4, "name": "ScoreAlong-42.0.0-x86_64.zip", "state": "uploaded", "size": 3}
+        ]);
+        for (arch, zip, sig) in [("arm64", 1, 2), ("x86_64", 4, 3)] {
+            let mut release: Release = serde_json::from_value(data.clone()).unwrap();
+            let (file, signature) = release.pair("42.0.0", arch).unwrap();
+            assert_eq!((file.id, signature.id), (zip, sig));
+            for missing in [zip, sig] {
+                let mut partial: Release = serde_json::from_value(data.clone()).unwrap();
+                partial.assets.retain(|a| a.id != missing);
+                assert!(partial.pair("42.0.0", arch).is_none());
+            }
+            release.assets.retain(|a| a.id == zip || a.id == sig);
+            assert!(release.pair("42.0.0", arch).is_some());
+            let other = if arch == "arm64" { "x86_64" } else { "arm64" };
+            assert!(release.pair("42.0.0", other).is_none());
+        }
     }
 
     // Intercept every request, including the CDN hop. No network or signing key required.
@@ -290,6 +318,7 @@ mod tests {
         let mut data = fixture();
         let info = check(&mock(200, data.clone())).unwrap();
         assert_eq!(info.version.as_deref(), Some("42.0.0"));
+        assert_eq!(info.arch, ARCH);
         assert!(info.published && !info.manual);
         for flag in ["draft", "prerelease"] {
             data[flag] = json!(true);
@@ -312,9 +341,20 @@ mod tests {
 
     #[test]
     fn manual_download_only_unless_both_exact_assets_are_ready() {
+        let other = if ARCH == "arm64" { "x86_64" } else { "arm64" };
         for (i, field, value) in [
-            (0, "name", json!("ScoreAlong-42.0.0-arm64.dmg")),
-            (1, "name", json!("ScoreAlong-41.0.0-arm64.zip.sig")),
+            (0, "name", json!(format!("ScoreAlong-42.0.0-{ARCH}.dmg"))),
+            (
+                1,
+                "name",
+                json!(format!("ScoreAlong-41.0.0-{ARCH}.zip.sig")),
+            ),
+            (0, "name", json!(format!("ScoreAlong-42.0.0-{other}.zip"))),
+            (
+                1,
+                "name",
+                json!(format!("ScoreAlong-42.0.0-{other}.zip.sig")),
+            ),
             (0, "state", json!("starter")),
             (1, "size", json!(0)),
             (0, "size", json!(MAX_ARCHIVE + 1)),

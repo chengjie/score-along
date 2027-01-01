@@ -110,7 +110,7 @@ test('piano keys and previews sound A0 at its actual pitch, then use the C8 samp
     expect(Math.abs(pitchError(hz, expected))).toBeLessThan(5)
   }
   await a.keyOn('high', reference(108, 440), 'piano')
-  expect(loadSample).toHaveBeenCalledWith(a.ctx, 'piano-108-normal.wav')
+  expect(loadSample).toHaveBeenCalledWith(a.ctx, 'piano-108-normal.flac')
   expect(a.sources).toHaveLength(3)
   for (const voice of a.sources) expect(voice.start).toHaveBeenCalledOnce()
 })

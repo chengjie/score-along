@@ -2,13 +2,13 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 // The caller runs off the main thread. Only the native side receives a path.
-int studio_music_archive(bool writing, char *path, size_t size) {
+int studio_music_archive(bool writing, const char *flac, char *path, size_t size) {
     __block int result = -1;
     dispatch_sync(dispatch_get_main_queue(), ^{
         NSSavePanel *panel;
         if (writing) {
             panel = [NSSavePanel savePanel];
-            panel.nameFieldStringValue = @"ScoreAlong-Music.samusic";
+            panel.nameFieldStringValue = flac ? [NSString stringWithUTF8String:flac] : @"ScoreAlong-Music.samusic";
         } else {
             NSOpenPanel *picker = [NSOpenPanel openPanel];
             picker.canChooseDirectories = NO;
@@ -16,7 +16,7 @@ int studio_music_archive(bool writing, char *path, size_t size) {
             picker.resolvesAliases = NO;
             panel = picker;
         }
-        panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:@"samusic" conformingToType:UTTypeData]];
+        panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:(flac ? @"flac" : @"samusic") conformingToType:UTTypeData]];
         panel.allowsOtherFileTypes = NO;
         NSModalResponse response = [panel runModal];
         if (response == NSModalResponseCancel) {

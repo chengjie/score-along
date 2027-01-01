@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readSample } from './readSample'
 import { analyze, length } from '../src/capture/process'
 import { layers, pack, unpack, slot, selectSlot } from '../src/capture/bank'
 import { position } from '../src/learning/harpDrills'
@@ -79,15 +79,8 @@ test('real bundled reed attacks and high register can be sampled and reimported'
     [91, 10],
     [96, 11],
   ]) {
-    const raw = readFileSync('public/samples/harmonica-' + m + '-normal.wav')
     const data = new Float32Array(rate * length)
-    data.set(
-      Float32Array.from(
-        new Int16Array(raw.buffer, raw.byteOffset + 44, (raw.length - 44) / 2),
-        (v) => v / 32768,
-      ),
-      rate,
-    )
+    data.set(readSample('harmonica-' + m + '-normal.flac'), rate)
     const report = analyze(data, rate, reference(m, 440))
     expect(report.error, m + ' ' + report.error).toBeUndefined()
     await unpack(pack({ id: '1', name: 'test', topD: false, slots: [key] }, [{ ...report.take!, key }]))

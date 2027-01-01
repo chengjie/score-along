@@ -265,7 +265,10 @@ export async function editorSmoke(page, click, shot, calibration) {
   // Reload removes the engine stub and all in-memory state. Reopening must
   // use the stored result and isolated preview without another inference.
   await page.reload()
-  if (!(await page.locator('.music-library').isVisible())) await click('本地音乐')
+  // The narrow sidebar can be collapsed when the page is restored.
+  await page.locator('.score-library, .music-library').first().waitFor()
+  if (!(await page.locator('.music-library').isVisible())) await page.keyboard.press('Meta+8')
+  await page.locator('.music-library').waitFor()
   await open('二次复核')
   await modes.waitFor()
   assert.equal(await mode('原唱细节').getAttribute('aria-pressed'), 'true')
