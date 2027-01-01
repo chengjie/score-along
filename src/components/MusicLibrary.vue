@@ -42,6 +42,7 @@ import {
   readSession,
   readVoice,
   enqueueMusic,
+  exportStem,
   cancelMusic,
   resumeQueue,
   prioritize,
@@ -74,6 +75,7 @@ import {
   supported,
   cacheStats,
   cacheBytes,
+  stemBytes,
   resultBytes,
   coerceError,
 } from '../learning/musicState'
@@ -584,6 +586,12 @@ async function save(sheet: Sheet) {
   emit('sheet', sheet, props.fromVocal)
 }
 const includeVoices = ref(false)
+const backupBytes = (song: Song) => cacheBytes(song) + stemBytes(song)
+function retry(song: Song) {
+  if (!song.job || song.job.separation) return
+  const { mode, method, a4 } = song.job
+  return enqueueMusic(song.id, { mode, method, a4 }, true)
+}
 async function backup(ids: string[]) {
   if (!(await flush())) return
   const { exportMusic } = await import('../learning/musicBackup')
@@ -1140,6 +1148,23 @@ onUnmounted(() => {
               {{ t('trash') }}
             </button>
           </div>
+          <section v-if="target.stems" class="entry">
+            <b>FLAC · {{ size(stemBytes(target)) }}</b>
+            <div class="menu">
+              <button @click="run(() => exportStem(target!, 'vocals'), true)">
+                {{ t(target.stems.engine === 'trio' ? 'stemExportLead' : 'stemExportVocals') }}
+              </button>
+              <button
+                v-if="target.stems.engine === 'trio'"
+                @click="run(() => exportStem(target!, 'harmony'), true)"
+              >
+                {{ t('stemExportHarmony') }}
+              </button>
+              <button @click="run(() => exportStem(target!, 'instrumental'), true)">
+                {{ t('stemExportBacking') }}
+              </button>
+            </div>
+          </section>
         </template>
         <template v-else-if="pane === 'edit'">
           <label>{{ t('name') }}<input v-model="title" maxlength="100" /></label
@@ -1162,23 +1187,20 @@ onUnmounted(() => {
           <p>{{ t('queueInfo') }}</p>
           <div class="entry" v-for="s in jobs" :key="s.id">
             <b>{{ s.title }}</b>
-            <small>{{ status(s) }} {{ s.id === musicActivity?.id ? elapsed : s.job?.error }}</small>
+            <small v-if="s.job?.separation">{{ t('stemJobUnavailable') }}</small>
+            <small v-else
+              >{{ status(s) }} {{ s.id === musicActivity?.id ? elapsed : s.job?.error }}</small
+            >
             <progress v-if="s.id === musicActivity?.id" :value="musicActivity.progress"></progress>
             <div class="end">
               <button v-if="s.job?.state === 'queued'" @click="run(() => prioritize(s.id))">
                 <ArrowUp />{{ t('first') }}
               </button>
               <button
-                v-if="s.job?.state === 'failed' || s.job?.state === 'interrupted'"
-                @click="
-                  run(() =>
-                    enqueueMusic(
-                      s.id,
-                      { mode: s.job!.mode, method: s.job!.method, a4: s.job!.a4 },
-                      true,
-                    ),
-                  )
+                v-if="
+                  !s.job?.separation && (s.job?.state === 'failed' || s.job?.state === 'interrupted')
                 "
+                @click="run(() => retry(s))"
               >
                 {{ t('retry') }}
               </button>
@@ -1187,7 +1209,7 @@ onUnmounted(() => {
           </div>
           <p v-if="!jobs.length">{{ t('emptyQueue') }}</p>
           <button
-            v-if="jobs.length || queuePaused"
+            v-if="queuePaused || jobs.some((s) => !s.job?.separation)"
             @click="queuePaused ? resumeQueue() : (queuePaused = true)"
           >
             {{ t(queuePaused ? 'resume' : 'hold') }}
@@ -1261,6 +1283,9 @@ onUnmounted(() => {
                   { name: 'audio', n: summed(all, (s) => s.bytes) },
                   { name: 'analysis', n: summed(all, resultBytes) },
                   { name: 'cache', n: summed(all, cacheBytes) },
+                  ...(all.some((s) => s.stems)
+                    ? [{ name: 'stemFiles', n: summed(all, stemBytes) }]
+                    : []),
                   { name: 'deleted', n: summed(trash, cacheStats) },
                 ]"
                 :key="stat.name"
@@ -1285,8 +1310,8 @@ onUnmounted(() => {
               </div>
             </div>
             <b>{{ t('backup') }}</b><small>{{ t('scope') }} {{ t('storageInfo') }}</small>
-            <label v-if="all.some((s) => cacheBytes(s))"
-              >{{ t('voiceBackup') }} · {{ size(summed(all, cacheBytes))
+            <label v-if="all.some((s) => backupBytes(s))"
+              >{{ t('voiceBackup') }} · {{ size(summed(all, backupBytes))
               }}<input type="checkbox" v-model="includeVoices"
             /></label>
             <div class="end">

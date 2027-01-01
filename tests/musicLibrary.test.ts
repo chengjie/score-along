@@ -169,6 +169,44 @@ describe('音乐库入库与索引恢复', () => {
 })
 
 describe('本地分析队列', () => {
+  it.each(['running', 'queued'] as const)(
+    '重启后隔离未完成的分轨任务（%s），其他分析可继续，取消和改名不丢失旧结果',
+    async (state) => {
+      const a = await add(1)
+      const b = await add(2)
+      const metadata: Pick<Song, 'practice' | 'libraryMix' | 'stems'> = {
+        practice: { lrc: '[00:01.00]测试', offset: -0.3, backingVolume: 0.75 },
+        libraryMix: { vocalVolume: 0, backingVolume: 1, harmonyVolume: 0.3 },
+        stems: {
+          id: crypto.randomUUID(),
+          created: 5,
+          engine: 'trio',
+          frames: 44100,
+          vocalsBytes: 512,
+          harmonyBytes: 513,
+          instrumentalBytes: 514,
+          choices: { vocals: 'hq', harmony: 'karaoke', instrumental: 'hq' },
+        },
+      }
+      Object.assign(tracks.get(a)!, structuredClone(metadata), {
+        job: { separation: 'compare', state, order: 1 },
+      })
+      await restart()
+      expect(song(a).job).toMatchObject({ separation: 'compare', state: 'interrupted' })
+      expect(library.queuePaused.value).toBe(false)
+      await expect(library.enqueueMusic(a, options, true)).rejects.toThrow()
+      await run(b)
+      expect(media.analyzeSong.mock.calls.map(([audio]) => audio.marker)).toEqual([2])
+      await library.cancelMusic(a)
+      await library.changeSong(a, (s) => {
+        s.title = '改名'
+      })
+      await restart()
+      expect(song(a)).toMatchObject({ ...metadata, title: '改名' })
+      expect(song(a).job).toBeUndefined()
+    },
+  )
+
   it('同一毫秒入队也按入队顺序运行', async () => {
     const [first, second] = await Promise.all([add(1), add(2)])
     library.queuePaused.value = true

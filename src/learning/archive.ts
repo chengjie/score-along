@@ -14,6 +14,7 @@ import { list, mergeItems } from './shelf'
 import { listBanks, exportBank, mergeBanks } from '../capture/library'
 import { unpack } from '../capture/bank'
 import type { Tape } from './tape'
+import { validSongTake } from './songHistory'
 import { validIntroduction, type Sheet } from './scoreFiles'
 import { validEarReview, type EarReview } from './earReview'
 import { validPracticeReview, type PracticeReview } from './practiceReview'
@@ -94,6 +95,8 @@ function valid(r: ArchiveItem, validateLegacy?: ValidateLegacy): boolean {
   if (!validId(r.id)) return false
   if (r.kind === 'tape')
     return (
+      (r.song === undefined ||
+        (validSongTake(r.song) && typeof r.song.id === 'string' && /^[a-f0-9]{64}$/.test(r.song.id))) &&
       (r.reviewId === undefined || validId(r.reviewId)) &&
       (r.harmonicaShift === undefined || validHarmonicaShift(r.harmonicaShift)) &&
       text(r.title) &&

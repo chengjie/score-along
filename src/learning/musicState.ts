@@ -3,6 +3,7 @@ import { reviewPhrases, reviewRisk } from './vocalReview'
 import { vocalMeters, type Rhythm } from './vocalRhythm'
 import type { Melody, Note, Song, SongSession, Version } from './musicTypes'
 import type { analyzeVocal } from './vocalNative'
+import { validSongPractice } from './songHistory'
 
 export const coerceError = (error: unknown) =>
   error instanceof Error ? error.message : typeof error === 'string' ? error : tr('music.failed')
@@ -59,8 +60,11 @@ export function summarize(session: SongSession) {
     bpm: timing.bpm,
   }
 }
+export const stemBytes = ({ stems }: Pick<Song, 'stems'>) =>
+  stems ? stems.vocalsBytes + stems.instrumentalBytes + (stems.harmonyBytes ?? 0) : 0
+
 export function cacheStats(song: Song) {
-  return song.bytes + cacheBytes(song) + resultBytes(song)
+  return song.bytes + cacheBytes(song) + resultBytes(song) + stemBytes(song)
 }
 
 export function validate(condition: unknown): asserts condition {
@@ -81,7 +85,12 @@ export function validateIndex(s: Song) {
       Array.isArray(s.links) &&
       s.links.every(
         (l) =>
-          typeof l?.id === 'string' && typeof l.version === 'string' && typeof l.original === 'boolean',
+          typeof l?.id === 'string' &&
+          typeof l.version === 'string' &&
+          typeof l.original === 'boolean' &&
+          // Pickup rounding shifts at most 1/8 of a beat, or 250 ms at 30 BPM.
+          (l.scoreOffset === undefined ||
+            (Number.isFinite(l.scoreOffset) && Math.abs(l.scoreOffset) <= 0.25)),
       ),
   )
   validate(
@@ -101,6 +110,51 @@ export function validateIndex(s: Song) {
       typeof s.favorite === 'boolean' &&
       (!s.lastVersion || s.versions.some((v) => v.id === s.lastVersion)),
   )
+  if (s.practice !== undefined) validate(validSongPractice(s.practice))
+  if (s.libraryMix !== undefined) {
+    const mix = s.libraryMix
+    const volume = (v: number) => nonnegative(v) && v <= 1
+    validate(
+      mix &&
+        volume(mix.vocalVolume) &&
+        volume(mix.backingVolume) &&
+        (mix.harmonyVolume === undefined || volume(mix.harmonyVolume)),
+    )
+  }
+  const engines = ['lite', 'karaoke', 'hq', 'trio']
+  if (s.job?.separation !== undefined)
+    validate(s.job.separation === 'compare' || engines.includes(s.job.separation))
+  if (s.stems !== undefined) {
+    const stems = s.stems
+    const validSize = (size: number) =>
+      Number.isSafeInteger(size) && size > 42 && size <= 128 * 1024 ** 2
+    validate(
+      stems &&
+        typeof stems.id === 'string' &&
+        /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(stems.id) &&
+        engines.includes(stems.engine) &&
+        !Object.hasOwn(stems, 'alternate') &&
+        nonnegative(stems.created) &&
+        Number.isSafeInteger(stems.frames) &&
+        stems.frames > 0 &&
+        stems.frames <= 44100 * 600 &&
+        validSize(stems.vocalsBytes) &&
+        validSize(stems.instrumentalBytes) &&
+        (stems.engine === 'trio'
+          ? stems.harmonyBytes !== undefined && validSize(stems.harmonyBytes)
+          : stems.harmonyBytes === undefined),
+    )
+    const { choices } = stems
+    if (choices !== undefined)
+      validate(
+        stems.engine === 'trio' &&
+          choices &&
+          Object.keys(choices).length === 3 &&
+          [choices.vocals, choices.harmony, choices.instrumental].every(
+            (value) => value === 'hq' || value === 'karaoke',
+          ),
+      )
+  }
   for (const v of s.versions) {
     validate(
       typeof v.id === 'string' &&

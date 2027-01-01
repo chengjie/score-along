@@ -1,8 +1,8 @@
-//! Stream a single user-selected music backup. No WebView-supplied paths,
+//! Stream a user-selected music backup or FLAC export. No WebView-supplied paths,
 //! temporary output next to its destination and no overwrite until success.
-use super::{open, uuid, Library, Reply, Res, BLOCK, SAFE_OPEN};
+use super::{open, uuid, Library, Reply, Res, BLOCK, FILE_LIMIT, SAFE_OPEN};
 use std::{
-    ffi::{CStr, OsStr},
+    ffi::{CStr, CString, OsStr},
     fs::{self, File},
     io::Write,
     os::unix::{
@@ -19,13 +19,19 @@ use tauri::{
 const MAGIC: &[u8] = b"SAMUSIC1";
 const INVALID: &str = "Invalid music backup";
 
-fn choose(writing: bool) -> Reply<Option<PathBuf>> {
+fn choose(writing: bool, flac: Option<&CStr>) -> Reply<Option<PathBuf>> {
     #[link(name = "UniformTypeIdentifiers", kind = "framework")]
     extern "C" {
-        fn studio_music_archive(writing: bool, path: *mut std::ffi::c_char, size: usize) -> i32;
+        fn studio_music_archive(
+            writing: bool,
+            flac: *const std::ffi::c_char,
+            path: *mut std::ffi::c_char,
+            size: usize,
+        ) -> i32;
     }
     let mut path = [0u8; 4096];
-    match unsafe { studio_music_archive(writing, path.as_mut_ptr().cast(), path.len()) } {
+    let name = flac.map_or(std::ptr::null(), CStr::as_ptr);
+    match unsafe { studio_music_archive(writing, name, path.as_mut_ptr().cast(), path.len()) } {
         0 => Ok(None),
         1 => {
             let path = CStr::from_bytes_until_nul(&path).map_err(|_| INVALID)?;
@@ -39,14 +45,17 @@ pub(super) struct Transfer {
     token: String,
     file: File,
     bytes: u64,
+    flac: bool,
     output: Option<(PathBuf, PathBuf)>,
 }
 impl Transfer {
-    fn begin(token: String, path: &Path, writing: bool) -> Res<Self> {
-        if !uuid(&token)
+    fn begin(token: String, path: &Path, writing: bool, flac: bool) -> Res<Self> {
+        let extension = if flac { "flac" } else { "samusic" };
+        if (flac && !writing)
+            || !uuid(&token)
             || !path
                 .extension()
-                .is_some_and(|s| s.eq_ignore_ascii_case("samusic"))
+                .is_some_and(|s| s.eq_ignore_ascii_case(extension))
         {
             return Err(INVALID.into());
         }
@@ -76,6 +85,7 @@ impl Transfer {
             token,
             file,
             bytes,
+            flac,
             output,
         })
     }
@@ -84,7 +94,8 @@ impl Transfer {
             || self.bytes != offset
             || data.is_empty()
             || data.len() > BLOCK
-            || (offset == 0 && !data.starts_with(MAGIC))
+            || (self.flac && self.bytes + data.len() as u64 > FILE_LIMIT as u64)
+            || (offset == 0 && !data.starts_with(if self.flac { b"fLaC" } else { MAGIC }))
         {
             return Err(INVALID.into());
         }
@@ -107,7 +118,7 @@ impl Transfer {
         let (temp, path) = self.output.as_ref().ok_or(INVALID)?;
         let staged = open(temp)?.metadata()?;
         let file = self.file.metadata()?;
-        if self.bytes < 12
+        if self.bytes < (if self.flac { 43 } else { 12 })
             || file.len() != self.bytes
             || staged.ino() != file.ino()
             || staged.dev() != file.dev()
@@ -135,15 +146,30 @@ pub async fn music_archive_begin(
     library: State<'_, Library>,
     token: String,
     writing: bool,
+    flac: Option<String>,
 ) -> Reply<Option<u64>> {
-    if !uuid(&token) {
+    // A suggested filename only. The user chooses the actual destination.
+    if flac.as_ref().is_some_and(|name| {
+        !writing
+            || name.len() > 240
+            || !name.ends_with(".flac")
+            || name.contains(['/', '\\', ':'])
+            || name.chars().any(char::is_control)
+    }) || !uuid(&token)
+    {
         return Err(INVALID);
     }
     let root = library.run(|c| Ok(c.files.parent().ok_or(INVALID)?.to_path_buf()))?;
+    let is_flac = flac.is_some();
     let path = if crate::verifying() {
-        root.join("Music.samusic")
+        root.join(if is_flac {
+            "Stem.flac"
+        } else {
+            "Music.samusic"
+        })
     } else {
-        let choice = tauri::async_runtime::spawn_blocking(move || choose(writing))
+        let name = flac.map(CString::new).transpose().map_err(|_| INVALID)?;
+        let choice = tauri::async_runtime::spawn_blocking(move || choose(writing, name.as_deref()))
             .await
             .map_err(|_| INVALID)??;
         let Some(path) = choice else { return Ok(None) };
@@ -161,7 +187,7 @@ pub async fn music_archive_begin(
     if guard.is_some() || !library.run(|c| Ok(c.files.parent() == Some(&root)))? {
         return Err(INVALID);
     }
-    let transfer = Transfer::begin(token, &path, writing).map_err(|_| INVALID)?;
+    let transfer = Transfer::begin(token, &path, writing, is_flac).map_err(|_| INVALID)?;
     let size = transfer.bytes;
     *guard = Some(transfer);
     Ok(Some(size))
@@ -229,20 +255,30 @@ mod tests {
         fs::create_dir(&base).unwrap();
         let path = base.join("data.samusic");
         fs::write(&path, b"prior").unwrap();
-        assert!(Transfer::begin(token.into(), &path, false).is_err());
-        let mut writer = Transfer::begin(token.into(), &path, true).unwrap();
+        assert!(Transfer::begin(token.into(), &path, false, false).is_err());
+        let mut writer = Transfer::begin(token.into(), &path, true, false).unwrap();
         assert!(writer.append(0, b"invalid").is_err());
         writer.append(0, b"SAMUSIC1....").unwrap();
         drop(writer);
         assert_eq!(fs::read(&path).unwrap(), b"prior");
-        let mut writer = Transfer::begin(token.into(), &path, true).unwrap();
+        let mut writer = Transfer::begin(token.into(), &path, true, false).unwrap();
         writer.append(0, b"SAMUSIC1....").unwrap();
         assert!(writer.append(1, b"data").is_err());
         writer.append(12, b"data").unwrap();
         writer.save().unwrap();
-        let reader = Transfer::begin(token.into(), &path, false).unwrap();
+        let reader = Transfer::begin(token.into(), &path, false, false).unwrap();
         assert_eq!(reader.read(12, 4).unwrap(), b"data");
         assert!(reader.read(12, 5).is_err());
+        assert!(Transfer::begin(token.into(), &path, true, true).is_err());
+        let path = base.join("song.flac");
+        assert!(Transfer::begin(token.into(), &path, false, true).is_err());
+        let mut writer = Transfer::begin(token.into(), &path, true, true).unwrap();
+        assert!(writer.append(0, MAGIC).is_err());
+        let mut data = [0u8; 48];
+        data[..4].copy_from_slice(b"fLaC");
+        writer.append(0, &data).unwrap();
+        writer.save().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), data);
         fs::remove_dir_all(base).unwrap();
     }
 }

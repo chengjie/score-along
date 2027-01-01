@@ -4332,7 +4332,7 @@
       "folderMoving": "Copying and verifying your library. Keep both drives connected until this finishes…",
       "folderDone": "Music folder changed",
       "folderBackup": "Previous library backup",
-      "folderBusy": "Finish saving changes and wait for analysis to finish or cancel queued tasks.",
+      "folderBusy": "Finish saving and wait for the queue to finish or cancel queued jobs.",
       "folderUnavailable": "Music folder unavailable. Reconnect the drive, check access permissions and retry.",
       "folderConflict": "The destination folder already exists. Choose another location to avoid overwriting files.",
       "folderInvalid": "This location cannot be used as a music folder. Choose another writable location.",
@@ -4418,7 +4418,7 @@
       "cache": "Vocal cache",
       "clear": "Clear vocal cache",
       "backup": "Music backup · .samusic",
-      "scope": "Includes audio, results, edits and score links. Back up scores separately. Excludes models and trash. Restore skips existing tracks.",
+      "scope": "Includes originals, analysis, edits, lyrics, practice ranges and score links. Back up scores and recordings separately. Models and deleted songs are excluded. Existing songs are skipped on restore.",
       "ready": "Enhanced models ready",
       "separate": "Each score is saved separately. Unlinking keeps the score.",
       "detach": "Unlink",
@@ -4434,7 +4434,7 @@
       "migrateInfo": "{v0} matching edits can transfer. {v1} uncertain or high-risk edits will be skipped. Saves a new version.",
       "migrate": "Transfer to a new default",
       "irreversible": "This cannot be undone. Original files outside the app and generated scores are safe.",
-      "cleanInfo": "Clear cached vocals for idle tracks. Originals, melodies and edits stay. Reanalyze to hear vocals or backing again.",
+      "cleanInfo": "Clear vocal analysis caches for idle songs. Originals, separated FLAC files, melodies and corrections will be kept.",
       "trashInfo": "Restore from Recently deleted. Space is freed only on permanent deletion. Original files and scores stay intact.",
       "busy": "Working…",
       "offlineLite": "Enhanced models unavailable. Using basic analysis.",
@@ -4442,10 +4442,16 @@
       "space": "Free up some space and try again.",
       "stopFirst": "Stop the running analysis first.",
       "damaged": "Music or analysis data failed validation.",
-      "voiceBackup": "Include separated vocals",
+      "voiceBackup": "Include vocal caches and separated FLAC files",
       "candidate": "New version",
       "readyOnly": "Audio saved. Tracks over the analysis limits are playback only.",
-      "storageInfo": "Music backups are unencrypted. Keep them private."
+      "storageInfo": "Music backups are unencrypted. Keep them private.",
+      "stemFiles": "Vocals and backing",
+      "stemExportVocals": "Export vocals",
+      "stemExportLead": "Export lead",
+      "stemExportBacking": "Export backing",
+      "stemExportHarmony": "Export harmony",
+      "stemJobUnavailable": "This version cannot resume track separation. Canceling the task keeps your saved files."
     },
     "tones": {
       "nylonStringGuitar": "Nylon-string guitar"
@@ -4525,7 +4531,9 @@
       "analyzed": "Detected",
       "duration": "{v0} s",
       "withoutAudio": "Audio unavailable. You can still review notes and play the melody.",
-      "empty": "No notes in this mode. Undo the last edit to recover them."
+      "empty": "No notes in this mode. Undo the last edit to recover them.",
+      "lead": "Lead",
+      "harmony": "Harmony"
     }
   }
 }

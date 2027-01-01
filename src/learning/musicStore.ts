@@ -101,8 +101,9 @@ export async function musicWrite<T extends { id: string }>(
   item: T,
   files: Record<string, Uint8Array> = {},
   remove: string[] = [],
+  signal?: AbortSignal,
 ): Promise<void> {
-  await write(item, files, remove, false)
+  await write(item, files, remove, false, signal)
 }
 
 // Restore must not overwrite corrections from another instance even if its
@@ -121,6 +122,7 @@ async function write<T extends { id: string }>(
   files: Record<string, Uint8Array>,
   remove: string[],
   onlyNew: boolean,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   const id = item.id
   const snapshot = JSON.stringify(item)
@@ -142,12 +144,15 @@ async function write<T extends { id: string }>(
     if (!desktop) entry[1] = Uint8Array.from(data)
   }
   for (const [key, data] of entries) {
+    signal?.throwIfAborted()
     const hash = await musicDigest(data)
     if (original.test(key) && hash !== id) throw readError()
     manifest.push([key, data.byteLength, hash])
   }
+  signal?.throwIfAborted()
   if (!desktop) {
     return transaction('readwrite', (tracks, assets) => {
+      signal?.throwIfAborted()
       const save = () => {
         tracks.put(snapshot, id)
         for (const key of remove) assets.delete([id, key])
@@ -172,6 +177,7 @@ async function write<T extends { id: string }>(
       await invoke('music_stage', { id, token, manifest })
       for (const [index, [, data]] of entries.entries()) {
         for (let offset = 0; offset < data.length; offset += block) {
+          signal?.throwIfAborted()
           await invoke('music_chunk', data.slice(offset, offset + block), {
             headers: {
               'x-music-token': token,
@@ -182,39 +188,61 @@ async function write<T extends { id: string }>(
         }
       }
     }
+    signal?.throwIfAborted()
     return await invoke<boolean>('music_commit', { id, token, item: snapshot, remove, onlyNew })
   } catch {
     if (token) await invoke('music_abort', { token }).catch(() => {})
+    signal?.throwIfAborted()
     throw storageError()
   }
 }
 
-export async function musicRead(id: string, key: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function musicRead(
+  id: string,
+  key: string,
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
   validate(id, [key])
+  function report(fraction: number) {
+    signal?.throwIfAborted()
+    onProgress?.(fraction)
+    signal?.throwIfAborted()
+  }
+  report(0)
   try {
     let data: Uint8Array<ArrayBuffer>, hash: string
     if (musicDesktop()) {
       const [length, expected] = await invoke<[number, string]>('music_info', { id, key })
+      signal?.throwIfAborted()
       if (!Number.isSafeInteger(length) || length <= 0 || length > maxFile) throw readError()
       hash = expected
       data = new Uint8Array(length)
       for (let offset = 0; offset < length; offset += block) {
         const chunk = await invoke<ArrayBuffer>('music_read', { id, key, offset, hash })
+        signal?.throwIfAborted()
         if (chunk.byteLength !== Math.min(block, length - offset)) throw readError()
         data.set(new Uint8Array(chunk), offset)
+        const read = offset + chunk.byteLength
+        if (read < length) report(read / length)
       }
     } else {
       const asset = await transaction('readonly', (_, assets) => {
+        signal?.throwIfAborted()
         const read = assets.get([id, key])
         return () => read.result as { bytes: Uint8Array<ArrayBuffer>; hash: string } | undefined
       })
+      signal?.throwIfAborted()
       if (!asset) throw readError()
       data = asset.bytes
       hash = asset.hash
     }
+    // A complete byte count alone cannot confirm a usable file.
     if ((original.test(key) && hash !== id) || (await musicDigest(data)) !== hash) throw readError()
+    report(1)
     return data
   } catch {
+    signal?.throwIfAborted()
     throw readError()
   }
 }
@@ -276,6 +304,42 @@ export const musicFolderPick = (reset: boolean) =>
 export const musicFolderApply = (token: string) =>
   folderCall<MusicLocation & { backup: string | null }>('music_folder_apply', { token })
 export const musicFolderReveal = () => folderCall<void>('music_folder_reveal')
+
+export async function appendMusicFile(token: string, data: Uint8Array, offset: number) {
+  for (let pos = 0; pos < data.length; pos += block) {
+    const chunk = data.slice(pos, pos + block)
+    await invoke('music_archive_append', chunk, {
+      headers: { 'x-music-token': token, 'x-music-offset': String(offset) },
+    })
+    offset += chunk.length
+  }
+  return offset
+}
+
+export async function saveFlac(title: string, label: string, data: Uint8Array<ArrayBuffer>) {
+  const name = Array.from(title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim())
+    .slice(0, 48)
+    .join('')
+  const flac = (name || 'ScoreAlong') + ' - ' + label + '.flac'
+  if (!musicDesktop()) {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([data], { type: 'audio/flac' }))
+    link.download = flac
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    return true
+  }
+  const token = crypto.randomUUID()
+  try {
+    if ((await invoke('music_archive_begin', { token, writing: true, flac })) === null) return false
+    await appendMusicFile(token, data, 0)
+    await invoke('music_archive_close', { token, save: true })
+    return true
+  } catch {
+    await invoke('music_archive_close', { token, save: false }).catch(() => {})
+    throw storageError()
+  }
+}
 
 export async function musicFree(): Promise<number | undefined> {
   try {
