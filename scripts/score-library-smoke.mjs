@@ -97,6 +97,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
     await shot('library-' + name)
   }
   await active('全部曲谱').waitFor()
+  assert.equal(await page.locator('.collections kbd, .catalog-note').count(), 0)
   const builtIns = await books.count()
   const nightGrades = await gradeColors()
   const excerpts = await books
@@ -115,6 +116,11 @@ export async function scoreLibrarySmoke(page, click, shot) {
   assert.equal(await books.count(), 0)
   await layout('empty')
   await click('浏览全部曲谱')
+  await field('分级筛选').fill('空白测试')
+  await page.getByText('没有匹配的曲谱').waitFor()
+  assert.equal(await page.locator('.catalog-note').count(), 0)
+  await click('清除筛选')
+  assert.equal(await books.count(), builtIns)
   await field('分级筛选').press('ArrowDown')
   await books.first().and(focused).waitFor()
   await page.keyboard.press('ArrowRight')
@@ -468,6 +474,7 @@ export async function scoreLibrarySmoke(page, click, shot) {
   assert.equal(await local.count(), 3)
   await page.locator('.score-list').getByText('1 个书签', { exact: true }).waitFor()
   await click('批量管理')
+  await page.getByText('批量管理只显示已入库的曲谱。').waitFor()
   assert.equal(await books.count(), 3)
   await click('完成')
 

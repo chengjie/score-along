@@ -63,7 +63,6 @@ const ticks = Array.from({ length: 101 }, (_, i) => ({ cents: i - 50, position: 
         >
       </div>
       <p v-if="reed"><Wind :size="16" />{{ reedText(reed) }}</p>
-      <p v-else>{{ tr('pitchMeter.referenceA4Hz', { v0: a4 }) }}</p>
     </section>
     <section class="panel meter">
       <div class="row">

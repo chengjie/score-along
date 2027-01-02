@@ -48,6 +48,13 @@ export async function metronomeSmoke(page, click, shot) {
   assert.match(await panel.innerText(), /65\s*%/)
   await button('第 1 拍，强').waitFor()
   await shot('metronome')
+  const info = panel.locator('.info')
+  assert.equal(await info.innerText(), '进阶练习')
+  const advancedX = (await button('进阶练习').boundingBox()).x
+  await meter.selectOption({ label: '6/8' })
+  assert.match(await info.innerText(), /四分音符定速，八分音符打拍/)
+  assert.equal((await button('进阶练习').boundingBox()).x, advancedX)
+  await meter.selectOption({ label: '4/4' })
 
   // Inspect scheduled audio times without using the microphone or system output.
   await page.evaluate(() => {

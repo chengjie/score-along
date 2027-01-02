@@ -188,6 +188,10 @@ const completed = computed(() =>
       p.pending.every((i) => reviewRisk(notes.value[i]) === 'pass'),
   ),
 )
+const hasReviewQueue = computed(
+  () => pending.value > 0 || completed.value.length > 0 || m.value.highOnly,
+)
+const pendingLabel = computed(() => tr('vocalImport.toCheckNotes', { v0: pending.value }))
 const risk = computed(() => (current.value ? reviewRisk(current.value) : 'pass'))
 const confirmable = computed(
   () => risk.value !== 'pass' && (!m.value.highOnly || risk.value === 'high'),
@@ -545,7 +549,7 @@ onBeforeUnmount(() => {
           {{ tr('vocalImport.vocalDetail') }}
         </button>
       </div>
-      <span class="total-notes">{{ tr('musicEditor.noteCount', { v0: notes.length }) }}</span>
+      <strong v-if="!hasReviewQueue" role="status">{{ pendingLabel }}</strong>
       <span class="flex-gap"></span>
       <span class="meter-info">{{ Number(timing.bpm.toFixed(2)) }} BPM · {{ timing.meter }}</span>
       <button
@@ -556,6 +560,7 @@ onBeforeUnmount(() => {
         <SlidersHorizontal :size="15" />{{ tr('musicEditor.settings') }}
       </button>
       <button
+        v-if="hasReviewQueue"
         class="soft editor-toggle queue-toggle"
         :aria-label="tr('musicEditor.review')"
         :aria-expanded="panel === 'queue'"
@@ -780,9 +785,9 @@ onBeforeUnmount(() => {
           <p v-else>{{ tr('musicEditor.empty') }}</p>
         </div>
       </section>
-      <section class="queue-panel" :class="{ revealed: panel === 'queue' }">
+      <section v-if="hasReviewQueue" class="queue-panel" :class="{ revealed: panel === 'queue' }">
         <div class="tool-row">
-          <strong role="status">{{ tr('vocalImport.toCheckNotes', { v0: pending }) }}</strong>
+          <strong role="status">{{ pendingLabel }}</strong>
           <span class="flex-gap"></span>
           <span v-if="high" class="high-total">{{ tr('vocalImport.highCount', { v0: high }) }}</span>
           <button class="queue-toggle" :aria-label="tr('musicEditor.close')" @click="show(undefined)">
@@ -986,7 +991,6 @@ strong {
   font-size: 13px;
   font-weight: 600;
 }
-.total-notes,
 .meter-info,
 .loop-info {
   color: var(--muted);
@@ -1131,6 +1135,9 @@ label {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.note-board:only-child {
+  grid-column: 1 / -1;
+}
 .tool-row {
   position: relative;
   gap: 4px;
@@ -1161,6 +1168,7 @@ label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.editor-top [role='status'],
 .note-status.pass,
 .done {
   color: var(--success);
@@ -1384,9 +1392,6 @@ details summary {
   .tool-row {
     gap: 3px;
     flex-wrap: wrap;
-  }
-  .total-notes {
-    display: none;
   }
   .note-board {
     padding: 8px;

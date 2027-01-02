@@ -122,23 +122,20 @@ const emit = defineEmits<{
             <CircleHelp :size="17" />
           </button>
         </div>
-        <div v-if="instrument && enabled" class="key-guide">
-          <template v-if="instrument === 1">
-            <span v-if="pianoHeld.length > 1" class="sounding-notes">{{
-              [...pianoHeld]
-                .sort((a, b) => a - b)
-                .map((n) => label(n))
-                .join('　')
-            }}</span>
-            <template v-else>
-              <template v-if="piano?.base === firstPianoBase">{{
-                tr('instrumentView.lLowestThreeNotes')
-              }}</template
-              >{{ tr('instrumentView.zMLowRegisterQI') }}
-            </template>
-          </template>
-          <template v-else>{{ tr('instrumentView.string16SelectStringQ', { v0: stringNo }) }}</template>
-        </div>
+        <template v-if="enabled && instrument === 1">
+          <span v-if="pianoHeld.length > 1" class="key-guide sounding-notes">{{
+            [...pianoHeld]
+              .sort((a, b) => a - b)
+              .map((n) => label(n))
+              .join('　')
+          }}</span>
+          <span v-else-if="piano?.base === firstPianoBase" class="key-guide">{{
+            tr('instrumentView.lLowestThreeNotes')
+          }}</span>
+        </template>
+        <span v-else-if="enabled && instrument === 2" class="key-guide">{{
+          tr('instrumentView.string16SelectStringQ', { v0: stringNo })
+        }}</span>
         <button
           class="key-toggle"
           :aria-label="tr('compositionPiano.computerKeyboard')"
@@ -276,15 +273,14 @@ const emit = defineEmits<{
 #hole-tip b {
   color: var(--ray);
 }
-.sounding-notes {
-  font-size: 13px;
-  font-weight: 600;
-  color: #e1f9bf;
-}
 .key-guide {
   color: #e4ddff;
   font-size: 13px;
   white-space: nowrap;
+}
+.sounding-notes {
+  font-weight: 600;
+  color: #e1f9bf;
 }
 button.key-toggle {
   display: inline-flex;

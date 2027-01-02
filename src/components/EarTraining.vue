@@ -380,7 +380,6 @@ defineExpose({ audioBusy, stop, keydown })
               ? tr('earTraining.chooseAnAnswerReplayAsOften')
               : tr('earTraining.previewTheOptionsThenPlayThe'))
           }}
-          <span v-if="degree && !playing">{{ tr('earTraining.youCanAlsoUseNumberKeys') }}</span>
         </p>
       </div>
       <div v-else class="ear-summary">
@@ -438,9 +437,6 @@ defineExpose({ audioBusy, stop, keydown })
         <small>{{ explanation }}</small>
         <button v-if="view === 'weak'" class="link" @click="open('weak')">
           {{ tr('earTraining.changeDrill') }}
-        </button>
-        <button v-else class="link" @click="open('history')">
-          {{ tr('earTraining.viewHistory') }}
         </button>
       </div>
     </section>

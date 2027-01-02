@@ -95,6 +95,10 @@ export async function earTrainingSmoke(page, click, shot) {
   await click('练耳')
   await choices.first().waitFor()
   assert.deepEqual(await choices.evaluateAll((els) => els.map((el) => +el.dataset.value)), [0, 4, 7])
+  const instructions = trainer.locator('.ear-instructions')
+  assert.equal(await instructions.innerText(), '点选项试音，播放题目后再作答。')
+  assert.equal(await trainer.locator('.ear-foot button').count(), 0)
+  assert.match(await trainer.locator('.ear-foot').innerText(), /首次选择自动记录在本机/)
   await fits()
   await shot('ear-training-1220')
   await choices.first().click()
@@ -111,6 +115,7 @@ export async function earTrainingSmoke(page, click, shot) {
   for (let i = 1; i <= 5; i++) {
     await ready.waitFor()
     if (i === 1) {
+      assert.equal(await instructions.innerText(), '请选择答案，可重复听题。')
       await play.click()
       await hear()
       await ready.waitFor()

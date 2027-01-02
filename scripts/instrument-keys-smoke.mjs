@@ -105,6 +105,10 @@ export async function instrumentKeysSmoke(page, click, shot) {
   await click('孔位与推键说明')
   await click('钢琴')
   assert.equal(await page.locator('.keys kbd').count(), 25)
+  assert.equal(await page.locator('.instrument .key-guide').count(), 0)
+  assert.match(await page.locator('.input-tools .standard').innerText(), /A4 = \d+ Hz/)
+  assert.doesNotMatch(await page.locator('.readout').innerText(), /标准音/)
+  assert.match(await page.locator('.reading small').innerText(), /\d+\.\d{2} Hz/)
   await keys.down('KeyZ')
   await keys.down('KeyC')
   await keys.down('KeyB')
@@ -134,6 +138,7 @@ export async function instrumentKeysSmoke(page, click, shot) {
   const full = page.getByRole('button', { name: '88 键', exact: true })
   assert(await page.getByRole('button', { name: '低八度', exact: true }).isDisabled())
   assert.equal(await piano.locator('button').count(), 28)
+  assert.match(await page.locator('.instrument .key-guide').innerText(), /最低三音/)
   for (const [code, note] of [
     ['Comma', 'A0'],
     ['KeyL', 'A♯0'],

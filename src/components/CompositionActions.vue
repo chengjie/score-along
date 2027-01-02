@@ -196,7 +196,7 @@ const preview = computed(() => {
   const m = music.value
   try {
     if (mode.value === '输入简谱') {
-      if (!raw.value.trim()) return { hint: tr('compositionActions.enterNumberedNotationToPreview') }
+      if (!raw.value.trim()) return
       if (extraBeats.value) {
         const { result, index } = extendNote(m, extraBeats.value)
         const before = beatText(m.notes[index].length)

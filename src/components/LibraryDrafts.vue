@@ -8,7 +8,7 @@ import { draftTitle, draftTime, filterDrafts, type LibraryDraft } from '../learn
 import { libraryKeys } from '../learning/libraryKeys'
 
 const props = defineProps<{ drafts: LibraryDraft[]; disabled: boolean }>()
-const emit = defineEmits<{ resume: [id: string]; refresh: []; create: [] }>()
+const emit = defineEmits<{ resume: [id: string]; refresh: [] }>()
 const query = ref('')
 const input = ref<HTMLInputElement>()
 const results = computed(() => filterDrafts(props.drafts, query.value))
@@ -40,7 +40,7 @@ function remove() {
 
 <template>
   <div class="drafts">
-    <div class="repertoire">
+    <div v-if="drafts.length" class="repertoire">
       <div class="search">
         <Search :size="16" aria-hidden="true" />
         <input
@@ -152,12 +152,7 @@ function remove() {
       >
         {{ tr('libraryDrafts.clearFilters') }}
       </button>
-      <template v-else
-        >{{ tr('libraryDrafts.editsYouHavenTSavedTo') }}
-        <button :disabled="disabled" @click="emit('create')">
-          {{ tr('libraryDrafts.createAScore') }}
-        </button>
-      </template>
+      <span v-else>{{ tr('libraryDrafts.editsYouHavenTSavedTo') }}</span>
     </div>
     <dialog ref="dialog" :aria-label="tr('compositionFiles.deleteDraft')" @click.self="dialog?.close()">
       <div v-if="selected">

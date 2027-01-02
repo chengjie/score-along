@@ -35,7 +35,7 @@ export async function editorLibrarySmoke(page, click, shot) {
   const title = field('作品名称')
   const showDrafts = async () => {
     await click('草稿')
-    await field('搜索草稿').waitFor()
+    await page.locator('.drafts').waitFor()
   }
   const save = async () => {
     await click('保存')
@@ -66,6 +66,7 @@ export async function editorLibrarySmoke(page, click, shot) {
   await showDrafts()
   await page.getByText('还没有草稿').waitFor()
   await page.locator('.drafts .empty-staff').waitFor()
+  assert.equal(await page.locator('.drafts .repertoire, .drafts .empty button').count(), 0)
   await shot('library-drafts-empty')
   await click('新建曲谱')
   await title.fill(original)
@@ -134,6 +135,11 @@ export async function editorLibrarySmoke(page, click, shot) {
     .getByText(/有未插入的简谱/)
     .waitFor()
   await layout('drafts')
+  await field('搜索草稿').fill('不存在的草稿')
+  await page.getByText('没有匹配的草稿').waitFor()
+  await click('清除筛选')
+  assert.equal(await field('搜索草稿').inputValue(), '')
+  assert.equal(await drafts.count(), 2)
   await field('搜索草稿').fill('未保存的修改')
   assert.equal(await drafts.count(), 1)
   await click('继续编辑 · ' + revised)

@@ -453,11 +453,6 @@ function source(s: Sheet) {
         <PencilLine :size="16" />{{ tr('common.drafts') }}
         <span aria-hidden="true">{{ drafts.length }}</span>
       </button>
-      <small v-if="!showingDrafts && !managing && results.length"
-        ><kbd>{{ tr('scoreLibrary.arrows') }}</kbd>{{ tr('scoreLibrary.select') }}
-        <kbd>{{ tr('metronomeTool.space') }}</kbd>{{ tr('scoreLibrary.preview') }}
-        <kbd>{{ tr('commandCenter.enter') }}</kbd>{{ tr('commandCenter.open') }}</small
-      >
     </div>
     <div v-if="batchStatus" class="message" role="status">
       <span>{{ batchStatus }}</span>
@@ -471,7 +466,6 @@ function source(s: Sheet) {
       :disabled="batchBusy"
       @resume="emit('resumeDraft', $event)"
       @refresh="loadDrafts"
-      @create="emit('compose')"
     />
     <template v-else>
       <section
@@ -766,12 +760,8 @@ function source(s: Sheet) {
           }}</b>
           <button @click="resetFilters">{{ tr('libraryDrafts.clearFilters') }}</button>
         </div>
-        <p v-if="graded" class="catalog-note">
-          {{
-            managing
-              ? tr('scoreLibrary.onlySavedScoresAreAvailableFor')
-              : tr('scoreLibrary.clickATitleToPracticeThe')
-          }}
+        <p v-if="graded && managing" class="catalog-note">
+          {{ tr('scoreLibrary.onlySavedScoresAreAvailableFor') }}
         </p>
       </template>
       <div v-else class="empty">
@@ -1184,23 +1174,6 @@ function source(s: Sheet) {
   background: #55457d;
   border-color: #e8e0ff99;
 }
-.collections small {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding-bottom: 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.collections kbd {
-  background: var(--field);
-  border: var(--rim);
-  box-shadow: var(--shadow-sm);
-  font-size: 11px;
-  padding: 1px 5px;
-  margin-left: 7px;
-}
 .view-mode {
   display: flex;
   background: var(--panel);
@@ -1582,11 +1555,6 @@ function source(s: Sheet) {
   .manage,
   .new-score {
     padding-inline: 10px;
-  }
-}
-@container library (max-width:670px) {
-  .collections small {
-    display: none;
   }
 }
 @container library (max-width:600px) {

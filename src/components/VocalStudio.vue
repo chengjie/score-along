@@ -934,19 +934,14 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </template>
-        <template v-else>
-          <p class="guidance">
-            <Headphones :size="16" />{{ tr('vocalStudio.listenToAPhraseThenSing') }}
-          </p>
-          <p class="guidance">
-            <AudioLines :size="16" />
-            {{
-              record
-                ? tr('vocalStudio.listenBackAfterSingingOnlySaved')
-                : tr('vocalStudio.pitchAndRhythmFeedbackAppliesTo')
-            }}
-          </p>
-        </template>
+        <p v-else class="guidance">
+          <AudioLines :size="16" />
+          {{
+            record
+              ? tr('vocalStudio.listenBackAfterSingingOnlySaved')
+              : tr('vocalStudio.pitchAndRhythmFeedbackAppliesTo')
+          }}
+        </p>
       </section>
     </div>
     <dialog

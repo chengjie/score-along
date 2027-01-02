@@ -57,7 +57,12 @@ export async function vocalSmoke(page, click, shot) {
     '简谱',
     '只看歌词',
   ])
-  assert.doesNotMatch(await page.locator('.vocals').innerText(), /试用|考核|计划|报告|历史|过关/)
+  assert.doesNotMatch(
+    await page.locator('.vocals').innerText(),
+    /试用|考核|计划|报告|历史|过关|先听一句/,
+  )
+  const guidance = page.locator('.vocals .guidance')
+  assert.match(await guidance.innerText(), /不保存演唱成绩或音高轨迹/)
   await page.locator('.vocals .fit').click()
   await f('舒适最低音').selectOption('50')
   await f('舒适最高音').selectOption('74')
@@ -147,6 +152,7 @@ export async function vocalSmoke(page, click, shot) {
   await idle()
   assert.equal(await page.evaluate(() => window.inputs), 0)
   await f('录下演唱').check()
+  assert.match(await guidance.innerText(), /确认保存后才写入录音库/)
   await click('全曲')
   await click('开始演唱')
   await page.locator('.lane-info .count').waitFor()

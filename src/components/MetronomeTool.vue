@@ -361,10 +361,8 @@ onBeforeUnmount(() => {
             }}<template v-if="bar"> {{ tr('metronomeTool.bar', { v0: bar }) }}</template
             >{{ silent ? tr('metronomeTool.silent') : '' }}
           </span>
-          <span v-else>{{
-            settings.meter === '6/8'
-              ? tr('metronomeTool.setTempoInQuarterNotesClicks')
-              : tr('metronomeTool.clickABeatToChangeIts')
+          <span v-else-if="settings.meter === '6/8'">{{
+            tr('metronomeTool.setTempoInQuarterNotesClicks')
           }}</span>
           <button :aria-expanded="advanced" @click="advanced = !advanced">
             {{ tr('metronomeAdvanced.advancedPractice') }}<ChevronDown :size="15" />
@@ -509,7 +507,6 @@ dialog::backdrop {
   font-weight: 500;
 }
 .info {
-  justify-content: space-between;
   gap: 8px;
   margin: 14px 0;
   color: var(--muted);
@@ -519,6 +516,7 @@ dialog::backdrop {
 .info button {
   color: var(--green);
   flex-shrink: 0;
+  margin-left: auto;
   margin-right: -6px;
 }
 .info button[aria-expanded='true'] svg {

@@ -701,7 +701,12 @@ onUnmounted(() => {
           >
             <HardDrive />
           </button>
-          <button class="primary" :disabled="!ready" @click="fileInput?.click()">
+          <button
+            v-if="musicIndex.length"
+            class="primary"
+            :disabled="!ready"
+            @click="fileInput?.click()"
+          >
             <Plus />{{ t('add') }}
           </button>
         </template>
@@ -793,7 +798,6 @@ onUnmounted(() => {
             <div><Music2 :size="32" /></div>
           </div>
           <h2>{{ t('drop') }}</h2>
-          <p>{{ t('copy') }}</p>
           <button class="primary" @click="fileInput?.click()"><FolderOpen />{{ t('select') }}</button>
           <small>MP3 · FLAC · WAV · M4A</small>
           <button class="text" @click="run(restoreBackup, true)"><Archive />{{ t('import') }}</button>
@@ -1184,7 +1188,7 @@ onUnmounted(() => {
           </div>
         </template>
         <template v-else-if="pane === 'queue'">
-          <p>{{ t('queueInfo') }}</p>
+          <p>{{ t(jobs.length ? 'queueInfo' : 'emptyQueue') }}</p>
           <div class="entry" v-for="s in jobs" :key="s.id">
             <b>{{ s.title }}</b>
             <small v-if="s.job?.separation">{{ t('stemJobUnavailable') }}</small>
@@ -1207,9 +1211,8 @@ onUnmounted(() => {
               <button @click="run(() => cancelMusic(s.id))">{{ t('cancel') }}</button>
             </div>
           </div>
-          <p v-if="!jobs.length">{{ t('emptyQueue') }}</p>
           <button
-            v-if="queuePaused || jobs.some((s) => !s.job?.separation)"
+            v-if="jobs.length && (queuePaused || jobs.some((s) => !s.job?.separation))"
             @click="queuePaused ? resumeQueue() : (queuePaused = true)"
           >
             {{ t(queuePaused ? 'resume' : 'hold') }}
